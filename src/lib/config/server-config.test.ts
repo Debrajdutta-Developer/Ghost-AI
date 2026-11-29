@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ConfigurationError,
+  DEFAULT_FREEMODEL_BASE_URL,
+  DEFAULT_GEMINI_MODEL,
+  loadServerConfig,
+} from './server-config';
+
+test('selects gemini provider by default with backward-compatible default model', () => {
+  const cfg = loadServerConfig({
+    GEMINI_API_KEY: 'test-gemini-secret',
+  });
+
+  assert.equal(cfg.aiProvider, 'gemini');
+  assert.equal(cfg.aiModel, DEFAULT_GEMINI_MODEL);
+  assert.equal(cfg.geminiApiKey, 'test-gemini-secret');
+  assert.equal(cfg.freeModelApiKey, undefined);
+  assert.equal(cfg.freeModelBaseUrl, DEFAULT_FREEMODEL_BASE_URL);
+});
+
+test('selects freemodel provider and requires explicit GHOST_AI_MODEL without hardcoding a model ID', () => {
+  const withoutModel = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    FREEMODEL_API_KEY: 'fm-live-test-key',
+  });
+
+  assert.equal(withoutModel.aiProvider, 'freemodel');
+  assert.equal(withoutModel.aiModel, '');
+  assert.equal(withoutModel.freeModelApiKey, 'fm-live-test-key');
+
+  const withModel = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    GHOST_AI_MODEL: 'gpt-6-luna',
+    FREEMODEL_API_KEY: 'fm-live-test-key',
+    GHOST_MIN_REPLICATIONS_FOR_DISCOVERY: '2',
+    GHOST_SANDBOX_MODE: 'strict',
+    NODE_ENV: 'production',
+  });
+
+  assert.equal(withModel.aiProvider, 'freemodel');
+  assert.equal(withModel.aiModel, 'gpt-6-luna');
+  assert.equal(withModel.sandboxMode, 'strict');
+  assert.equal(withModel.minReplicationsForDiscovery, 2);
+  assert.equal(withModel.nodeEnv, 'production');
+});
+
+test('ignores placeholder API key values in environment variables', () => {
+  const cfg = loadServerConfig({
+    GEMINI_API_KEY: 'YOUR_GEMINI_API_KEY',
+    FREEMODEL_API_KEY: 'YOUR_FREEMODEL_API_KEY',
+  });
+
+  assert.equal(cfg.geminiApiKey, undefined);
+  assert.equal(cfg.freeModelApiKey, undefined);
+});
+
+test('rejects invalid GHOST_AI_PROVIDER and non-https FREEMODEL_BASE_URL', () => {
+  assert.throws(
+    () => loadServerConfig({ GHOST_AI_PROVIDER: 'unsupported-vendor' }),
+    ConfigurationError,
+  );
+
+  assert.throws(
+    () => loadServerConfig({ FREEMODEL_BASE_URL: 'http://freemodel.in/v1' }),
+    ConfigurationError,
+  );
+});

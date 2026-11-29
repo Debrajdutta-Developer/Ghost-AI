@@ -2,23 +2,42 @@
  * Server-only environment configuration for GHOST AI.
  *
  * Never import this file from client/browser code. All secret credentials
- * (such as GEMINI_API_KEY) remain strictly inside server process.env.
+ * (GEMINI_API_KEY, FREEMODEL_API_KEY) remain strictly inside server process.env.
  */
 
-export type AIProviderName = 'gemini';
+export type AIProviderName = 'gemini' | 'freemodel';
 export type SandboxMode = 'strict' | 'standard';
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_FREEMODEL_BASE_URL = 'https://freemodel.in/v1';
+export const DEFAULT_AI_TIMEOUT_MS = 30_000;
+
+export class ConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigurationError';
+  }
+}
 
 export interface ServerConfig {
   nodeEnv: string;
   port: number;
   aiProvider: AIProviderName;
   aiModel: string;
+  aiTimeoutMs: number;
   geminiApiKey: string | undefined;
+  freeModelApiKey: string | undefined;
+  freeModelBaseUrl: string;
   minReplicationsForDiscovery: number;
   sandboxMode: SandboxMode;
 }
 
-function parsePositiveInt(raw: string | undefined, fallback: number, min: number, max: number): number {
+function parsePositiveInt(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
   if (!raw || !raw.trim()) {
     return fallback;
   }
@@ -29,10 +48,61 @@ function parsePositiveInt(raw: string | undefined, fallback: number, min: number
   return parsed;
 }
 
-export function loadServerConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
+function readSecret(raw: string | undefined, placeholders: readonly string[]): string | undefined {
+  const value = raw?.trim();
+  if (!value || placeholders.includes(value)) {
+    return undefined;
+  }
+  return value;
+}
+
+function parseProviderName(raw: string | undefined): AIProviderName {
+  const normalized = raw?.trim().toLowerCase() || 'gemini';
+  if (normalized === 'gemini' || normalized === 'freemodel') {
+    return normalized;
+  }
+  throw new ConfigurationError(
+    `Invalid GHOST_AI_PROVIDER "${raw}". Supported providers are "gemini" and "freemodel".`,
+  );
+}
+
+function parseHttpsBaseUrl(raw: string | undefined, fallback: string): string {
+  const value = raw?.trim();
+  if (!value) {
+    return fallback;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new ConfigurationError('FREEMODEL_BASE_URL must be a valid URL.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new ConfigurationError('FREEMODEL_BASE_URL must use the https:// protocol.');
+  }
+  return value.replace(/\/+$/, '');
+}
+
+export function loadServerConfig(
+  env: Record<string, string | undefined> = process.env,
+): ServerConfig {
   const nodeEnv = env.NODE_ENV?.trim() || 'development';
   const port = parsePositiveInt(env.PORT, 3000, 1, 65535);
-  const aiModel = env.GHOST_AI_MODEL?.trim() || 'gemini-4-hydrogen';
+  const aiProvider = parseProviderName(env.GHOST_AI_PROVIDER);
+  const configuredModel = env.GHOST_AI_MODEL?.trim() || '';
+
+  // Never hardcode or assume a FreeModel model ID; require explicit GHOST_AI_MODEL.
+  // Preserve default Gemini model for backward compatibility when Gemini is selected.
+  const aiModel =
+    configuredModel || (aiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : '');
+
+  const aiTimeoutMs = parsePositiveInt(
+    env.GHOST_AI_TIMEOUT_MS,
+    DEFAULT_AI_TIMEOUT_MS,
+    1_000,
+    120_000,
+  );
+
   const rawSandbox = env.GHOST_SANDBOX_MODE?.trim().toLowerCase();
   const sandboxMode: SandboxMode = rawSandbox === 'standard' ? 'standard' : 'strict';
   const minReplicationsForDiscovery = parsePositiveInt(
@@ -42,18 +112,28 @@ export function loadServerConfig(env: Record<string, string | undefined> = proce
     100,
   );
 
-  const rawKey = env.GEMINI_API_KEY?.trim();
-  const geminiApiKey =
-    rawKey && rawKey !== 'YOUR_GEMINI_API_KEY' && rawKey !== 'MY_GEMINI_API_KEY'
-      ? rawKey
-      : undefined;
+  const geminiApiKey = readSecret(env.GEMINI_API_KEY, [
+    'YOUR_GEMINI_API_KEY',
+    'MY_GEMINI_API_KEY',
+  ]);
+  const freeModelApiKey = readSecret(env.FREEMODEL_API_KEY, [
+    'YOUR_FREEMODEL_API_KEY',
+    'MY_FREEMODEL_API_KEY',
+  ]);
+  const freeModelBaseUrl = parseHttpsBaseUrl(
+    env.FREEMODEL_BASE_URL,
+    DEFAULT_FREEMODEL_BASE_URL,
+  );
 
   return {
     nodeEnv,
     port,
-    aiProvider: 'gemini',
+    aiProvider,
     aiModel,
+    aiTimeoutMs,
     geminiApiKey,
+    freeModelApiKey,
+    freeModelBaseUrl,
     minReplicationsForDiscovery,
     sandboxMode,
   };

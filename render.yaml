@@ -1,0 +1,27 @@
+# Render Production Blueprint for GHOST AI
+# Persistent Express + Vite Node.js Web Service
+# Set encrypted secret values (FREEMODEL_API_KEY) in the Render Dashboard; never commit secrets.
+
+services:
+  - type: web
+    name: ghost-ai
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GHOST_AI_PROVIDER
+        value: freemodel
+      - key: GHOST_AI_MODEL
+        value: gpt-6-luna
+      - key: FREEMODEL_API_KEY
+        sync: false
+      - key: GHOST_MIN_REPLICATIONS_FOR_DISCOVERY
+        value: "2"
+      - key: GHOST_SANDBOX_MODE
+        value: strict
+      - key: GHOST_AI_TIMEOUT_MS
+        value: "30000"

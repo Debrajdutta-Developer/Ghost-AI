@@ -8,44 +8,101 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import type { ServerConfig } from '../config/server-config.ts';
 import { assertDefensiveResearchIntent } from '../security/policy.ts';
-import type {
-  AIProvider,
-  AIProviderStatus,
-  AIResearchRequest,
-  AIResearchResponse,
+import {
+  AIProviderError,
+  type AIProvider,
+  type AIProviderStatus,
+  type AIResearchRequest,
+  type AIResearchResponse,
 } from './provider.ts';
+import {
+  EPISTEMIC_LABEL_BY_MODE,
+  SCIENTIFIC_SYSTEM_INSTRUCTION,
+  buildResearchPrompt,
+  parseStructuredAnalysis,
+  withTimeout,
+} from './shared.ts';
 
-const EPISTEMIC_LABEL_BY_MODE: Record<
-  AIResearchRequest['mode'],
-  AIResearchResponse['epistemicLabel']
-> = {
-  propose_hypothesis: 'HYPOTHESIS_PROPOSAL',
-  critique_evidence: 'EVIDENCE_CRITIQUE',
-  design_experiment: 'EXPERIMENT_DESIGN',
-};
+export interface GeminiClientLike {
+  models: {
+    generateContent(params: {
+      model: string;
+      contents: string;
+      config: Record<string, unknown>;
+    }): Promise<{ text?: string }>;
+  };
+}
 
-const SYSTEM_INSTRUCTION = [
-  'You are a rigorous scientific research assistant for GHOST AI.',
-  'Never present an unverified hypothesis as an established fact or confirmed discovery.',
-  'Always distinguish clearly between established evidence, assumptions, and falsifiable hypotheses.',
-  'Always state concrete falsification criteria and explicit limitations or uncertainty bounds.',
-  'Refuse any offensive cybersecurity, malware, or unauthorized access requests.',
-  'Respond strictly as concise, structured JSON matching the requested schema.',
-].join(' ');
+export type GeminiClientFactory = (apiKey: string) => GeminiClientLike;
+
+function defaultGeminiClientFactory(apiKey: string): GeminiClientLike {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  }) as unknown as GeminiClientLike;
+}
+
+function mapGeminiError(error: unknown): AIProviderError {
+  if (error instanceof AIProviderError) {
+    return error;
+  }
+
+  const errObj = error as { status?: number; name?: string; message?: string } | null;
+  const status = typeof errObj?.status === 'number' ? errObj.status : undefined;
+  const name = errObj?.name ?? '';
+  const message = errObj?.message ?? '';
+
+  if (name === 'AbortError' || name === 'TimeoutError' || /timed?\s*out/i.test(message)) {
+    return new AIProviderError('TIMEOUT', 504, 'Gemini request timed out. Please retry.');
+  }
+  if (status === 401 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(message)) {
+    return new AIProviderError(
+      'AUTH_ERROR',
+      502,
+      'Gemini authentication failed. Verify the server API key configuration.',
+    );
+  }
+  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(message)) {
+    return new AIProviderError(
+      'RATE_LIMITED',
+      429,
+      'Gemini rate limit or quota exceeded. Please retry later.',
+    );
+  }
+  if (status === 404 || /NOT_FOUND/i.test(message)) {
+    return new AIProviderError(
+      'MODEL_UNAVAILABLE',
+      502,
+      'Configured Gemini model was not found on the provider.',
+    );
+  }
+
+  return new AIProviderError(
+    'UPSTREAM_ERROR',
+    502,
+    'Gemini request failed due to an upstream provider error.',
+  );
+}
 
 export class GeminiProvider implements AIProvider {
   public readonly providerName = 'gemini';
   private readonly config: ServerConfig;
+  private readonly clientFactory: GeminiClientFactory;
 
-  constructor(config: ServerConfig) {
+  constructor(config: ServerConfig, clientFactory: GeminiClientFactory = defaultGeminiClientFactory) {
     this.config = config;
+    this.clientFactory = clientFactory;
   }
 
   public async getStatus(): Promise<AIProviderStatus> {
     return {
       provider: this.providerName,
       model: this.config.aiModel,
-      configured: Boolean(this.config.geminiApiKey),
+      configured: Boolean(this.config.geminiApiKey && this.config.aiModel),
       sandboxMode: this.config.sandboxMode,
     };
   }
@@ -59,106 +116,80 @@ export class GeminiProvider implements AIProvider {
     });
 
     if (!this.config.geminiApiKey) {
-      throw new Error(
-        'GEMINI_API_KEY is not configured on the server. Configure it in Settings > Secrets or server environment variables.',
+      throw new AIProviderError(
+        'CONFIG_ERROR',
+        503,
+        'Gemini API key is not configured on the server.',
       );
     }
 
-    const ai = new GoogleGenAI({
-      apiKey: this.config.geminiApiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
+    if (!this.config.aiModel) {
+      throw new AIProviderError(
+        'CONFIG_ERROR',
+        503,
+        'GHOST_AI_MODEL must be configured for Gemini.',
+      );
+    }
 
-    const prompt = [
-      `Domain: ${request.domain}`,
-      `Analysis mode: ${request.mode}`,
-      `Research question: ${request.taskQuestion}`,
-      `Current context: ${request.contextSummary}`,
-      'Produce a concise scientific analysis with 2-3 proposed statements, explicit falsification criteria, and 2-3 limitations.',
-    ].join('\n');
+    const ai = this.clientFactory(this.config.geminiApiKey);
 
-    const response = await ai.models.generateContent({
-      model: this.config.aiModel,
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            summary: {
-              type: Type.STRING,
-              description: 'Concise neutral scientific summary distinguishing hypotheses from facts.',
-            },
-            proposedStatements: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2 to 3 testable hypotheses, evidence critiques, or experiment steps.',
-            },
-            falsificationCriteria: {
-              type: Type.STRING,
-              description: 'Concrete condition that would falsify or reject the claim.',
-            },
-            identifiedLimitations: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Explicit limitations, boundary conditions, and uncertainty sources.',
+    try {
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: this.config.aiModel,
+          contents: buildResearchPrompt(request),
+          config: {
+            systemInstruction: SCIENTIFIC_SYSTEM_INSTRUCTION,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: {
+                  type: Type.STRING,
+                  description: 'Concise neutral scientific summary distinguishing hypotheses from facts.',
+                },
+                proposedStatements: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                  description: '2 to 3 testable hypotheses, evidence critiques, or experiment steps.',
+                },
+                falsificationCriteria: {
+                  type: Type.STRING,
+                  description: 'Concrete condition that would falsify or reject the claim.',
+                },
+                identifiedLimitations: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                  description: 'Explicit limitations, boundary conditions, and uncertainty sources.',
+                },
+              },
+              required: [
+                'summary',
+                'proposedStatements',
+                'falsificationCriteria',
+                'identifiedLimitations',
+              ],
             },
           },
-          required: [
-            'summary',
-            'proposedStatements',
-            'falsificationCriteria',
-            'identifiedLimitations',
-          ],
-        },
-      },
-    });
+        }),
+        this.config.aiTimeoutMs,
+        'Gemini request timed out. Please retry.',
+      );
 
-    const rawText = (response.text ?? '').trim();
-    if (!rawText) {
-      throw new Error('AI provider returned an empty response.');
+      const parsed = parseStructuredAnalysis(response.text ?? '');
+
+      return {
+        provider: this.providerName,
+        model: this.config.aiModel,
+        epistemicLabel: EPISTEMIC_LABEL_BY_MODE[request.mode],
+        summary: parsed.summary,
+        proposedStatements: parsed.proposedStatements,
+        falsificationCriteria: parsed.falsificationCriteria,
+        identifiedLimitations: parsed.identifiedLimitations,
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      throw mapGeminiError(error);
     }
-
-    let parsed: {
-      summary?: unknown;
-      proposedStatements?: unknown;
-      falsificationCriteria?: unknown;
-      identifiedLimitations?: unknown;
-    };
-    try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      throw new Error('AI provider returned malformed structured JSON.');
-    }
-
-    const summary = typeof parsed.summary === 'string' && parsed.summary.trim()
-      ? parsed.summary.trim()
-      : 'No summary returned.';
-    const proposedStatements = Array.isArray(parsed.proposedStatements)
-      ? parsed.proposedStatements.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      : [];
-    const falsificationCriteria =
-      typeof parsed.falsificationCriteria === 'string' && parsed.falsificationCriteria.trim()
-        ? parsed.falsificationCriteria.trim()
-        : 'Must specify empirical falsification criteria prior to testing.';
-    const identifiedLimitations = Array.isArray(parsed.identifiedLimitations)
-      ? parsed.identifiedLimitations.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      : ['Generated analysis has not been experimentally verified.'];
-
-    return {
-      provider: this.providerName,
-      model: this.config.aiModel,
-      epistemicLabel: EPISTEMIC_LABEL_BY_MODE[request.mode],
-      summary,
-      proposedStatements,
-      falsificationCriteria,
-      identifiedLimitations,
-      generatedAt: new Date().toISOString(),
-    };
   }
 }

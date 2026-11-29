@@ -16,12 +16,12 @@ interface ExperimentsPanelProps {
 }
 
 const STATUS_STYLES: Record<ExperimentStatus, { label: string; color: string }> = {
-  planned: { label: 'Planned', color: 'text-slate-600' },
-  running: { label: 'Running', color: 'text-blue-700' },
-  succeeded: { label: 'Succeeded', color: 'text-emerald-700' },
-  failed: { label: 'Failed', color: 'text-rose-700' },
-  aborted: { label: 'Aborted', color: 'text-amber-700' },
-  invalidated: { label: 'Invalidated', color: 'text-slate-500' },
+  planned: { label: 'Planned', color: 'text-slate-600 dark:text-slate-400' },
+  running: { label: 'Running', color: 'text-blue-700 dark:text-blue-400' },
+  succeeded: { label: 'Succeeded', color: 'text-emerald-700 dark:text-emerald-400' },
+  failed: { label: 'Failed', color: 'text-rose-700 dark:text-rose-400' },
+  aborted: { label: 'Aborted', color: 'text-amber-700 dark:text-amber-400' },
+  invalidated: { label: 'Invalidated', color: 'text-slate-500 dark:text-slate-400' },
 };
 
 export function ExperimentsPanel({
@@ -70,12 +70,14 @@ export function ExperimentsPanel({
   };
 
   return (
-    <div className="space-y-8">
-      <section className="bg-white border border-slate-200 rounded-lg p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200/80 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Experiment Records</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+              Experiment Records
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Tracks planned, succeeded, and failed tests along with deterministic reproducibility
               metadata. Failed runs remain permanently visible.
             </p>
@@ -84,18 +86,18 @@ export function ExperimentsPanel({
         </div>
 
         {experiments.length === 0 ? (
-          <p className="pt-4 text-sm text-slate-500">
+          <p className="pt-4 text-sm text-slate-500 dark:text-slate-400">
             No experiments logged for this research task yet.
           </p>
         ) : (
-          <div className="divide-y divide-slate-200 mt-2">
+          <div className="divide-y divide-slate-200/80 dark:divide-slate-800 mt-2">
             {experiments.map((exp) => {
               const st = STATUS_STYLES[exp.status];
               return (
                 <article key={exp.id} className="py-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono tabular-nums text-slate-700">{exp.id}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{exp.id}</span>
                       <span aria-hidden="true">·</span>
                       <span className={`font-semibold ${st.color}`}>{st.label}</span>
                       <span aria-hidden="true">·</span>
@@ -107,12 +109,12 @@ export function ExperimentsPanel({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {exp.status === 'planned' && (
                         <button
                           type="button"
                           onClick={() => onTransitionExperiment(exp.id, 'running')}
-                          className="px-3 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md cursor-pointer"
+                          className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 rounded-xl cursor-pointer"
                         >
                           Start Run
                         </button>
@@ -127,7 +129,7 @@ export function ExperimentsPanel({
                                 replicationCount: Math.max(1, exp.reproducibility.replicationCount + 1),
                               })
                             }
-                            className="px-3 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md cursor-pointer"
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 rounded-xl cursor-pointer"
                           >
                             Record Succeeded
                           </button>
@@ -140,7 +142,7 @@ export function ExperimentsPanel({
                                   'Empirical run failed to satisfy pre-registered threshold.',
                               })
                             }
-                            className="px-3 py-1 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md cursor-pointer"
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 rounded-xl cursor-pointer"
                           >
                             Record Failed
                           </button>
@@ -149,28 +151,28 @@ export function ExperimentsPanel({
                     </div>
                   </div>
 
-                  <p className="text-sm font-semibold text-slate-900">{exp.objective}</p>
-                  <p className="text-sm text-slate-700">{exp.methodology}</p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{exp.objective}</p>
+                  <p className="text-sm text-slate-700 dark:text-slate-300">{exp.methodology}</p>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-400">
                     <div>
-                      <span className="font-semibold text-slate-800">Expected result: </span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">Expected result: </span>
                       {exp.expectedResult}
                     </div>
                     <div>
-                      <span className="font-semibold text-slate-800">Actual result: </span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">Actual result: </span>
                       {exp.actualResult ?? 'Pending execution'}
                     </div>
                   </div>
 
                   {exp.failureReason && (
-                    <div className="p-3 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-md">
+                    <div className="p-3.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl">
                       <span className="font-semibold">Failure reason: </span>
                       {exp.failureReason}
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 font-mono">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono">
                     <span>Env: {exp.reproducibility.environment}</span>
                     <span>Rev: {exp.reproducibility.codeRevision}</span>
                     {exp.reproducibility.seed !== undefined && (
@@ -187,25 +189,30 @@ export function ExperimentsPanel({
         )}
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-lg p-6">
-        <h3 className="text-base font-semibold text-slate-900 mb-4">Plan New Experiment</h3>
+      <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">
+          Plan New Experiment
+        </h2>
         <form onSubmit={handleCreate} className="space-y-4">
           {error && (
-            <div role="alert" className="p-3 text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-md">
+            <div
+              role="alert"
+              className="p-3.5 text-sm text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl"
+            >
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="exp-hyp" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="exp-hyp" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Target hypothesis
               </label>
               <select
                 id="exp-hyp"
                 value={hypothesisId}
                 onChange={(e) => setHypothesisId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
               >
                 <option value="">Select hypothesis</option>
                 {hypotheses.map((hyp) => (
@@ -216,7 +223,7 @@ export function ExperimentsPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="exp-env" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="exp-env" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Sandbox environment
               </label>
               <input
@@ -224,11 +231,11 @@ export function ExperimentsPanel({
                 type="text"
                 value={environment}
                 onChange={(e) => setEnvironment(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
               />
             </div>
             <div>
-              <label htmlFor="exp-rev" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="exp-rev" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Code revision
               </label>
               <input
@@ -236,13 +243,13 @@ export function ExperimentsPanel({
                 type="text"
                 value={codeRevision}
                 onChange={(e) => setCodeRevision(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="exp-objective" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="exp-objective" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               Objective
             </label>
             <input
@@ -251,12 +258,12 @@ export function ExperimentsPanel({
               value={objective}
               onChange={(e) => setObjective(e.target.value)}
               placeholder="State what this controlled experiment tests"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md"
+              className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#13151A] focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="exp-method" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="exp-method" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               Methodology
             </label>
             <textarea
@@ -265,13 +272,13 @@ export function ExperimentsPanel({
               value={methodology}
               onChange={(e) => setMethodology(e.target.value)}
               placeholder="Document the exact repeatable test protocol"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md"
+              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#13151A] focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="exp-expected" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="exp-expected" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Expected result
               </label>
               <input
@@ -280,11 +287,11 @@ export function ExperimentsPanel({
                 value={expectedResult}
                 onChange={(e) => setExpectedResult(e.target.value)}
                 placeholder="Pre-registered quantitative acceptance threshold"
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
               />
             </div>
             <div>
-              <label htmlFor="exp-limitation" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="exp-limitation" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Known limitation
               </label>
               <input
@@ -293,7 +300,7 @@ export function ExperimentsPanel({
                 value={limitation}
                 onChange={(e) => setLimitation(e.target.value)}
                 placeholder="Boundary condition of this experiment"
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
               />
             </div>
           </div>
@@ -301,7 +308,7 @@ export function ExperimentsPanel({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+              className="min-h-[44px] px-5 py-2 text-sm font-medium text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
             >
               Plan Experiment
             </button>

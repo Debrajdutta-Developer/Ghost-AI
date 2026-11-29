@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
@@ -10,7 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/security/policy.test.ts src/features/research/task-service.test.ts src/features/hypotheses/hypothesis-service.test.ts src/features/evidence/evidence-service.test.ts src/features/experiments/experiment-service.test.ts src/features/verification/verification-service.test.ts"
+    "test": "tsx --test src/lib/security/policy.test.ts src/lib/config/server-config.test.ts src/lib/ai/providers.test.ts src/lib/markdown/parse-markdown.test.ts src/features/chat/chat-service.test.ts src/features/research/task-service.test.ts src/features/hypotheses/hypothesis-service.test.ts src/features/evidence/evidence-service.test.ts src/features/experiments/experiment-service.test.ts src/features/verification/verification-service.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -19,6 +22,7 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
+    "openai": "^7.65.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0"

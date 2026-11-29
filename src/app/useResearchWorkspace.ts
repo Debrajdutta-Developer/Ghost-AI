@@ -1,8 +1,9 @@
 /**
- * Application state hook coordinating domain services and the AIProvider boundary.
+ * Application state hook coordinating domain services, conversational chat,
+ * and the server-side AIProvider boundary.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createInitialWorkspaceData, type ResearchWorkspaceData } from '../features/research/seed-data';
 import {
   createResearchTask,
@@ -25,6 +26,14 @@ import {
   acceptDiscoveryFromVerification,
   evaluateHypothesisVerification,
 } from '../features/verification/verification-service';
+import {
+  deriveConversationTitle,
+  formatAIResponseAsMarkdown,
+  loadStoredConversations,
+  saveStoredConversations,
+  type ChatMessage,
+  type Conversation,
+} from '../features/chat/chat-service';
 import { loadClientConfig } from '../lib/config/client-config';
 import { HttpAIProvider } from '../lib/ai/http-provider';
 import type {
@@ -40,11 +49,18 @@ import type {
 } from '../types/domain';
 
 export type WorkspaceSection =
-  | 'overview'
+  | 'chat'
+  | 'research'
   | 'hypotheses'
-  | 'evidence'
   | 'experiments'
-  | 'verification';
+  | 'evidence'
+  | 'discoveries'
+  | 'verification'
+  | 'settings';
+
+function createLocalId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 export function useResearchWorkspace(providerOverride?: AIProvider) {
   const clientConfig = useMemo(() => loadClientConfig(), []);
@@ -53,15 +69,42 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
     [clientConfig.apiBaseUrl, providerOverride],
   );
 
+  // Research domain workspace state
   const [data, setData] = useState<ResearchWorkspaceData>(() => createInitialWorkspaceData());
   const [selectedTaskId, setSelectedTaskId] = useState<string>('task-algo-001');
-  const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview');
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('chat');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [domainFilter, setDomainFilter] = useState<ResearchDomain | 'all'>('all');
 
+  // Task-level AI analysis panel state (used inside Research overview)
   const [aiLoading, setAiLoading] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResponse, setAiResponse] = useState<AIResearchResponse | null>(null);
+
+  // Conversational chat state
+  const [conversations, setConversations] = useState<Conversation[]>(() =>
+    loadStoredConversations(typeof window !== 'undefined' ? window.localStorage : undefined),
+  );
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [chatDraft, setChatDraft] = useState<string>('');
+  const [chatMode, setChatMode] = useState<ResearchAnalysisMode>('propose_hypothesis');
+  const [chatDomain, setChatDomain] = useState<ResearchDomain>('computer_science_algorithms');
+  const [chatGenerating, setChatGenerating] = useState<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      saveStoredConversations(conversations, window.localStorage);
+    }
+  }, [conversations]);
+
+  const activeConversation = useMemo(
+    () =>
+      activeConversationId
+        ? (conversations.find((c) => c.id === activeConversationId) ?? null)
+        : null,
+    [activeConversationId, conversations],
+  );
 
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -128,7 +171,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
       tasks: [created, ...prev.tasks],
     }));
     setSelectedTaskId(created.id);
-    setActiveSection('overview');
+    setActiveSection('research');
     setAiResponse(null);
     setAiError(null);
     return created;
@@ -304,10 +347,262 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
     [aiProvider, selectedTask, taskEvidence, taskExperiments, taskFacts.length, taskHypotheses],
   );
 
+  const stopChatGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setChatGenerating(false);
+  }, []);
+
+  const startNewChat = useCallback(() => {
+    stopChatGeneration();
+    setActiveConversationId(null);
+    setActiveSection('chat');
+  }, [stopChatGeneration]);
+
+  const selectConversation = useCallback(
+    (conversationId: string) => {
+      stopChatGeneration();
+      setActiveConversationId(conversationId);
+      setActiveSection('chat');
+      const target = conversations.find((c) => c.id === conversationId);
+      if (target) {
+        setChatDomain(target.domain);
+        setChatMode(target.mode);
+      }
+    },
+    [conversations, stopChatGeneration],
+  );
+
+  const deleteConversation = useCallback(
+    (conversationId: string) => {
+      if (activeConversationId === conversationId) {
+        stopChatGeneration();
+        setActiveConversationId(null);
+      }
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+    },
+    [activeConversationId, stopChatGeneration],
+  );
+
+  const executeChatRequest = useCallback(
+    async (params: {
+      conversationId: string;
+      prompt: string;
+      domain: ResearchDomain;
+      mode: ResearchAnalysisMode;
+      priorMessages: ChatMessage[];
+    }) => {
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      setChatGenerating(true);
+
+      const recentContext = params.priorMessages
+        .slice(-4)
+        .map((m) => `${m.role === 'user' ? 'Researcher' : 'GHOST AI'}: ${m.content.slice(0, 320)}`)
+        .join('\n');
+
+      const contextSummary = [
+        selectedTask ? `Active task context: ${selectedTask.title} (${selectedTask.id})` : '',
+        recentContext ? `Recent thread:\n${recentContext}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, 3800);
+
+      try {
+        const res = await aiProvider.analyzeResearch(
+          {
+            taskQuestion: params.prompt,
+            domain: params.domain,
+            mode: params.mode,
+            contextSummary,
+          },
+          { signal: controller.signal },
+        );
+
+        const assistantMessage: ChatMessage = {
+          id: createLocalId('msg'),
+          role: 'assistant',
+          content: formatAIResponseAsMarkdown(res),
+          createdAt: res.generatedAt || new Date().toISOString(),
+          provider: res.provider,
+          model: res.model,
+          epistemicLabel: res.epistemicLabel,
+          domain: params.domain,
+          mode: params.mode,
+        };
+
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === params.conversationId
+              ? {
+                  ...c,
+                  updatedAt: assistantMessage.createdAt,
+                  messages: [...c.messages, assistantMessage],
+                }
+              : c,
+          ),
+        );
+      } catch (err) {
+        const isAbort =
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError') ||
+          (err instanceof Error && err.name === 'AbortError');
+
+        const fallbackMessage: ChatMessage = {
+          id: createLocalId('msg'),
+          role: 'assistant',
+          content: '',
+          createdAt: new Date().toISOString(),
+          aborted: isAbort,
+          error: isAbort
+            ? undefined
+            : err instanceof Error
+              ? err.message
+              : 'Unable to reach the server AI provider.',
+          domain: params.domain,
+          mode: params.mode,
+        };
+
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === params.conversationId
+              ? {
+                  ...c,
+                  updatedAt: fallbackMessage.createdAt,
+                  messages: [...c.messages, fallbackMessage],
+                }
+              : c,
+          ),
+        );
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+        setChatGenerating(false);
+      }
+    },
+    [aiProvider, selectedTask],
+  );
+
+  const sendChatMessage = useCallback(
+    (overridePrompt?: string) => {
+      const prompt = (overridePrompt ?? chatDraft).trim();
+      if (!prompt || chatGenerating) {
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const userMessage: ChatMessage = {
+        id: createLocalId('msg'),
+        role: 'user',
+        content: prompt,
+        createdAt: now,
+        domain: chatDomain,
+        mode: chatMode,
+      };
+
+      let targetId = activeConversationId;
+      let priorMessages: ChatMessage[] = [];
+
+      if (!targetId || !conversations.some((c) => c.id === targetId)) {
+        const newConv: Conversation = {
+          id: createLocalId('conv'),
+          title: deriveConversationTitle(prompt),
+          updatedAt: now,
+          domain: chatDomain,
+          mode: chatMode,
+          messages: [userMessage],
+        };
+        targetId = newConv.id;
+        setConversations((prev) => [newConv, ...prev]);
+        setActiveConversationId(newConv.id);
+      } else {
+        const existing = conversations.find((c) => c.id === targetId);
+        priorMessages = existing?.messages ?? [];
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === targetId
+              ? {
+                  ...c,
+                  updatedAt: now,
+                  domain: chatDomain,
+                  mode: chatMode,
+                  messages: [...c.messages, userMessage],
+                }
+              : c,
+          ),
+        );
+      }
+
+      if (!overridePrompt) {
+        setChatDraft('');
+      }
+      setActiveSection('chat');
+
+      void executeChatRequest({
+        conversationId: targetId,
+        prompt,
+        domain: chatDomain,
+        mode: chatMode,
+        priorMessages,
+      });
+    },
+    [activeConversationId, chatDomain, chatDraft, chatGenerating, chatMode, conversations, executeChatRequest],
+  );
+
+  const regenerateChatMessage = useCallback(
+    (assistantMessageId: string) => {
+      if (!activeConversation || chatGenerating) {
+        return;
+      }
+      const targetIndex = activeConversation.messages.findIndex((m) => m.id === assistantMessageId);
+      if (targetIndex <= 0) {
+        return;
+      }
+
+      // Locate the nearest preceding user message to regenerate from
+      let userIdx = targetIndex - 1;
+      while (userIdx >= 0 && activeConversation.messages[userIdx].role !== 'user') {
+        userIdx -= 1;
+      }
+      if (userIdx < 0) {
+        return;
+      }
+
+      const userMessage = activeConversation.messages[userIdx];
+      const trimmedMessages = activeConversation.messages.slice(0, targetIndex);
+      const effectiveDomain = userMessage.domain ?? activeConversation.domain;
+      const effectiveMode = userMessage.mode ?? activeConversation.mode;
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeConversation.id
+            ? { ...c, messages: trimmedMessages }
+            : c,
+        ),
+      );
+
+      void executeChatRequest({
+        conversationId: activeConversation.id,
+        prompt: userMessage.content,
+        domain: effectiveDomain,
+        mode: effectiveMode,
+        priorMessages: trimmedMessages.slice(0, userIdx),
+      });
+    },
+    [activeConversation, chatGenerating, executeChatRequest],
+  );
+
   return {
     appName: clientConfig.appName,
+    aiProvider,
     minReplicationsForDiscovery: clientConfig.minReplicationsForDiscovery,
     tasks: filteredTasks,
+    allTasks: data.tasks,
+    allDiscoveries: data.discoveries,
     totalTaskCount: data.tasks.length,
     selectedTask,
     activeSection,
@@ -336,5 +631,21 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
     aiError,
     aiResponse,
     runAIAnalysis,
+    conversations,
+    activeConversation,
+    activeConversationId,
+    chatDraft,
+    setChatDraft,
+    chatMode,
+    setChatMode,
+    chatDomain,
+    setChatDomain,
+    chatGenerating,
+    startNewChat,
+    selectConversation,
+    deleteConversation,
+    sendChatMessage,
+    stopChatGeneration,
+    regenerateChatMessage,
   };
 }

@@ -8,6 +8,7 @@
 import type {
   AIProvider,
   AIProviderStatus,
+  AIRequestOptions,
   AIResearchRequest,
   AIResearchResponse,
 } from './provider.ts';
@@ -28,11 +29,15 @@ export class HttpAIProvider implements AIProvider {
     return (await res.json()) as AIProviderStatus;
   }
 
-  public async analyzeResearch(request: AIResearchRequest): Promise<AIResearchResponse> {
+  public async analyzeResearch(
+    request: AIResearchRequest,
+    options?: AIRequestOptions,
+  ): Promise<AIResearchResponse> {
     const res = await fetch(`${this.apiBaseUrl}/ai/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
+      signal: options?.signal,
     });
 
     const payload = (await res.json().catch(() => ({}))) as { error?: string } & Partial<AIResearchResponse>;

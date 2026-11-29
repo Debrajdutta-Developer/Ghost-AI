@@ -2,7 +2,7 @@
  * Provider-agnostic AIProvider boundary for GHOST AI.
  *
  * Application and domain layers depend ONLY on this interface and never on
- * vendor-specific SDK types (e.g. @google/genai).
+ * vendor-specific SDK types (e.g. @google/genai or openai).
  */
 
 import type { ResearchDomain } from '../../types/domain.ts';
@@ -37,8 +37,37 @@ export interface AIProviderStatus {
   sandboxMode: string;
 }
 
+export type AIProviderErrorCode =
+  | 'CONFIG_ERROR'
+  | 'AUTH_ERROR'
+  | 'MODEL_UNAVAILABLE'
+  | 'RATE_LIMITED'
+  | 'TIMEOUT'
+  | 'UPSTREAM_ERROR';
+
+export class AIProviderError extends Error {
+  public readonly code: AIProviderErrorCode;
+  public readonly statusCode: number;
+  public readonly publicMessage: string;
+
+  constructor(code: AIProviderErrorCode, statusCode: number, publicMessage: string) {
+    super(publicMessage);
+    this.name = 'AIProviderError';
+    this.code = code;
+    this.statusCode = statusCode;
+    this.publicMessage = publicMessage;
+  }
+}
+
+export interface AIRequestOptions {
+  signal?: AbortSignal;
+}
+
 export interface AIProvider {
   readonly providerName: string;
   getStatus(): Promise<AIProviderStatus>;
-  analyzeResearch(request: AIResearchRequest): Promise<AIResearchResponse>;
+  analyzeResearch(
+    request: AIResearchRequest,
+    options?: AIRequestOptions,
+  ): Promise<AIResearchResponse>;
 }

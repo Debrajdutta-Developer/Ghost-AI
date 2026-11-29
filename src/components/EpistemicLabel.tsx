@@ -5,11 +5,11 @@ interface EpistemicLabelProps {
 }
 
 const STYLES: Record<EpistemicClass, { text: string; color: string; symbol: string }> = {
-  FACT: { text: 'Fact', color: 'text-slate-700', symbol: '■' },
-  HYPOTHESIS: { text: 'Hypothesis', color: 'text-amber-700', symbol: '◇' },
-  EXPERIMENT: { text: 'Experiment', color: 'text-blue-700', symbol: '△' },
-  VERIFICATION: { text: 'Verification', color: 'text-teal-700', symbol: '◎' },
-  DISCOVERY: { text: 'Verified Discovery', color: 'text-emerald-700', symbol: '●' },
+  FACT: { text: 'Fact', color: 'text-slate-700 dark:text-slate-300', symbol: '■' },
+  HYPOTHESIS: { text: 'Hypothesis', color: 'text-amber-700 dark:text-amber-400', symbol: '◇' },
+  EXPERIMENT: { text: 'Experiment', color: 'text-blue-700 dark:text-blue-400', symbol: '△' },
+  VERIFICATION: { text: 'Verification', color: 'text-teal-700 dark:text-teal-400', symbol: '◎' },
+  DISCOVERY: { text: 'Verified Discovery', color: 'text-emerald-700 dark:text-emerald-400', symbol: '●' },
 };
 
 /**

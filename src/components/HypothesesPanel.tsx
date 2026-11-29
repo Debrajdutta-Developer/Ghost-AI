@@ -53,12 +53,14 @@ export function HypothesesPanel({
   };
 
   return (
-    <div className="space-y-8">
-      <section className="bg-white border border-slate-200 rounded-lg p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200/80 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Hypotheses</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+              Hypotheses
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Hypotheses are falsifiable explanations strictly separated from factual evidence and
               discoveries.
             </p>
@@ -67,18 +69,18 @@ export function HypothesesPanel({
         </div>
 
         {hypotheses.length === 0 ? (
-          <p className="pt-4 text-sm text-slate-500">
+          <p className="pt-4 text-sm text-slate-500 dark:text-slate-400">
             No hypotheses recorded for this task yet. Propose one below with falsification criteria.
           </p>
         ) : (
-          <div className="divide-y divide-slate-200 mt-2">
+          <div className="divide-y divide-slate-200/80 dark:divide-slate-800 mt-2">
             {hypotheses.map((hyp) => (
               <article key={hyp.id} className="py-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono tabular-nums text-slate-700">{hyp.id}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{hyp.id}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-medium text-slate-800">
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
                       Status: {STATUS_LABELS[hyp.status]}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -86,11 +88,11 @@ export function HypothesesPanel({
                       Confidence: {(hyp.confidence * 100).toFixed(0)}%
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-emerald-700">
+                    <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                       Supporting: {hyp.supportingEvidenceIds.length}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-rose-700">
+                    <span className="font-mono tabular-nums text-rose-700 dark:text-rose-400">
                       Contradicting: {hyp.contradictingEvidenceIds.length}
                     </span>
                   </div>
@@ -100,7 +102,7 @@ export function HypothesesPanel({
                       <button
                         type="button"
                         onClick={() => onTransitionHypothesis(hyp.id, 'proposed')}
-                        className="px-3 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-[#232834] hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer"
                       >
                         Propose
                       </button>
@@ -109,7 +111,7 @@ export function HypothesesPanel({
                       <button
                         type="button"
                         onClick={() => onTransitionHypothesis(hyp.id, 'under_test')}
-                        className="px-3 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md cursor-pointer"
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 rounded-xl cursor-pointer"
                       >
                         Begin Testing
                       </button>
@@ -118,7 +120,7 @@ export function HypothesesPanel({
                       <button
                         type="button"
                         onClick={() => onTransitionHypothesis(hyp.id, 'refuted')}
-                        className="px-3 py-1 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md cursor-pointer"
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 rounded-xl cursor-pointer"
                       >
                         Mark Refuted
                       </button>
@@ -126,21 +128,23 @@ export function HypothesesPanel({
                   </div>
                 </div>
 
-                <p className="text-sm font-medium text-slate-900 leading-relaxed">{hyp.statement}</p>
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
+                  {hyp.statement}
+                </p>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-400">
                   <div>
-                    <span className="font-semibold text-slate-800">Falsification criteria: </span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">Falsification criteria: </span>
                     {hyp.falsificationCriteria}
                   </div>
                   <div>
-                    <span className="font-semibold text-slate-800">Limitations: </span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">Limitations: </span>
                     {hyp.limitations.join(' · ')}
                   </div>
                 </div>
 
                 {hyp.verificationId && (
-                  <p className="text-xs font-mono text-emerald-700">
+                  <p className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
                     Linked Verification: {hyp.verificationId}
                   </p>
                 )}
@@ -150,17 +154,22 @@ export function HypothesesPanel({
         )}
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-lg p-6">
-        <h3 className="text-base font-semibold text-slate-900 mb-4">Propose New Hypothesis</h3>
+      <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">
+          Propose New Hypothesis
+        </h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div role="alert" className="p-3 text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-md">
+            <div
+              role="alert"
+              className="p-3.5 text-sm text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl"
+            >
               {error}
             </div>
           )}
 
           <div>
-            <label htmlFor="hyp-statement" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="hyp-statement" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               Hypothesis statement
             </label>
             <textarea
@@ -169,14 +178,14 @@ export function HypothesesPanel({
               value={statement}
               onChange={(e) => setStatement(e.target.value)}
               placeholder="State a concrete, testable claim (minimum 10 characters)"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#13151A] focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="hyp-falsification"
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
             >
               Falsification criteria
             </label>
@@ -186,7 +195,7 @@ export function HypothesesPanel({
               value={falsificationCriteria}
               onChange={(e) => setFalsificationCriteria(e.target.value)}
               placeholder="Define the exact condition that would refute this hypothesis"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#13151A] focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none"
             />
           </div>
 
@@ -194,7 +203,7 @@ export function HypothesesPanel({
             <div>
               <label
                 htmlFor="hyp-confidence"
-                className="block text-xs font-medium text-slate-700 mb-1"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
                 Initial confidence (0.00–1.00)
               </label>
@@ -206,14 +215,14 @@ export function HypothesesPanel({
                 max="1"
                 value={confidence}
                 onChange={(e) => setConfidence(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-[#13151A] focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none"
               />
             </div>
 
             <div className="sm:col-span-2">
               <label
                 htmlFor="hyp-limitation"
-                className="block text-xs font-medium text-slate-700 mb-1"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
                 Primary limitation or boundary condition
               </label>
@@ -223,7 +232,7 @@ export function HypothesesPanel({
                 value={limitation}
                 onChange={(e) => setLimitation(e.target.value)}
                 placeholder="e.g., Valid only for finite-dimensional regimes"
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#13151A] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#13151A] focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none"
               />
             </div>
           </div>
@@ -231,7 +240,7 @@ export function HypothesesPanel({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+              className="min-h-[44px] px-5 py-2 text-sm font-medium text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
             >
               Add Hypothesis
             </button>

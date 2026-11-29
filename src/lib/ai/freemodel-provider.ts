@@ -1,0 +1,280 @@
+/**
+ * Server-only FreeModelProvider implementing the provider-agnostic AIProvider boundary.
+ *
+ * Uses the official OpenAI npm SDK against FreeModel's OpenAI-compatible API
+ * (https://freemodel.in/v1) with FREEMODEL_API_KEY strictly from server config.
+ * Verifies the configured GHOST_AI_MODEL against FreeModel's model list before use.
+ * Never import this module in browser/client code.
+ */
+
+import OpenAI from 'openai';
+import type { ServerConfig } from '../config/server-config.ts';
+import { assertDefensiveResearchIntent } from '../security/policy.ts';
+import {
+  AIProviderError,
+  type AIProvider,
+  type AIProviderStatus,
+  type AIResearchRequest,
+  type AIResearchResponse,
+} from './provider.ts';
+import {
+  EPISTEMIC_LABEL_BY_MODE,
+  SCIENTIFIC_SYSTEM_INSTRUCTION,
+  buildResearchPrompt,
+  parseStructuredAnalysis,
+  withTimeout,
+} from './shared.ts';
+
+export interface FreeModelClientLike {
+  models: {
+    list(options?: { signal?: AbortSignal }): Promise<{ data?: Array<{ id?: string }> }>;
+  };
+  chat: {
+    completions: {
+      create(
+        params: {
+          model: string;
+          messages: Array<{ role: 'system' | 'user'; content: string }>;
+          response_format?: { type: 'json_object' };
+        },
+        options?: { signal?: AbortSignal },
+      ): Promise<{
+        choices?: Array<{
+          message?: { content?: string | Array<{ type?: string; text?: string }> | null };
+        }>;
+      }>;
+    };
+  };
+}
+
+export type FreeModelClientFactory = (params: {
+  apiKey: string;
+  baseURL: string;
+  timeout: number;
+}) => FreeModelClientLike;
+
+const MODEL_CACHE_TTL_MS = 5 * 60_000;
+
+function defaultClientFactory(params: {
+  apiKey: string;
+  baseURL: string;
+  timeout: number;
+}): FreeModelClientLike {
+  return new OpenAI({
+    apiKey: params.apiKey,
+    baseURL: params.baseURL,
+    timeout: params.timeout,
+    maxRetries: 0,
+  }) as unknown as FreeModelClientLike;
+}
+
+function extractMessageText(
+  content: string | Array<{ type?: string; text?: string }> | null | undefined,
+): string {
+  if (typeof content === 'string') {
+    return content.trim();
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('\n')
+      .trim();
+  }
+  return '';
+}
+
+function mapProviderError(error: unknown): AIProviderError {
+  if (error instanceof AIProviderError) {
+    return error;
+  }
+
+  const errObj = error as { status?: number; name?: string; code?: string; message?: string } | null;
+  const name = errObj?.name ?? '';
+  const code = errObj?.code ?? '';
+  const message = errObj?.message ?? '';
+  const status = typeof errObj?.status === 'number' ? errObj.status : undefined;
+
+  if (
+    name === 'APIConnectionTimeoutError' ||
+    name === 'AbortError' ||
+    name === 'TimeoutError' ||
+    code === 'ETIMEDOUT' ||
+    /timed?\s*out|aborted/i.test(message)
+  ) {
+    return new AIProviderError(
+      'TIMEOUT',
+      504,
+      'FreeModel request timed out. Please retry.',
+    );
+  }
+
+  if (status === 401 || status === 403) {
+    return new AIProviderError(
+      'AUTH_ERROR',
+      502,
+      'FreeModel rejected authentication or denied access to the configured model.',
+    );
+  }
+
+  if (status === 404) {
+    return new AIProviderError(
+      'MODEL_UNAVAILABLE',
+      502,
+      'Configured FreeModel model was not found on the provider.',
+    );
+  }
+
+  if (status === 429) {
+    return new AIProviderError(
+      'RATE_LIMITED',
+      429,
+      'FreeModel rate limit exceeded. Please retry later.',
+    );
+  }
+
+  return new AIProviderError(
+    'UPSTREAM_ERROR',
+    502,
+    'FreeModel request failed due to an upstream provider error.',
+  );
+}
+
+export class FreeModelProvider implements AIProvider {
+  public readonly providerName = 'freemodel';
+  private readonly config: ServerConfig;
+  private readonly clientFactory: FreeModelClientFactory;
+  private cachedModels: { ids: Set<string>; fetchedAt: number } | null = null;
+
+  constructor(config: ServerConfig, clientFactory: FreeModelClientFactory = defaultClientFactory) {
+    this.config = config;
+    this.clientFactory = clientFactory;
+  }
+
+  public async getStatus(): Promise<AIProviderStatus> {
+    return {
+      provider: this.providerName,
+      model: this.config.aiModel,
+      configured: Boolean(this.config.freeModelApiKey && this.config.aiModel),
+      sandboxMode: this.config.sandboxMode,
+    };
+  }
+
+  private async ensureModelAvailable(
+    client: FreeModelClientLike,
+    modelId: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const now = Date.now();
+    if (this.cachedModels && now - this.cachedModels.fetchedAt < MODEL_CACHE_TTL_MS) {
+      if (!this.cachedModels.ids.has(modelId)) {
+        throw new AIProviderError(
+          'MODEL_UNAVAILABLE',
+          502,
+          'Configured FreeModel model is not available in the provider model list.',
+        );
+      }
+      return;
+    }
+
+    const listResponse = await withTimeout(
+      client.models.list({ signal }),
+      this.config.aiTimeoutMs,
+      'FreeModel model list lookup timed out.',
+    );
+    const ids = new Set(
+      (listResponse.data ?? [])
+        .map((item) => item?.id?.trim())
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    if (ids.size === 0) {
+      throw new AIProviderError(
+        'UPSTREAM_ERROR',
+        502,
+        'FreeModel returned an empty model list.',
+      );
+    }
+
+    this.cachedModels = { ids, fetchedAt: now };
+
+    if (!ids.has(modelId)) {
+      throw new AIProviderError(
+        'MODEL_UNAVAILABLE',
+        502,
+        'Configured FreeModel model is not available in the provider model list.',
+      );
+    }
+  }
+
+  public async analyzeResearch(request: AIResearchRequest): Promise<AIResearchResponse> {
+    assertDefensiveResearchIntent({
+      domain: request.domain,
+      text: `${request.taskQuestion}\n${request.contextSummary}`,
+      cybersecurityAuthorizationRef:
+        request.domain === 'cybersecurity_defense' ? 'SERVER-VERIFIED-SCOPE' : undefined,
+    });
+
+    if (!this.config.freeModelApiKey) {
+      throw new AIProviderError(
+        'CONFIG_ERROR',
+        503,
+        'FreeModel API key is not configured on the server.',
+      );
+    }
+
+    if (!this.config.aiModel) {
+      throw new AIProviderError(
+        'CONFIG_ERROR',
+        503,
+        'GHOST_AI_MODEL must be explicitly configured when using the FreeModel provider.',
+      );
+    }
+
+    const client = this.clientFactory({
+      apiKey: this.config.freeModelApiKey,
+      baseURL: this.config.freeModelBaseUrl,
+      timeout: this.config.aiTimeoutMs,
+    });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.config.aiTimeoutMs);
+
+    try {
+      await this.ensureModelAvailable(client, this.config.aiModel, controller.signal);
+
+      const completion = await withTimeout(
+        client.chat.completions.create(
+          {
+            model: this.config.aiModel,
+            messages: [
+              { role: 'system', content: SCIENTIFIC_SYSTEM_INSTRUCTION },
+              { role: 'user', content: buildResearchPrompt(request) },
+            ],
+            response_format: { type: 'json_object' },
+          },
+          { signal: controller.signal },
+        ),
+        this.config.aiTimeoutMs,
+        'FreeModel request timed out. Please retry.',
+      );
+
+      const rawText = extractMessageText(completion.choices?.[0]?.message?.content);
+      const parsed = parseStructuredAnalysis(rawText);
+
+      return {
+        provider: this.providerName,
+        model: this.config.aiModel,
+        epistemicLabel: EPISTEMIC_LABEL_BY_MODE[request.mode],
+        summary: parsed.summary,
+        proposedStatements: parsed.proposedStatements,
+        falsificationCriteria: parsed.falsificationCriteria,
+        identifiedLimitations: parsed.identifiedLimitations,
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      throw mapProviderError(error);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
