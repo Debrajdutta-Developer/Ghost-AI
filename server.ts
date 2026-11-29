@@ -2,10 +2,10 @@
  * GHOST AI Express Server
  *
  * Responsibilities:
- * - Own server-side configuration and the AIProvider boundary (GeminiProvider)
+ * - Own server-side configuration and provider selection (Gemini or FreeModel)
  * - Expose validated /api/health, /api/ai/status, and /api/ai/analyze endpoints
  * - Serve Vite dev middleware in development and static dist/ in production
- * - Keep GEMINI_API_KEY strictly server-side
+ * - Keep provider API keys strictly server-side
  */
 
 import 'dotenv/config';
@@ -16,6 +16,7 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { loadServerConfig } from './src/lib/config/server-config.ts';
 import { GeminiProvider } from './src/lib/ai/gemini-provider.ts';
+import { FreeModelProvider } from './src/lib/ai/freemodel-provider.ts';
 import type { AIProvider, ResearchAnalysisMode } from './src/lib/ai/provider.ts';
 import { SecurityPolicyError } from './src/types/domain.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
@@ -41,7 +42,10 @@ const ALLOWED_MODES: ReadonlySet<ResearchAnalysisMode> = new Set([
 
 async function startServer(): Promise<void> {
   const config = loadServerConfig();
-  const aiProvider: AIProvider = new GeminiProvider(config);
+  const aiProvider: AIProvider =
+    config.aiProvider === 'freemodel'
+      ? new FreeModelProvider(config)
+      : new GeminiProvider(config);
 
   const app = express();
   app.use(express.json({ limit: '64kb' }));
@@ -109,7 +113,10 @@ async function startServer(): Promise<void> {
       }
       const message =
         error instanceof Error ? error.message : 'Unexpected error during research analysis.';
-      const statusCode = message.includes('GEMINI_API_KEY') ? 503 : 502;
+      const statusCode =
+        message.includes('API key is not configured') || message.includes('configuration')
+          ? 503
+          : 502;
       res.status(statusCode).json({ error: message });
     }
   });

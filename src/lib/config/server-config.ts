@@ -1,11 +1,9 @@
 /**
  * Server-only environment configuration for GHOST AI.
- *
- * Never import this file from client/browser code. All secret credentials
- * (such as GEMINI_API_KEY) remain strictly inside server process.env.
+ * Secret credentials must never be imported by browser code.
  */
 
-export type AIProviderName = 'gemini';
+export type AIProviderName = 'gemini' | 'freemodel';
 export type SandboxMode = 'strict' | 'standard';
 
 export interface ServerConfig {
@@ -14,25 +12,33 @@ export interface ServerConfig {
   aiProvider: AIProviderName;
   aiModel: string;
   geminiApiKey: string | undefined;
+  freeModelApiKey: string | undefined;
   minReplicationsForDiscovery: number;
   sandboxMode: SandboxMode;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number, min: number, max: number): number {
-  if (!raw || !raw.trim()) {
-    return fallback;
-  }
+  if (!raw || !raw.trim()) return fallback;
   const parsed = Number.parseInt(raw.trim(), 10);
-  if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
-    return fallback;
-  }
-  return parsed;
+  return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
+}
+
+function readSecret(raw: string | undefined, placeholders: string[] = []): string | undefined {
+  const value = raw?.trim();
+  return value && !placeholders.includes(value) ? value : undefined;
 }
 
 export function loadServerConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
   const nodeEnv = env.NODE_ENV?.trim() || 'development';
   const port = parsePositiveInt(env.PORT, 3000, 1, 65535);
-  const aiModel = env.GHOST_AI_MODEL?.trim() || 'gemini-4-hydrogen';
+  const rawProvider = env.GHOST_AI_PROVIDER?.trim().toLowerCase() || 'gemini';
+  if (rawProvider !== 'gemini' && rawProvider !== 'freemodel') {
+    throw new Error('GHOST_AI_PROVIDER must be either "gemini" or "freemodel".');
+  }
+  const aiProvider: AIProviderName = rawProvider;
+  const aiModel =
+    env.GHOST_AI_MODEL?.trim() ||
+    (aiProvider === 'freemodel' ? 'gpt-6-luna' : 'gemini-4-hydrogen');
   const rawSandbox = env.GHOST_SANDBOX_MODE?.trim().toLowerCase();
   const sandboxMode: SandboxMode = rawSandbox === 'standard' ? 'standard' : 'strict';
   const minReplicationsForDiscovery = parsePositiveInt(
@@ -42,18 +48,21 @@ export function loadServerConfig(env: Record<string, string | undefined> = proce
     100,
   );
 
-  const rawKey = env.GEMINI_API_KEY?.trim();
-  const geminiApiKey =
-    rawKey && rawKey !== 'YOUR_GEMINI_API_KEY' && rawKey !== 'MY_GEMINI_API_KEY'
-      ? rawKey
-      : undefined;
+  const geminiApiKey = readSecret(env.GEMINI_API_KEY, [
+    'YOUR_GEMINI_API_KEY',
+    'MY_GEMINI_API_KEY',
+  ]);
+  const freeModelApiKey = readSecret(env.FREEMODEL_API_KEY, [
+    'YOUR_FREEMODEL_API_KEY',
+  ]);
 
   return {
     nodeEnv,
     port,
-    aiProvider: 'gemini',
+    aiProvider,
     aiModel,
     geminiApiKey,
+    freeModelApiKey,
     minReplicationsForDiscovery,
     sandboxMode,
   };
