@@ -20,8 +20,10 @@ import {
   AIProviderError,
   type AIProvider,
   type ResearchAnalysisMode,
+  type AIResearchResponse,
 } from './src/lib/ai/provider.ts';
 import { SecurityPolicyError } from './src/types/domain.ts';
+import { classifyIntent } from './src/lib/ai/intent-router.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -85,10 +87,44 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
     const contextSummary =
       typeof body.contextSummary === 'string' ? body.contextSummary.trim() : '';
 
-    if (taskQuestion.length < 2 || taskQuestion.length > 2000) {
+    if (taskQuestion.length < 1 || taskQuestion.length > 2000) {
       res.status(400).json({
-        error: 'taskQuestion must be a string between 2 and 2000 characters.',
+        error: 'taskQuestion must be a string between 1 and 2000 characters.',
       });
+      return;
+    }
+
+    const intent = classifyIntent(taskQuestion);
+
+    // Obvious greetings are deterministic: no provider request, research context, or quota use.
+    if (intent === 'GREETING') {
+      const normalized = taskQuestion.toLowerCase().trim();
+      const summary =
+        /^(good morning)[!.\\s]*$/i.test(normalized)
+          ? 'Good morning! What would you like to investigate today?'
+          : /^(good afternoon)[!.\\s]*$/i.test(normalized)
+            ? 'Good afternoon! What would you like to explore today?'
+            : /^(good evening)[!.\\s]*$/i.test(normalized)
+              ? 'Good evening! What would you like to explore today?'
+              : /^(good night)[!.\\s]*$/i.test(normalized)
+                ? 'Good night! We can continue whenever you are ready.'
+                : /^(namaste|নমস্কার)[!.\\s]*$/i.test(normalized)
+                  ? 'Namaste! What would you like to explore today?'
+                  : 'Hello! I’m GHOST AI. What would you like to explore today?';
+
+      const greeting: AIResearchResponse = {
+        provider: 'ghost-ai',
+        model: 'intent-router',
+        epistemicLabel: 'HYPOTHESIS_PROPOSAL',
+        summary,
+        proposedStatements: [],
+        falsificationCriteria: '',
+        identifiedLimitations: [],
+        generatedAt: new Date().toISOString(),
+        responseKind: 'conversation',
+        intent,
+      };
+      res.json(greeting);
       return;
     }
 
@@ -108,11 +144,21 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
     }
 
     try {
+      const routedMode: ResearchAnalysisMode =
+        intent === 'EXPERIMENT'
+          ? 'design_experiment'
+          : intent === 'EVIDENCE_ANALYSIS' || intent === 'VERIFICATION'
+            ? 'critique_evidence'
+            : (mode as ResearchAnalysisMode);
+      const routedDomain: ResearchDomain =
+        intent === 'CYBERSECURITY_DEFENSE' ? 'cybersecurity_defense' : (domain as ResearchDomain);
+
       const result = await aiProvider.analyzeResearch({
         taskQuestion,
-        domain: domain as ResearchDomain,
-        mode: mode as ResearchAnalysisMode,
+        domain: routedDomain,
+        mode: routedMode,
         contextSummary,
+        intent,
       });
       res.json(result);
     } catch (error) {

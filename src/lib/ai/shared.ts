@@ -8,6 +8,7 @@ import {
   type AIResearchRequest,
   type AIResearchResponse,
 } from './provider.ts';
+import { isConversationalIntent } from './intent-router.ts';
 
 export const EPISTEMIC_LABEL_BY_MODE: Record<
   AIResearchRequest['mode'],
@@ -20,23 +21,29 @@ export const EPISTEMIC_LABEL_BY_MODE: Record<
 
 export const SCIENTIFIC_SYSTEM_INSTRUCTION = [
   'You are a rigorous scientific research assistant for GHOST AI.',
+  'Follow the supplied intent classification. Do not turn ordinary conversation or direct questions into research tasks.',
+  'For GENERAL_CONVERSATION, QUESTION, or CODING intents, answer directly and naturally in the summary; leave proposedStatements and identifiedLimitations empty and falsificationCriteria empty.',
+  'Only use structured scientific analysis for explicit RESEARCH, HYPOTHESIS, EXPERIMENT, EVIDENCE_ANALYSIS, VERIFICATION, or CYBERSECURITY_DEFENSE intents.',
   'Never present an unverified hypothesis as an established fact or confirmed discovery.',
   'Always distinguish clearly between established evidence, assumptions, and falsifiable hypotheses.',
-  'Always state concrete falsification criteria and explicit limitations or uncertainty bounds.',
+  'For scientific research intents, state concrete falsification criteria and explicit limitations or uncertainty bounds.',
   'Refuse any offensive cybersecurity, malware, or unauthorized access requests.',
   'Respond strictly as a single valid JSON object with keys:',
-  '"summary" (string), "proposedStatements" (array of 2-3 strings),',
-  '"falsificationCriteria" (string), and "identifiedLimitations" (array of 2-3 strings).',
+  '"summary" (string), "proposedStatements" (array of strings; empty for conversational intents),',
+  '"falsificationCriteria" (string; empty for conversational intents), and "identifiedLimitations" (array of strings; empty for conversational intents).',
   'Do not wrap the JSON in markdown fences or extra prose.',
 ].join(' ');
 
 export function buildResearchPrompt(request: AIResearchRequest): string {
   return [
     `Domain: ${request.domain}`,
+    `Intent: ${request.intent ?? 'RESEARCH'}`,
     `Analysis mode: ${request.mode}`,
     `Research question: ${request.taskQuestion}`,
     `Current context: ${request.contextSummary || 'No prior records yet.'}`,
-    'Produce a concise scientific analysis with 2-3 proposed statements, explicit falsification criteria, and 2-3 limitations.',
+    isConversationalIntent(request.intent ?? 'RESEARCH')
+      ? 'Answer the user directly in a natural conversational style. Do not include hypothesis headings, experiment proposals, falsification criteria, or invented research context.'
+      : 'Produce a concise scientific analysis appropriate to the classified intent, with explicit uncertainty, falsification criteria, and limitations where relevant.',
   ].join('\n');
 }
 

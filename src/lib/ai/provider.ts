@@ -6,6 +6,7 @@
  */
 
 import type { ResearchDomain } from '../../types/domain.ts';
+import type { ConversationIntent } from './intent-router.ts';
 
 export type ResearchAnalysisMode =
   | 'propose_hypothesis'
@@ -17,6 +18,7 @@ export interface AIResearchRequest {
   domain: ResearchDomain;
   mode: ResearchAnalysisMode;
   contextSummary: string;
+  intent?: ConversationIntent;
 }
 
 export interface AIResearchResponse {
@@ -28,6 +30,8 @@ export interface AIResearchResponse {
   falsificationCriteria: string;
   identifiedLimitations: string[];
   generatedAt: string;
+  responseKind?: 'conversation' | 'research';
+  intent?: ConversationIntent;
 }
 
 export interface AIProviderStatus {

@@ -58,3 +58,22 @@ test('loadStoredConversations falls back safely to deterministic seed conversati
   const recovered = loadStoredConversations(mockStorage);
   assert.equal(recovered.length, createSeedConversations().length);
 });
+
+
+test('formatAIResponseAsMarkdown renders conversational replies without research scaffolding', () => {
+  const md = formatAIResponseAsMarkdown({
+    provider: 'ghost-ai',
+    model: 'intent-router',
+    epistemicLabel: 'HYPOTHESIS_PROPOSAL',
+    summary: 'Hello! I’m GHOST AI. What would you like to explore today?',
+    proposedStatements: [],
+    falsificationCriteria: '',
+    identifiedLimitations: [],
+    generatedAt: '2026-11-29T00:00:00.000Z',
+    responseKind: 'conversation',
+    intent: 'GREETING',
+  });
+
+  assert.equal(md, 'Hello! I’m GHOST AI. What would you like to explore today?');
+  assert.ok(!md.includes('Proposed Hypotheses'));
+});
