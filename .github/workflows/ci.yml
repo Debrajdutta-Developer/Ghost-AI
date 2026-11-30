@@ -69,8 +69,19 @@ jobs:
             --dataset data/synthetic_learning.jsonl \
             --output /tmp/ghost-ai-dataset-manifest.json
 
-      - name: Train and evaluate neural student experiment
+      - name: Run end-to-end candidate learning pipeline
         run: |
-          python -m ghost_ai.learning.cli train-neural \
+          python -m ghost_ai.learning.cli pipeline \
             --dataset data/synthetic_learning.jsonl \
-            --output /tmp/ghost-ai-neural-candidate.json
+            --output-dir /tmp/ghost-ai-learning-pipeline
+
+      - name: Upload candidate pipeline reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghost-ai-learning-candidate-reports
+          path: |
+            /tmp/ghost-ai-learning-pipeline/dataset-manifest.json
+            /tmp/ghost-ai-learning-pipeline/benchmark-report.json
+            /tmp/ghost-ai-learning-pipeline/model-candidate.json
+            /tmp/ghost-ai-learning-pipeline/student-candidate.json
+            /tmp/ghost-ai-learning-pipeline/neural-student-candidate.json
