@@ -24,6 +24,7 @@ export interface ServerConfig {
   port: number;
   aiProvider: AIProviderName;
   aiModel: string;
+  aiComplexModel: string;
   aiTimeoutMs: number;
   geminiApiKey: string | undefined;
   freeModelApiKey: string | undefined;
@@ -94,7 +95,8 @@ export function loadServerConfig(
   // Never hardcode or assume a FreeModel model ID; require explicit GHOST_AI_MODEL.
   // Preserve default Gemini model for backward compatibility when Gemini is selected.
   const aiModel =
-    configuredModel || (aiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : '');
+    configuredModel || (aiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : 'gpt-6-luna');
+  const aiComplexModel = env.GHOST_AI_COMPLEX_MODEL?.trim() || 'gpt-6.2-astra';
 
   const aiTimeoutMs = parsePositiveInt(
     env.GHOST_AI_TIMEOUT_MS,
@@ -130,6 +132,7 @@ export function loadServerConfig(
     port,
     aiProvider,
     aiModel,
+    aiComplexModel,
     aiTimeoutMs,
     geminiApiKey,
     freeModelApiKey,
