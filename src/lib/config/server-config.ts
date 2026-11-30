@@ -34,6 +34,13 @@ export interface ServerConfig {
   freeModelBaseUrl: string;
   minReplicationsForDiscovery: number;
   sandboxMode: SandboxMode;
+  institutionalAuthEnabled: boolean;
+  institutionalIntrospectionUrl: string | undefined;
+  institutionalClientId: string | undefined;
+  institutionalClientSecret: string | undefined;
+  institutionalIssuer: string | undefined;
+  institutionalAudience: string | undefined;
+  institutionalTenantAllowlist: readonly string[];
 }
 
 function parsePositiveInt(
@@ -141,6 +148,25 @@ export function loadServerConfig(
     DEFAULT_FREEMODEL_BASE_URL,
   );
 
+  const authValues = {
+    url: env.GHOST_INSTITUTIONAL_INTROSPECTION_URL?.trim() || undefined,
+    clientId: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_ID, []),
+    clientSecret: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_SECRET, []),
+    issuer: env.GHOST_INSTITUTIONAL_ISSUER?.trim() || undefined,
+    audience: env.GHOST_INSTITUTIONAL_AUDIENCE?.trim() || undefined,
+    tenants: (env.GHOST_INSTITUTIONAL_TENANT_ALLOWLIST || '').split(',').map((v) => v.trim()).filter(Boolean),
+  };
+  const authConfigured = Object.values(authValues).some((value) => Array.isArray(value) ? value.length > 0 : Boolean(value));
+  const authComplete = Boolean(authValues.url && authValues.clientId && authValues.clientSecret && authValues.issuer && authValues.audience && authValues.tenants.length);
+  if (authConfigured && !authComplete) {
+    throw new ConfigurationError('Institutional authorization configuration is incomplete; all issuer, audience, introspection, client, and tenant allowlist settings are required.');
+  }
+  if (authValues.url) {
+    let authUrl: URL;
+    try { authUrl = new URL(authValues.url); } catch { throw new ConfigurationError('Institutional introspection URL must be a valid HTTPS URL.'); }
+    if (authUrl.protocol !== 'https:') throw new ConfigurationError('Institutional introspection URL must use HTTPS.');
+  }
+
   return {
     nodeEnv,
     port,
@@ -156,5 +182,12 @@ export function loadServerConfig(
     freeModelBaseUrl,
     minReplicationsForDiscovery,
     sandboxMode,
+    institutionalAuthEnabled: authComplete,
+    institutionalIntrospectionUrl: authValues.url,
+    institutionalClientId: authValues.clientId,
+    institutionalClientSecret: authValues.clientSecret,
+    institutionalIssuer: authValues.issuer,
+    institutionalAudience: authValues.audience,
+    institutionalTenantAllowlist: authValues.tenants,
   };
 }
