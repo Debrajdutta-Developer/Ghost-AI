@@ -491,7 +491,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
   const sendChatMessage = useCallback(
     (overridePrompt?: string, attachments: AIAttachment[] = []) => {
       const prompt = (overridePrompt ?? chatDraft).trim();
-      if (!prompt || chatGenerating) {
+      if ((!prompt && attachments.length === 0) || chatGenerating) {
         return;
       }
 
