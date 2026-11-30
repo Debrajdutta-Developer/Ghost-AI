@@ -164,7 +164,7 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
         res.status(400).json({ error: 'Each attachment must be a valid file up to 8 MB.' });
         return;
       }
-      if (!/^(image|video|audio)\\/|^application\\/(pdf|json|zip)|^(text|application)\\//.test(mimeType)) {
+      if (!/^(image|video|audio)\/|^application\/(pdf|json|zip)|^(text|application)\//.test(mimeType)) {
         res.status(400).json({ error: `Unsupported attachment type: ${mimeType}` });
         return;
       }
