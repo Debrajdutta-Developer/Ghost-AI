@@ -24,7 +24,7 @@ Routing is an aid to response style and capability selection, not an authorizati
 
 ## Restricted cybersecurity access
 
-The user requires cybersecurity capabilities to be restricted to a designated institutional audience, not ordinary public users. The user stated that the International Telecommunication Union (ITU) commissioned or ordered this work. This institutional relationship is **user-reported and not independently verified**; repository documentation must not present it as an established ITU contract, endorsement, or authorization until official documentation is reviewed.
+The user requires cybersecurity capabilities to be restricted to a designated institutional audience, not ordinary public users. The project is governed by confidential institutional requirements. Do not publish the institution's name, the names of its personnel, identifying documents, contact details, or other identifying metadata in public repository content. The institution's identity and mandate are not independently verified by this repository.
 
 Required design:
 
@@ -41,7 +41,7 @@ Required design:
 
 ## Required institutional onboarding evidence
 
-Before enabling an institutional allowlist, obtain and independently validate the official commissioning/authorization documents and designated organization identity details through an appropriate institutional contact. Do not hardcode personal emails, guessed ITU domains, or organization membership in source code. Store approved tenant IDs and policy configuration in protected server-side configuration.
+Before enabling an institutional allowlist, obtain and independently validate the required authorization evidence and designated organization identity details through an appropriate authorized channel. Do not hardcode personal emails, guessed organization domains, or organization membership in source code. Keep identifying evidence out of the public repository. Store approved tenant IDs and policy configuration only in protected server-side configuration.
 
 ## Implementation sequence
 
