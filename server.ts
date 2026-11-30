@@ -212,6 +212,7 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
         mode: routedMode,
         contextSummary,
         intent,
+        persona: orchestration.persona,
         modelTier: modelRoute.tier,
         attachments: normalizedAttachments,
       });
