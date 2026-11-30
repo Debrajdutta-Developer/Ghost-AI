@@ -543,3 +543,14 @@ The latest follow-up commits still require their own CI run. Live database confi
 - Owners/superusers can still bypass triggers. External chain-head anchoring, privileged-DDL monitoring, live database integration, backup/restore and recovery validation remain open.
 
 No real database was contacted and no migration was applied. No privileged action execution was enabled.
+
+
+## 24. Live PostgreSQL CI integration foundation (2026-11-30)
+
+- Added a dedicated GitHub Actions job using an ephemeral PostgreSQL 16 service.
+- The CI job provisions a separate NOLOGIN runtime group role and a restricted login, applies the migration with the migration identity, and runs repository integration tests using the runtime login.
+- The live integration test checks actual request persistence, audit-chain verification, concurrent version-checked transitions (exactly one competing transition succeeds), and database-enforced least-privilege permissions.
+- Registered the integration test in the standard test command; it safely skips when the dedicated test database URL is absent.
+- This tests the actual PostgreSQL engine in CI, but does not configure or touch any production database.
+
+Production gates remain: no production migration, external chain-head anchoring, backup/restore drill, retention/alerting assessment or independent security review has been performed. No privileged action execution is enabled.
