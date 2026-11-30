@@ -211,3 +211,22 @@ Distributed compute is a future staged capability. A network of thousands of dev
 Training safeguards: user conversations are excluded by default; explicit permission and retention/deletion rules are required. Teacher answers are untrusted candidates, not ground truth. No self-approval, self-granted permissions, or autonomous production release.
 
 Implementation status: specification only. No teacher-learning pipeline, dataset curator, training orchestrator, worker network, owned model training, or independent inference hosting is claimed as implemented. The next bounded engineering task is a local learning prototype after repository and runtime inspection. The existing chat UI must remain unchanged.
+
+
+## 12. Local learning prototype (new)
+
+Implementation added under `ghost-ai/`:
+- `src/ghost_ai/learning/model.py`: standard-library multinomial Naive Bayes classifier, JSONL loading, provenance-aware curation, train/validation/test split enforcement, held-out evaluation, and model artifact save/load.
+- `src/ghost_ai/learning/cli.py`: local train/evaluate command.
+- `data/synthetic_learning.jsonl`: small synthetic authored dataset; no user conversations or external teacher outputs.
+- `tests/test_learning_model.py`: tests for consent/rights/review filtering, duplicate IDs, training, prediction, serialization, split enforcement, and evaluation.
+- `docs/local-learning-prototype.md` and updated `README.md`: setup, limits, and reproducibility notes.
+- `.github/workflows/ci.yml`: added Python 3.12 test and prototype-training job.
+
+Implementation commits:
+- Core module: `4cc3456dfff12f17023acb48c9f18486921f5fcd`
+- Dataset: `53c27675d40b445ce15f6d945514e5f1527c030d`
+- Tests: `5cd0926c8f08dc278b7f3f023f728002314c745b`
+- CI job: `1f48d55ba4e1666cd8ec7566a2602b2d13e394d3`
+
+Current verification status at time of update: GitHub Actions run `46352340035` was observed in progress; do not mark Python or Node CI as passing until the run reaches a successful conclusion. The prototype is a small task-category classifier, not a generative language model, and it is not connected to the chat UI or any teacher API. No distributed workers are implemented.
