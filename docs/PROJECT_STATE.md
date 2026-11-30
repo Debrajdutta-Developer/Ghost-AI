@@ -1,0 +1,158 @@
+# GHOST AI — Project State & Continuity Log
+
+> This file is the durable hand-off record for every ChatGPT / coding-agent session. Read it before planning or changing code, and update it after every completed task.
+
+Last updated: 2026-11-30
+Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
+Default branch: main
+Current verified main commit: ab984666de896f5a239320ccd309a9918f0a7183
+
+## 1. Product vision
+
+GHOST AI is intended to become a modular research, development, creation, and defensive cybersecurity intelligence platform.
+
+Long-term capability areas:
+- Scientific research: source discovery, literature synthesis, question decomposition, evidence comparison, uncertainty tracking.
+- Discovery: generate falsifiable hypotheses, design safe experiments, analyze results, and verify claims.
+- Software development: understand repositories, plan changes, write and review code, run tests, debug, and maintain project context.
+- Design: product/UI/UX reasoning, design systems, prototypes, and visual asset workflows.
+- Defensive cybersecurity: authorized security assessment, threat modeling, secure architecture, log analysis, detection engineering, and remediation guidance.
+- General conversation: ordinary questions should remain natural and should not be forced into research workflows.
+
+The platform must distinguish facts, hypotheses, evidence, experiments, verification, and accepted discoveries. It must never fabricate evidence or present an unverified hypothesis as fact.
+
+"Self-improvement" means controlled evaluation and approved updates: benchmark first, use an isolated/sandboxed workflow, retain rollback capability, and require human approval. No uncontrolled self-modifying production code.
+
+## 2. Agreed working roles
+
+### ChatGPT
+Acts as senior architect, researcher, developer, and reviewer:
+- Own architecture and technical decisions.
+- Research unfamiliar technologies and validate claims.
+- Inspect actual repository state and code before proposing changes.
+- Prepare precise implementation tasks and correction prompts.
+- Review diffs, tests, security, and behavior.
+- Maintain this continuity log after each completed task.
+
+### Google AI Studio
+Acts as the implementation/coding agent when the user has available quota:
+- Implement the assigned, bounded task.
+- Sync with the latest GitHub main branch before editing.
+- Run relevant checks and tests.
+- Push changes / open a PR as directed.
+- Report exact changed files, commit/PR, test output, and remaining issues.
+
+Do not assume Google AI Studio quota is available. If its limit has not reset, do not wait idly: ChatGPT may inspect and work directly through the connected GitHub integration when appropriate.
+
+### Verification rule
+Never accept "done" or "green" as proof by itself. Verify the actual commit, changed files, CI checks, and relevant behavior. Do not claim deployment: as of this log, the user says GHOST AI is being viewed in Google AI Studio and has NOT been deployed to Render or Vercel.
+
+## 3. Current technical foundation
+
+- Repository: `Debrajdutta-Developer/Ghost-AI`
+- Stack: React + TypeScript + Vite, with Express server/API.
+- Gemini integration retained.
+- Provider boundary supports Gemini and FreeModel.
+- Python foundation under `ghost-ai/` is retained as a separate subproject for future scientific-compute integration.
+- Secrets must remain server-side. Never commit API keys or ask the user to paste keys into chat.
+- Defensive cybersecurity and authorized testing only. No malware or offensive intrusion capabilities.
+
+## 4. Completed milestones on main
+
+### A. Intent-aware conversation routing
+Commit: `8ae5d7f8ee8190cd3da5185f61bd7812a51d92d9`
+- Added intent categories for greetings, ordinary conversation, questions, research, hypotheses, experiments, evidence analysis, verification, coding, and defensive cybersecurity.
+- Ordinary chat remains conversational.
+- Explicit research/scientific tasks can use structured workflows.
+- Added tests.
+
+### B. Plain chat composer and attachment pipeline
+Commit: `68266c50fe169a876ae15e880267b7f5d2f5ae3b`
+- Simplified composer to a plain message box with attachment, voice, and send controls.
+- Removed forced research/hypothesis selectors from the chat composer.
+- Added local attachment UI and server-side image/video/file validation and processing pipeline.
+- Google Drive OAuth/Picker is NOT implemented; do not describe Drive upload as working.
+
+### C. Workspace persistence and notifications
+Commit: `f8e39c0c585b9eb569150cade987526df7684033`
+- Added workspace persistence through localStorage.
+- Added toast notifications.
+- Refined attachment handling.
+
+### D. FreeModel default/advanced key routing
+PR #4 merged into main.
+Commit: `ab984666de896f5a239320ccd309a9918f0a7183`
+PR: https://github.com/Debrajdutta-Developer/Ghost-AI/pull/4
+- Added separate server-side configuration for `FREEMODEL_DEFAULT_API_KEY` and `FREEMODEL_ADVANCED_API_KEY`.
+- Default requests use the default key; complex research/experiment/evidence/verification tasks can route to the advanced key.
+- Default model configured in code as `gpt-6-luna`; advanced model as `gpt-6.2-astra`, subject to provider model-ID availability.
+- Legacy `FREEMODEL_API_KEY` fallback retained for compatibility.
+- Model availability cache uses a SHA-256 fingerprint of the selected key.
+- Pre-merge PR checks were green. Post-merge main CI was still queued at the last check; do not claim it passed without rechecking.
+- User has two FreeModel keys, but has not yet configured the default key. Previously pasted key should be considered exposed and rotated/revoked. Never copy secrets into this file or GitHub.
+
+## 5. Agreed long-term architecture direction
+
+Build capability modules around a central orchestrator rather than a collection of disconnected chatbots:
+1. Research Agent
+2. Discovery / Hypothesis Agent
+3. Experiment and Evidence Agent
+4. Development / Coding Agent
+5. Design Agent
+6. Defensive Cybersecurity Agent
+7. Verification / Quality Agent
+
+Shared services:
+- Intent and task planner.
+- Provider/model router with fallback and budget/rate awareness.
+- Knowledge base with source metadata and citations.
+- Project memory and durable task state.
+- Tool registry with permission boundaries.
+- Evaluation/benchmark harness.
+- Audit trail and human approval gates.
+
+These are target capabilities, not claims that all agents already exist. Prefer one model with specialized prompts/tools initially; add separate models only when evaluations show a clear benefit.
+
+## 6. Roadmap (proposed order)
+
+- [x] Intent-aware conversational routing.
+- [x] Plain chat composer and attachment pipeline (Drive integration remains pending).
+- [x] Separate FreeModel default/advanced key routing in code.
+- [ ] Verify latest main CI and inspect current AI Studio workspace against main.
+- [ ] Configure both FreeModel keys in the actual runtime secret manager used by the user; no Render/Vercel assumptions.
+- [ ] Test default and advanced routing with safe test cases and verify provider status.
+- [ ] Audit and correct stale documentation (README currently contains older single-key and Render deployment instructions; confirm actual runtime before changing deployment docs).
+- [ ] Build the central multi-agent orchestrator with explicit tool permissions and test coverage.
+- [ ] Add project memory / continuity records and structured knowledge retrieval.
+- [ ] Build research source retrieval and evidence provenance.
+- [ ] Add hypothesis, experiment, and verification workflow.
+- [ ] Add development and design tool integrations.
+- [ ] Add defensive cybersecurity workflows and safe lab boundaries.
+- [ ] Establish benchmark suite and controlled self-improvement workflow.
+- [ ] Evaluate a small open-weight model and prepare a curated fine-tuning dataset only after sufficient high-quality examples exist.
+
+## 7. Immediate next task
+
+Do not deploy to Render or Vercel. The user is currently working in Google AI Studio and its usage limit may not yet have reset.
+
+Next:
+1. Re-check GitHub main CI for commit `ab984666de896f5a239320ccd309a9918f0a7183`.
+2. When Google AI Studio quota resets, ask its coding agent to sync main and report workspace differences before editing.
+3. Verify the two-key routing implementation and runtime configuration without exposing secrets.
+4. Then select the next bounded implementation task: central orchestrator design and minimal tested foundation.
+
+## 8. Session hand-off protocol (mandatory)
+
+At the beginning of each new session:
+1. Read this file first.
+2. Check the latest main commit and open PRs.
+3. Compare the live repository against this record.
+4. Tell the user the exact current status and the next task; do not ask them to repeat known context.
+
+After every completed task:
+1. Update this file with date, task, changed files, commit/PR, test/CI evidence, and remaining issues.
+2. Commit the log update to GitHub.
+3. Report the exact commit and link to the user.
+4. If a task is incomplete or tests fail, record it as incomplete; never mark it done.
+
+Keep this file concise but accurate. This is the source of continuity for project work, not a substitute for inspecting the actual repository.
