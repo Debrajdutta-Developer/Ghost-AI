@@ -8,6 +8,12 @@ import {
 
 type ApprovalEventInput = Omit<ApprovalAuditEvent, 'previousHash' | 'eventHash'>;
 
+function timestampFromRow(value: unknown): string {
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (!Number.isFinite(date.getTime())) throw new Error('invalid_approval_timestamp');
+  return date.toISOString();
+}
+
 function requestFromRow(row: Record<string, unknown>): ApprovalRequest {
   return {
     id: String(row.id),
@@ -17,14 +23,14 @@ function requestFromRow(row: Record<string, unknown>): ApprovalRequest {
     action: String(row.action),
     justification: String(row.justification),
     payloadHash: String(row.payload_hash),
-    createdAt: new Date(String(row.created_at)).toISOString(),
-    expiresAt: new Date(String(row.expires_at)).toISOString(),
+    createdAt: timestampFromRow(row.created_at),
+    expiresAt: timestampFromRow(row.expires_at),
     status: row.status as ApprovalRequest['status'],
     policyVersion: String(row.policy_version),
     ...(row.reviewer_subject ? { reviewerSubject: String(row.reviewer_subject) } : {}),
-    ...(row.decided_at ? { decidedAt: new Date(String(row.decided_at)).toISOString() } : {}),
+    ...(row.decided_at ? { decidedAt: timestampFromRow(row.decided_at) } : {}),
     ...(row.decision_reason ? { decisionReason: String(row.decision_reason) } : {}),
-    ...(row.consumed_at ? { consumedAt: new Date(String(row.consumed_at)).toISOString() } : {}),
+    ...(row.consumed_at ? { consumedAt: timestampFromRow(row.consumed_at) } : {}),
   };
 }
 
