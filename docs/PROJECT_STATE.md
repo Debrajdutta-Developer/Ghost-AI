@@ -486,3 +486,31 @@ Production gates still open:
 - CI must be checked for the latest commit before reporting success.
 
 - Added an explicit manual migration runner `scripts/migrate-approval-db.ts` and npm script `db:migrate:approval`; it uses TLS verification and a transaction, and is never invoked by server startup.
+
+
+## 21. Server-side approval API integration (2026-11-30)
+
+Implemented directly on main:
+- Added an Express approval router with request creation, requester-only retrieval, reviewer decision, and reviewer revocation endpoints.
+- Each route performs live server-side token introspection. Request/read routes require `ghost:cybersecurity:read`; decision/revocation routes require the separate `ghost:approval:review` scope.
+- Extended the institutional authorization adapter to accept a route-specific required scope while preserving the existing cybersecurity scope as its default.
+- Wired a bounded PostgreSQL pool into server startup only when `GHOST_APPROVAL_DATABASE_URL` is configured. TLS certificate verification is required. No migration is run automatically.
+- The API returns 503 when persistent storage is not configured; it never falls back to volatile in-memory storage for HTTP operations.
+- Added a test for fail-closed behavior without persistent storage and included it in the standard test command.
+- Documented the endpoints and integration boundary.
+
+Relevant commits:
+- `2aed47f9` — approval API router
+- `fd624d9e` — route-specific authorization scopes
+- `696e4a61` — server dependency wiring
+- `1b2b7382` — import cleanup
+- `3e04d6cd` — fail-closed route test
+- `940d3eb4` — test script integration
+- `4293feaf` — architecture documentation
+
+Remaining production gates:
+- No live database connection or migration has been run.
+- Database runtime role permissions, external immutable chain-head anchoring, backups, retention, monitoring and restore drills remain unverified.
+- No approval-consumption endpoint or privileged action runner exists. Approval records cannot execute actions.
+- Reviewer scope issuance and reviewer assignment must be configured and independently reviewed.
+- Check GitHub Actions for the latest commit before claiming CI success.
