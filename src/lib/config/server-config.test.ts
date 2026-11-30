@@ -115,7 +115,7 @@ test('institutional authorization requires complete HTTPS introspection configur
   }), ConfigurationError);
 });
 
-test('loads a complete institutional authorization configuration without exposing secrets in public values', () => {
+test('loads complete institutional authorization settings into server-only configuration', () => {
   const cfg = loadServerConfig({
     GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://id.example.test/introspect',
     GHOST_INSTITUTIONAL_CLIENT_ID: 'client-id',
