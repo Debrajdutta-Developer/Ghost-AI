@@ -582,3 +582,12 @@ This is CI validation against an ephemeral database, not production provisioning
 - Extended PostgreSQL CI to create a custom-format backup, restore into a clean database, and rerun the repository integration suite using the restricted runtime login.
 - CI backup/restore validation is a logical disposable-database test, not a production disaster-recovery exercise. PITR, off-site encrypted backups, retention, RTO/RPO and recovery drills remain open.
 - No production database was contacted, no real external audit head was published, and no privileged action execution was enabled.
+
+
+## 28. Verify-before-anchor safeguard (2026-11-30)
+
+- Hardened the manual anchor path so it verifies the entire persisted hash chain before publishing any head. A malformed sequence, broken predecessor link or event-hash mismatch blocks anchoring.
+- Chain verification and head extraction occur in one ordered SQL read, avoiding a verify-then-read race between separate queries.
+- Added tests for valid chain heads, empty logs and tampered chain rejection.
+- Documented the external anchor service's required monotonic sequence policy: it must reject rollback to a lower sequence and conflicting hashes for an already anchored sequence.
+- No external anchor provider is configured or called. Its independent durability and retention controls remain unverified.
