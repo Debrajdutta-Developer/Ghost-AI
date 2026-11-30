@@ -429,3 +429,55 @@ test('advanced FreeModel rate limit safely falls back to the separate default ke
   assert.deepEqual(usedModels, ['gpt-6.2-astra', 'fast-default-model']);
   assert.deepEqual(usedKeys, ['fm-advanced-fallback-test', 'fm-default-fallback-test']);
 });
+
+
+test('advanced FreeModel request obtains an independent Claude Haiku review without treating it as truth', async () => {
+  const cfg = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    GHOST_AI_MODEL: 'gpt-6-luna',
+    GHOST_AI_COMPLEX_MODEL: 'gpt-6.2-astra',
+    GHOST_AI_REVIEW_MODEL: 'claude-haiku-5-5',
+    FREEMODEL_DEFAULT_API_KEY: 'fm-default-review-test',
+    FREEMODEL_ADVANCED_API_KEY: 'fm-advanced-review-test',
+  });
+  const requestedModels: string[] = [];
+  const provider = new FreeModelProvider(cfg, () => ({
+    models: {
+      async list() {
+        return { data: [
+          { id: 'gpt-6-luna' },
+          { id: 'gpt-6.2-astra' },
+          { id: 'claude-haiku-5-5' },
+        ] };
+      },
+    },
+    chat: {
+      completions: {
+        async create(params) {
+          requestedModels.push(params.model);
+          const reviewJson = JSON.stringify({
+            summary: 'Independent review found missing hardware measurements.',
+            proposedStatements: ['TLB miss overhead requires separate measurement.'],
+            falsificationCriteria: 'Refute with measured TLB counters.',
+            identifiedLimitations: ['No physical hardware measurements supplied.'],
+          });
+          return {
+            choices: [{
+              message: {
+                content: params.model === 'claude-haiku-5-5' ? reviewJson : VALID_MOCK_JSON,
+              },
+            }],
+          };
+        },
+      },
+    },
+  }));
+
+  const result = await provider.analyzeResearch({ ...SAMPLE_REQUEST, modelTier: 'advanced' });
+  assert.deepEqual(requestedModels, ['gpt-6.2-astra', 'claude-haiku-5-5']);
+  assert.equal(result.model, 'gpt-6.2-astra');
+  assert.equal(result.teacherReview?.status, 'completed');
+  assert.equal(result.teacherReview?.model, 'claude-haiku-5-5');
+  assert.ok((result.teacherReview?.disagreementNotes?.length ?? 0) > 0);
+  assert.match(result.teacherReview?.interpretation ?? '', /not proof/i);
+});
