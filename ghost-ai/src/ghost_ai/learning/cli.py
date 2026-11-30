@@ -22,6 +22,9 @@ from ghost_ai.learning.registry import (
     to_dict,
     write_json,
 )
+from ghost_ai.learning.review import export_review_queue
+from ghost_ai.learning.export import export_approved_records
+from ghost_ai.learning.teacher import load_candidates
 
 
 def train_command(dataset_path: str, output_path: str) -> int:
@@ -172,6 +175,37 @@ def pipeline_command(dataset_path: str, output_dir: str) -> int:
     return 0
 
 
+def teacher_review_command(input_path: str, output_path: str) -> int:
+    candidates = load_candidates(input_path)
+    report = export_review_queue(candidates, output_path)
+    print(json.dumps({
+        "candidate_count": len(candidates),
+        "pending_count": sum(item["status"] == "pending" for item in report["decisions"]),
+        "rejected_count": sum(item["status"] == "rejected" for item in report["decisions"]),
+        "review_queue": str(Path(output_path)),
+        "human_approval_required": True,
+    }, indent=2))
+    return 0
+
+
+def teacher_export_command(input_path: str, output_path: str, label: str, split: str) -> int:
+    candidates = load_candidates(input_path)
+    count = export_approved_records(
+        candidates,
+        output_path=output_path,
+        label=label,
+        split=split,
+    )
+    print(json.dumps({
+        "exported_records": count,
+        "output": str(Path(output_path)),
+        "split": split,
+        "release_status": "dataset_candidate_only",
+        "note": "Only explicitly approved, consented, rights-cleared, provenance-verified candidates are exported.",
+    }, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train the local GHOST AI student prototype")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -195,6 +229,16 @@ def main() -> int:
     pipeline_parser.add_argument("--dataset", required=True, help="Path to approved JSONL dataset")
     pipeline_parser.add_argument("--output-dir", required=True, help="Directory for pipeline artifacts")
 
+    review_parser = subparsers.add_parser("teacher-review", help="Build a human review queue from teacher candidates")
+    review_parser.add_argument("--input", required=True, help="Teacher candidate JSONL")
+    review_parser.add_argument("--output", required=True, help="Review queue JSON")
+
+    export_parser = subparsers.add_parser("teacher-export", help="Export only human-approved teacher candidates")
+    export_parser.add_argument("--input", required=True, help="Teacher candidate JSONL with human_status fields")
+    export_parser.add_argument("--output", required=True, help="Training dataset JSONL")
+    export_parser.add_argument("--label", required=True, help="Training label assigned by a human")
+    export_parser.add_argument("--split", choices=["train", "validation", "test"], default="train")
+
     args = parser.parse_args()
 
     if args.command == "train":
@@ -205,6 +249,10 @@ def main() -> int:
         return manifest_command(args.dataset, args.output)
     if args.command == "pipeline":
         return pipeline_command(args.dataset, args.output_dir)
+    if args.command == "teacher-review":
+        return teacher_review_command(args.input, args.output)
+    if args.command == "teacher-export":
+        return teacher_export_command(args.input, args.output, args.label, args.split)
     return 2
 
 
