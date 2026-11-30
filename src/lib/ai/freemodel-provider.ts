@@ -34,7 +34,7 @@ export interface FreeModelClientLike {
       create(
         params: {
           model: string;
-          messages: Array<{ role: 'system' | 'user'; content: string }>;
+          messages: Array<{ role: 'system' | 'user'; content: string | Array<{ type: 'text' | 'image_url'; text?: string; image_url?: { url: string } }> }>;
           response_format?: { type: 'json_object' };
         },
         options?: { signal?: AbortSignal },
@@ -248,7 +248,27 @@ export class FreeModelProvider implements AIProvider {
             model: this.config.aiModel,
             messages: [
               { role: 'system', content: SCIENTIFIC_SYSTEM_INSTRUCTION },
-              { role: 'user', content: buildResearchPrompt(request) },
+              request.attachments?.length
+                ? {
+                    role: 'user',
+                    content: [
+                      { type: 'text', text: buildResearchPrompt(request) },
+                      ...request.attachments.map((attachment) => {
+                        if (!attachment.mimeType.startsWith('image/')) {
+                          throw new AIProviderError(
+                            'UPSTREAM_ERROR',
+                            415,
+                            'The configured FreeModel provider currently accepts image attachments only.',
+                          );
+                        }
+                        return {
+                          type: 'image_url' as const,
+                          image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` },
+                        };
+                      }),
+                    ],
+                  }
+                : { role: 'user', content: buildResearchPrompt(request) },
             ],
             response_format: { type: 'json_object' },
           },
