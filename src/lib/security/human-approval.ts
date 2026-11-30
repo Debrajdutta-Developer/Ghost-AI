@@ -111,7 +111,7 @@ export function canonicalizeApprovalValue(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return '[' + value.map(canonicalizeApprovalValue).join(',') + ']';
   const object = value as Record<string, unknown>;
-  return '{' + Object.keys(object).sort().map((key) => JSON.stringify(key) + ':' + canonicalize(object[key])).join(',') + '}';
+  return '{' + Object.keys(object).sort().map((key) => JSON.stringify(key) + ':' + canonicalizeApprovalValue(object[key])).join(',') + '}';
 }
 
 export function hashApprovalPayload(action: string, payload: unknown): string {
@@ -312,7 +312,7 @@ export class InMemoryApprovalRepository implements ApprovalRepository {
 
   private append(event: Omit<ApprovalAuditEvent, 'previousHash' | 'eventHash'>): void {
     const previousHash = this.events.at(-1)?.eventHash ?? 'GENESIS';
-    const eventHash = sha256(canonicalize({ ...event, previousHash }));
+    const eventHash = sha256(canonicalizeApprovalValue({ ...event, previousHash }));
     this.events.push({ ...event, previousHash, eventHash });
   }
 
@@ -325,7 +325,7 @@ export class InMemoryApprovalRepository implements ApprovalRepository {
     for (const event of this.events) {
       if (event.previousHash !== previousHash) return false;
       const { eventHash, ...rest } = event;
-      if (sha256(canonicalize(rest)) !== eventHash) return false;
+      if (sha256(canonicalizeApprovalValue(rest)) !== eventHash) return false;
       previousHash = eventHash;
     }
     return true;
