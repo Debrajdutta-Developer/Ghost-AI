@@ -126,3 +126,23 @@ test('loads a complete institutional authorization configuration without exposin
   assert.deepEqual(cfg.institutionalTenantAllowlist, ['tenant-a', 'tenant-b']);
   assert.equal(cfg.institutionalClientSecret, 'client-secret');
 });
+
+
+test('rejects non-HTTPS institutional issuers and credential-bearing introspection URLs', () => {
+  const common = {
+    GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://id.example.test/introspect',
+    GHOST_INSTITUTIONAL_CLIENT_ID: 'client',
+    GHOST_INSTITUTIONAL_CLIENT_SECRET: 'secret',
+    GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai-api',
+    GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'tenant-a',
+  };
+  assert.throws(() => loadServerConfig({
+    ...common,
+    GHOST_INSTITUTIONAL_ISSUER: 'http://id.example.test/',
+  }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    ...common,
+    GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://user:pass@id.example.test/introspect',
+    GHOST_INSTITUTIONAL_ISSUER: 'https://id.example.test/',
+  }), ConfigurationError);
+});
