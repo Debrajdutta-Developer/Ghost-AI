@@ -183,6 +183,7 @@ export async function authorizeInstitutionalBearer(
       capabilities: ['defensive_cybersecurity'],
       authorizationExpiresAt: (claims.exp as number) * 1000,
       revoked: false,
+      scopes,
     };
     if (!(await safeAudit(audit, 'allowed', 'allowed', subject, tenantId, config.institutionalAuditToken))) {
       return { reasonCode: 'introspection_unavailable' };
