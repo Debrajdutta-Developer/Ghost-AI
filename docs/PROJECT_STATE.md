@@ -554,3 +554,10 @@ No real database was contacted and no migration was applied. No privileged actio
 - This tests the actual PostgreSQL engine in CI, but does not configure or touch any production database.
 
 Production gates remain: no production migration, external chain-head anchoring, backup/restore drill, retention/alerting assessment or independent security review has been performed. No privileged action execution is enabled.
+
+
+## 25. Loopback-only migration test transport (2026-11-30)
+
+- Added a migration-runner exception for the ephemeral CI database only. Plaintext is accepted only when `NODE_ENV=test`, an explicit opt-in flag is set, and the parsed host is loopback.
+- Production and all non-loopback migration connections continue to require certificate-verified TLS.
+- The PostgreSQL CI job explicitly marks its service as a local test database; no production connection settings or secrets were added.
