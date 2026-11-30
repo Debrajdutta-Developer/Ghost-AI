@@ -269,3 +269,21 @@ No external provider is called by this pipeline. No hidden reasoning is extracte
 
 Latest main commit observed before this state update: 8b9fe3d58d781979bac01bb9b4626578c89458e2.
 Verification note: GitHub Actions returned no workflow runs for that latest commit at the time of inspection, so CI is NOT verified green. The newly added tests remain unverified by GitHub CI until a run is observed.
+
+
+## 15. End-to-end local candidate pipeline batch (2026-11-30)
+
+Implemented directly on main:
+- Extended `ghost-ai/src/ghost_ai/learning/cli.py` with a `pipeline` command.
+- The pipeline builds a curated dataset manifest, trains the small Naive Bayes student candidate, benchmarks held-out validation/test data, computes artifact and manifest hashes, writes registry metadata, and keeps the candidate explicitly `candidate_only`.
+- The pipeline also trains the existing tiny neural experiment and records its artifact/held-out metrics without promoting or registering it as production-ready.
+- Added an end-to-end registry linkage test proving the benchmark artifact hash matches the registry candidate hash and that human release remains required.
+- Updated `.github/workflows/ci.yml` to run the full pipeline and upload non-sensitive synthetic candidate reports as CI artifacts.
+- No production deployment, remote worker execution, hidden-reasoning extraction, private scraping, or automatic release was added.
+
+Relevant commits:
+- `81ea4d86c987e1ca6fbfca5f546b02c98f4d87aa` — candidate pipeline CLI
+- `e1dff05284aa9572d1bccb8f65a4262f957f6ad6` — pipeline registry linkage test
+- `6b4214407def277bd0501a85af2b5f8a66ef728b` — CI pipeline and artifact upload
+
+Verification: the GitHub connector returned no workflow runs for commit `6b4214407def277bd0501a85af2b5f8a66ef728b` at inspection time. Therefore CI is NOT marked green. The pipeline is implemented but its GitHub-hosted execution remains unverified.
