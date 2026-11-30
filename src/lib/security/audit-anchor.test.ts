@@ -1,21 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publishAuditChainHead, readAuditChainHead } from './audit-anchor.ts';
+import { publishAuditChainHead, readVerifiedAuditChainHead } from './audit-anchor.ts';
+import { hashApprovalAuditEvent } from './human-approval.ts';
 
 const head = { sequence: 7, headHash: 'a'.repeat(64) };
 
-test('reads the latest persisted sequence and hash', async () => {
+test('verifies the complete persisted chain before returning its head', async () => {
+  const event = {
+    id: '22222222-2222-4222-8222-222222222222',
+    occurredAt: '2026-11-30T12:00:00.000Z',
+    requestId: '11111111-1111-4111-8111-111111111111',
+    tenantId: 'tenant-a',
+    actorSubject: 'requester-1',
+    eventType: 'requested' as const,
+    requestVersion: 1,
+    payloadHash: 'a'.repeat(64),
+    previousHash: 'GENESIS',
+  };
+  const row = {
+    sequence: '7',
+    event_id: event.id,
+    occurred_at: new Date(event.occurredAt),
+    request_id: event.requestId,
+    tenant_id: event.tenantId,
+    actor_subject: event.actorSubject,
+    event_type: event.eventType,
+    request_version: event.requestVersion,
+    payload_hash: event.payloadHash,
+    previous_hash: event.previousHash,
+    event_hash: hashApprovalAuditEvent(event),
+  };
+  const pool = { async query() { return { rows: [row] }; } };
+  assert.deepEqual(await readVerifiedAuditChainHead(pool as never), {
+    sequence: 7,
+    headHash: row.event_hash,
+  });
+});
+
+test('refuses to anchor a tampered or broken audit chain', async () => {
   const pool = {
     async query() {
-      return { rows: [{ sequence: '7', event_hash: head.headHash }] };
+      return { rows: [{
+        sequence: '8',
+        event_id: '22222222-2222-4222-8222-222222222222',
+        occurred_at: new Date('2026-11-30T12:00:00.000Z'),
+        request_id: '11111111-1111-4111-8111-111111111111',
+        tenant_id: 'tenant-a',
+        actor_subject: 'changed-actor',
+        event_type: 'requested',
+        request_version: 1,
+        payload_hash: 'a'.repeat(64),
+        previous_hash: 'GENESIS',
+        event_hash: 'b'.repeat(64),
+      }] };
     },
   };
-  assert.deepEqual(await readAuditChainHead(pool as never), head);
+  await assert.rejects(readVerifiedAuditChainHead(pool as never), /audit_chain_verification_failed/);
 });
 
 test('represents an empty audit log with the genesis marker', async () => {
   const pool = { async query() { return { rows: [] }; } };
-  assert.deepEqual(await readAuditChainHead(pool as never), { sequence: 0, headHash: 'GENESIS' });
+  assert.deepEqual(await readVerifiedAuditChainHead(pool as never), { sequence: 0, headHash: 'GENESIS' });
 });
 
 test('publishes a chain head and validates the exact acknowledgement', async () => {
