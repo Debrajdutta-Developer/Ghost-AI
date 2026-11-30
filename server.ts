@@ -162,6 +162,7 @@ export function createApiApp(
       const authorization = await authorizeInstitutionalBearer(
         req.header('authorization'),
         config,
+        { fetcher: dependencies.introspectionFetch, audit: dependencies.auditSink },
       );
       orchestration = orchestrateTask({
         input: taskQuestion,
