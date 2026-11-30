@@ -216,3 +216,24 @@ test('requires a complete HTTPS external audit anchor configuration', () => {
   assert.equal(cfg.approvalAuditAnchorUrl, 'https://anchor.example.test/v1/heads');
   assert.equal(cfg.approvalAuditAnchorToken, 'anchor-token');
 });
+
+
+test('requires a complete HTTPS external audit anchor configuration', () => {
+  assert.throws(() => loadServerConfig({
+    GHOST_APPROVAL_ANCHOR_URL: 'https://anchor.example.test/heads',
+  }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    GHOST_APPROVAL_ANCHOR_URL: 'http://anchor.example.test/heads',
+    GHOST_APPROVAL_ANCHOR_TOKEN: 'anchor-token',
+  }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    GHOST_APPROVAL_ANCHOR_URL: 'https://anchor.example.invalid/heads',
+    GHOST_APPROVAL_ANCHOR_TOKEN: 'anchor-token',
+  }), ConfigurationError);
+  const cfg = loadServerConfig({
+    GHOST_APPROVAL_ANCHOR_URL: 'https://anchor.example.test/v1/heads',
+    GHOST_APPROVAL_ANCHOR_TOKEN: 'anchor-token',
+  });
+  assert.equal(cfg.approvalAuditAnchorUrl, 'https://anchor.example.test/v1/heads');
+  assert.equal(cfg.approvalAuditAnchorToken, 'anchor-token');
+});
