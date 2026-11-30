@@ -387,3 +387,45 @@ test('browser client modules never reference secret env vars or server AI SDKs',
     assert.ok(!source.includes("from '@google/genai'"), `${filePath} must not import @google/genai`);
   }
 });
+
+
+test('advanced FreeModel rate limit safely falls back to the separate default key and model', async () => {
+  const cfg = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    GHOST_AI_MODEL: 'fast-default-model',
+    GHOST_AI_COMPLEX_MODEL: 'gpt-6.2-astra',
+    FREEMODEL_DEFAULT_API_KEY: 'fm-default-fallback-test',
+    FREEMODEL_ADVANCED_API_KEY: 'fm-advanced-fallback-test',
+  });
+
+  const usedKeys: string[] = [];
+  const usedModels: string[] = [];
+  const provider = new FreeModelProvider(cfg, ({ apiKey }) => {
+    usedKeys.push(apiKey);
+    return {
+      models: {
+        async list() {
+          return { data: [{ id: 'fast-default-model' }, { id: 'gpt-6.2-astra' }] };
+        },
+      },
+      chat: {
+        completions: {
+          async create(params) {
+            usedModels.push(params.model);
+            if (apiKey === 'fm-advanced-fallback-test') {
+              const error = new Error('rate limited') as Error & { status?: number };
+              error.status = 429;
+              throw error;
+            }
+            return { choices: [{ message: { content: VALID_MOCK_JSON } }] };
+          },
+        },
+      },
+    };
+  });
+
+  const result = await provider.analyzeResearch({ ...SAMPLE_REQUEST, modelTier: 'advanced' });
+  assert.equal(result.model, 'fast-default-model');
+  assert.deepEqual(usedModels, ['gpt-6.2-astra', 'fast-default-model']);
+  assert.deepEqual(usedKeys, ['fm-advanced-fallback-test', 'fm-default-fallback-test']);
+});
