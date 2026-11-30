@@ -25,6 +25,7 @@ import {
 import { SecurityPolicyError } from './src/types/domain.ts';
 import { classifyIntent } from './src/lib/ai/intent-router.ts';
 import { routeModel } from './src/lib/ai/model-routing.ts';
+import { orchestrateTask } from './src/lib/ai/orchestrator.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -137,6 +138,21 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
 
     if (!ALLOWED_MODES.has(mode as ResearchAnalysisMode)) {
       res.status(400).json({ error: 'Unsupported research analysis mode.' });
+      return;
+    }
+
+    // Persona inference never grants access. This server currently has no trusted
+    // institutional identity middleware, so restricted cybersecurity work fails closed.
+    const orchestration = orchestrateTask({
+      input: taskQuestion,
+      intent,
+      domain: domain as ResearchDomain,
+    });
+    if (!orchestration.allowed) {
+      res.status(403).json({
+        error: 'This capability is restricted and is not enabled for this session.',
+        code: orchestration.denialCode,
+      });
       return;
     }
 
