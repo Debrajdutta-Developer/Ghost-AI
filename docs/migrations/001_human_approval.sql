@@ -1,5 +1,5 @@
--- GHOST AI human approval storage
--- Apply using a restricted migration role. Application role should not own these tables.
+-- GHOST AI human approval storage. Apply with a restricted schema-owner identity.
+-- Pre-create ghost_approval_runtime as a NOLOGIN group role through DBA role management.
 
 CREATE TABLE IF NOT EXISTS ghost_approval_requests (
   id UUID PRIMARY KEY,
@@ -55,6 +55,20 @@ CREATE TRIGGER ghost_approval_audit_no_update
   BEFORE UPDATE OR DELETE ON ghost_approval_audit_events
   FOR EACH ROW EXECUTE FUNCTION ghost_reject_audit_mutation();
 
--- Grant the runtime role SELECT/INSERT only on the audit table.
--- Do not grant UPDATE, DELETE, TRUNCATE, ownership, or trigger-management rights.
--- Grant request-table SELECT/INSERT/UPDATE to the runtime role, but not DELETE.
+DROP TRIGGER IF EXISTS ghost_approval_audit_no_truncate ON ghost_approval_audit_events;
+CREATE TRIGGER ghost_approval_audit_no_truncate
+  BEFORE TRUNCATE ON ghost_approval_audit_events
+  FOR EACH STATEMENT EXECUTE FUNCTION ghost_reject_audit_mutation();
+
+-- Pre-create ghost_approval_runtime as a NOLOGIN group role using DBA-controlled
+-- role management. This migration intentionally does not create users/passwords.
+REVOKE ALL ON TABLE ghost_approval_requests FROM PUBLIC;
+REVOKE ALL ON TABLE ghost_approval_audit_events FROM PUBLIC;
+REVOKE ALL ON SEQUENCE ghost_approval_audit_events_sequence_id_seq FROM PUBLIC;
+
+GRANT SELECT, INSERT, UPDATE ON TABLE ghost_approval_requests TO ghost_approval_runtime;
+GRANT SELECT, INSERT ON TABLE ghost_approval_audit_events TO ghost_approval_runtime;
+GRANT USAGE, SELECT ON SEQUENCE ghost_approval_audit_events_sequence_id_seq TO ghost_approval_runtime;
+
+-- No runtime DELETE, TRUNCATE, ownership, trigger-management, or DDL privileges.
+-- Owners/superusers can still alter triggers; external chain anchoring remains required.
