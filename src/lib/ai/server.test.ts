@@ -203,9 +203,13 @@ const institutionalEnv = {
 test('institutional identity introspection permits only a verified tenant and forwards protected work', async () => {
   let providerCalls = 0;
   let receivedDomain: string | undefined;
+  let receivedIntent: string | undefined;
+  let receivedPersona: string | undefined;
   const provider = makeProvider((request) => {
     providerCalls += 1;
     receivedDomain = request.domain;
+    receivedIntent = request.intent;
+    receivedPersona = request.persona;
   });
   const now = Math.floor(Date.now() / 1000);
   const auditEvents: Array<{ outcome: string; reasonCode: string }> = [];
@@ -237,6 +241,8 @@ test('institutional identity introspection permits only a verified tenant and fo
     assert.equal(response.status, 200);
     assert.equal(providerCalls, 1);
     assert.equal(receivedDomain, 'cybersecurity_defense');
+    assert.equal(receivedIntent, 'CYBERSECURITY_DEFENSE');
+    assert.equal(receivedPersona, 'cybersecurity_research');
     assert.equal(auditEvents[0]?.outcome, 'allowed');
   }, institutionalEnv, dependencies);
 });
