@@ -77,3 +77,31 @@ test('formatAIResponseAsMarkdown renders conversational replies without research
   assert.equal(md, 'Hello! I’m GHOST AI. What would you like to explore today?');
   assert.ok(!md.includes('Proposed Hypotheses'));
 });
+
+
+test('chat formatter displays independent teacher review and its human-verification caveat', () => {
+  const md = formatAIResponseAsMarkdown({
+    provider: 'freemodel',
+    model: 'gpt-6.2-astra',
+    epistemicLabel: 'HYPOTHESIS_PROPOSAL',
+    summary: 'Primary model summary.',
+    proposedStatements: ['Primary statement'],
+    falsificationCriteria: 'Test with measured data.',
+    identifiedLimitations: ['No hardware run yet.'],
+    generatedAt: '2026-11-30T00:00:00.000Z',
+    teacherReview: {
+      status: 'completed',
+      model: 'claude-haiku-5-5',
+      summary: 'Independent reviewer requests a hardware measurement.',
+      proposedStatements: ['Reviewer statement'],
+      identifiedLimitations: ['Only simulation results supplied.'],
+      disagreementNotes: ['Primary-only statement requires review: Primary statement'],
+      interpretation: 'Independent model opinion only; human verification is required.',
+    },
+  });
+
+  assert.ok(md.includes('#### Independent Second Opinion'));
+  assert.ok(md.includes('claude-haiku-5-5'));
+  assert.ok(md.includes('Differences requiring human review'));
+  assert.ok(md.includes('human verification is required'));
+});
