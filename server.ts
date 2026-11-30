@@ -48,7 +48,7 @@ const ALLOWED_MODES: ReadonlySet<ResearchAnalysisMode> = new Set([
 export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '20mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -86,6 +86,7 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
     const mode = typeof body.mode === 'string' ? (body.mode.trim() as ResearchAnalysisMode) : '';
     const contextSummary =
       typeof body.contextSummary === 'string' ? body.contextSummary.trim() : '';
+    const attachments = Array.isArray(body.attachments) ? body.attachments : [];
 
     if (taskQuestion.length < 1 || taskQuestion.length > 2000) {
       res.status(400).json({
@@ -143,6 +144,38 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
       return;
     }
 
+    if (attachments.length > 3) {
+      res.status(400).json({ error: 'A maximum of 3 attachments is allowed per message.' });
+      return;
+    }
+
+    const normalizedAttachments = [] as Array<{ name: string; mimeType: string; size: number; data: string }>;
+    let totalAttachmentBytes = 0;
+    for (const item of attachments) {
+      if (!item || typeof item !== 'object') {
+        res.status(400).json({ error: 'Invalid attachment metadata.' });
+        return;
+      }
+      const name = typeof item.name === 'string' ? item.name.trim().slice(0, 160) : '';
+      const mimeType = typeof item.mimeType === 'string' ? item.mimeType.trim().toLowerCase() : '';
+      const data = typeof item.data === 'string' ? item.data : '';
+      const size = typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : 0;
+      if (!name || !mimeType || !data || size <= 0 || size > 8 * 1024 * 1024) {
+        res.status(400).json({ error: 'Each attachment must be a valid file up to 8 MB.' });
+        return;
+      }
+      if (!/^(image|video|audio)\\/|^application\\/(pdf|json|zip)|^(text|application)\\//.test(mimeType)) {
+        res.status(400).json({ error: `Unsupported attachment type: ${mimeType}` });
+        return;
+      }
+      totalAttachmentBytes += size;
+      if (totalAttachmentBytes > 16 * 1024 * 1024) {
+        res.status(400).json({ error: 'Combined attachment size must not exceed 16 MB.' });
+        return;
+      }
+      normalizedAttachments.push({ name, mimeType, size, data });
+    }
+
     try {
       const routedMode: ResearchAnalysisMode =
         intent === 'EXPERIMENT'
@@ -159,6 +192,7 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
         mode: routedMode,
         contextSummary,
         intent,
+        attachments: normalizedAttachments,
       });
       res.json(result);
     } catch (error) {
