@@ -561,3 +561,13 @@ Production gates remain: no production migration, external chain-head anchoring,
 - Added a migration-runner exception for the ephemeral CI database only. Plaintext is accepted only when `NODE_ENV=test`, an explicit opt-in flag is set, and the parsed host is loopback.
 - Production and all non-loopback migration connections continue to require certificate-verified TLS.
 - The PostgreSQL CI job explicitly marks its service as a local test database; no production connection settings or secrets were added.
+
+
+## 26. PostgreSQL integration validation and timestamp precision fix (2026-11-30)
+
+- The first live PostgreSQL CI attempt confirmed the schema migration worked but caught a timestamp precision bug: the row mapper converted a PostgreSQL `Date` object through `String()`, which discarded milliseconds.
+- Fixed row mapping to preserve native `Date` values and validate timestamp parsing.
+- The migration runner now permits plaintext only for explicitly opted-in loopback test databases; all production/non-loopback migrations retain certificate-verified TLS.
+- Verified GitHub Actions run `46441432243` for commit `3c043d616b512ece4df9fa85e9efd6da97bc3324`: TypeScript validation, unit/API tests, production build, Python learning pipeline, ephemeral PostgreSQL 16 migration, least-privilege checks, persistence, concurrent transition and audit-chain verification all passed.
+
+This is CI validation against an ephemeral database, not production provisioning. No production database credentials were used, no production migration was run, and no privileged action execution was enabled.
