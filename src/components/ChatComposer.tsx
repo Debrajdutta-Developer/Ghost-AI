@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowUp, File, Image, Mic, Paperclip, Square, Video, X } from 'lucide-react';
+import type { AIAttachment } from '../lib/ai/provider';
 
 interface ChatComposerProps {
   value: string;
   onChange: (value: string) => void;
-  onSend: () => void;
+  onSend: (attachments: AIAttachment[]) => void;
   onStop: () => void;
   isGenerating: boolean;
 }
@@ -39,8 +40,9 @@ export function ChatComposer({
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isPreparingAttachments, setIsPreparingAttachments] = useState(false);
 
-  const canSend = (value.trim().length > 0 || attachments.length > 0) && !isGenerating;
+  const canSend = (value.trim().length > 0 || attachments.length > 0) && !isGenerating && !isPreparingAttachments;
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -78,11 +80,42 @@ export function ChatComposer({
     });
   };
 
+  const readAttachment = async (attachment: Attachment): Promise<AIAttachment> => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error(`Unable to read ${attachment.file.name}.`));
+      reader.readAsDataURL(attachment.file);
+    });
+    const comma = dataUrl.indexOf(',');
+    if (comma < 0) throw new Error(`Invalid attachment data for ${attachment.file.name}.`);
+    return {
+      name: attachment.file.name,
+      mimeType: attachment.file.type || 'application/octet-stream',
+      size: attachment.file.size,
+      data: dataUrl.slice(comma + 1),
+    };
+  };
+
+  const sendWithAttachments = async () => {
+    if (!canSend) return;
+    setIsPreparingAttachments(true);
+    setVoiceError(null);
+    try {
+      const payload = await Promise.all(attachments.map(readAttachment));
+      onSend(payload);
+    } catch (error) {
+      setVoiceError(error instanceof Error ? error.message : 'Unable to prepare attachment.');
+    } finally {
+      setIsPreparingAttachments(false);
+    }
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (canSend) onSend();
+      if (canSend) void sendWithAttachments();
     }
   };
 
@@ -280,7 +313,7 @@ export function ChatComposer({
             ) : (
               <button
                 type="button"
-                onClick={onSend}
+                onClick={() => void sendWithAttachments()}
                 disabled={!canSend}
                 aria-label="Send message"
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-blue-600 dark:bg-blue-500 text-white hover:bg-blue-700 dark:hover:bg-blue-400 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer"
