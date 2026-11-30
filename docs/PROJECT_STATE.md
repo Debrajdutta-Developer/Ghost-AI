@@ -484,3 +484,5 @@ Production gates still open:
 - No independent WORM/immutable external chain-head anchor, backup/restore drill, or retention/alerting integration exists.
 - Server startup does not auto-connect the database; no approval endpoints or privileged action runner are mounted.
 - CI must be checked for the latest commit before reporting success.
+
+- Added an explicit manual migration runner `scripts/migrate-approval-db.ts` and npm script `db:migrate:approval`; it uses TLS verification and a transaction, and is never invoked by server startup.
