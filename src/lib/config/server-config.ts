@@ -164,7 +164,16 @@ export function loadServerConfig(
   if (authValues.url) {
     let authUrl: URL;
     try { authUrl = new URL(authValues.url); } catch { throw new ConfigurationError('Institutional introspection URL must be a valid HTTPS URL.'); }
-    if (authUrl.protocol !== 'https:') throw new ConfigurationError('Institutional introspection URL must use HTTPS.');
+    if (authUrl.protocol !== 'https:' || authUrl.username || authUrl.password || authUrl.hash) {
+      throw new ConfigurationError('Institutional introspection URL must use HTTPS and must not contain credentials or a fragment.');
+    }
+  }
+  if (authValues.issuer) {
+    let issuerUrl: URL;
+    try { issuerUrl = new URL(authValues.issuer); } catch { throw new ConfigurationError('Institutional issuer must be a valid HTTPS URL.'); }
+    if (issuerUrl.protocol !== 'https:' || issuerUrl.username || issuerUrl.password || issuerUrl.hash) {
+      throw new ConfigurationError('Institutional issuer must use HTTPS and must not contain credentials or a fragment.');
+    }
   }
 
   return {
