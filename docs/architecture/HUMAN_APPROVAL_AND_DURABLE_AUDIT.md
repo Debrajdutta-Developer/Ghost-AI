@@ -27,7 +27,7 @@ A PostgreSQL repository adapter and migration are now implemented. The adapter u
 
 ## PostgreSQL migration and configuration
 
-- Apply `docs/migrations/001_human_approval.sql` using a restricted migration role.
+- Apply the migration using `GHOST_APPROVAL_DATABASE_URL` with `npm run db:migrate:approval` from a restricted migration-role connection. The command is manual and never runs during server startup.
 - Add `GHOST_APPROVAL_DATABASE_URL` only to server-side environment settings. The value is validated as a PostgreSQL URL and is never exposed to the browser.
 - The adapter enforces TLS certificate verification, a small bounded pool, and a connection timeout.
 - Runtime role: `SELECT, INSERT` on `ghost_approval_audit_events`; no `UPDATE`, `DELETE`, `TRUNCATE`, table ownership, or trigger-management privileges. Grant only required `SELECT, INSERT, UPDATE` on `ghost_approval_requests`; no `DELETE`.
