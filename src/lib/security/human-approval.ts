@@ -56,6 +56,12 @@ export interface ApprovalAuditEvent {
   eventHash: string;
 }
 
+export function hashApprovalAuditEvent(
+  event: Omit<ApprovalAuditEvent, 'eventHash'>,
+): string {
+  return sha256(canonicalizeApprovalValue(event));
+}
+
 export interface ApprovalRepository {
   /** Must atomically persist the request and its first audit event. */
   create(request: ApprovalRequest, event: Omit<ApprovalAuditEvent, 'previousHash' | 'eventHash'>): Promise<void>;
@@ -101,15 +107,15 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function canonicalize(value: unknown): string {
+export function canonicalizeApprovalValue(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+  if (Array.isArray(value)) return '[' + value.map(canonicalizeApprovalValue).join(',') + ']';
   const object = value as Record<string, unknown>;
   return '{' + Object.keys(object).sort().map((key) => JSON.stringify(key) + ':' + canonicalize(object[key])).join(',') + '}';
 }
 
 export function hashApprovalPayload(action: string, payload: unknown): string {
-  return sha256(canonicalize({ action, payload }));
+  return sha256(canonicalizeApprovalValue({ action, payload }));
 }
 
 function assertPrincipal(principal: ApprovalPrincipal): void {
