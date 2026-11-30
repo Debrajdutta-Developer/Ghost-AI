@@ -80,13 +80,14 @@ export async function authorizeInstitutionalBearer(
   config: ServerConfig,
   options: {
     fetcher?: typeof fetch;
+    auditFetcher?: typeof fetch;
     audit?: AuditSink;
     nowSeconds?: number;
   } = {},
 ): Promise<AuthorizationResult> {
   const audit: AuditSink = options.audit ?? (config.institutionalAuthEnabled
     ? async (event) => {
-        const response = await fetch(config.institutionalAuditUrl as string, {
+        const response = await (options.auditFetcher ?? fetch)(config.institutionalAuditUrl as string, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${config.institutionalAuditToken}`,
