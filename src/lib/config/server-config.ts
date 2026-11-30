@@ -43,6 +43,7 @@ export interface ServerConfig {
   institutionalTenantAllowlist: readonly string[];
   institutionalAuditUrl: string | undefined;
   institutionalAuditToken: string | undefined;
+  approvalDatabaseUrl?: string;
 }
 
 function parsePositiveInt(
@@ -150,6 +151,15 @@ export function loadServerConfig(
     DEFAULT_FREEMODEL_BASE_URL,
   );
 
+  const approvalDatabaseUrl = env.GHOST_APPROVAL_DATABASE_URL?.trim() || undefined;
+  if (approvalDatabaseUrl) {
+    let databaseUrl: URL;
+    try { databaseUrl = new URL(approvalDatabaseUrl); } catch { throw new ConfigurationError('GHOST_APPROVAL_DATABASE_URL must be a valid PostgreSQL URL.'); }
+    if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || databaseUrl.hash) {
+      throw new ConfigurationError('GHOST_APPROVAL_DATABASE_URL must use the PostgreSQL protocol and must not contain a fragment.');
+    }
+  }
+
   const authValues = {
     url: env.GHOST_INSTITUTIONAL_INTROSPECTION_URL?.trim() || undefined,
     clientId: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_ID, ['YOUR_SERVER_CLIENT_ID']),
@@ -211,5 +221,6 @@ export function loadServerConfig(
     institutionalTenantAllowlist: authValues.tenants,
     institutionalAuditUrl: authValues.auditUrl,
     institutionalAuditToken: authValues.auditToken,
+    approvalDatabaseUrl,
   };
 }
