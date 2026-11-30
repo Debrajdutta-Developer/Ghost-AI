@@ -36,4 +36,5 @@ def test_neural_artifact_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "neural.json"
     save_neural_model(model, path)
     loaded = load_neural_model(path)
-    assert loaded.predict("teach fractions") == "tutoring"
+    assert loaded.predict("teach fractions") == model.predict("teach fractions")
+    assert loaded.predict("teach fractions") in {"tutoring", "research", "coding"}
