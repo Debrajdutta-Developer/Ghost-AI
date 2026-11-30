@@ -26,6 +26,7 @@ import { SecurityPolicyError } from './src/types/domain.ts';
 import { classifyIntent } from './src/lib/ai/intent-router.ts';
 import { routeModel } from './src/lib/ai/model-routing.ts';
 import { orchestrateTask } from './src/lib/ai/orchestrator.ts';
+import { authorizeInstitutionalBearer } from './src/lib/security/institutional-auth.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -141,13 +142,25 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
       return;
     }
 
-    // Persona inference never grants access. This server currently has no trusted
-    // institutional identity middleware, so restricted cybersecurity work fails closed.
-    const orchestration = orchestrateTask({
+    // Persona inference never grants access. Cybersecurity requests require a
+    // live RFC 7662 introspection result from the configured trusted identity service.
+    let orchestration = orchestrateTask({
       input: taskQuestion,
       intent,
       domain: domain as ResearchDomain,
     });
+    if (!orchestration.allowed && orchestration.capability === 'defensive_cybersecurity') {
+      const authorization = await authorizeInstitutionalBearer(
+        req.header('authorization'),
+        config,
+      );
+      orchestration = orchestrateTask({
+        input: taskQuestion,
+        intent,
+        domain: domain as ResearchDomain,
+        trustedPrincipal: authorization.principal,
+      });
+    }
     if (!orchestration.allowed) {
       res.status(403).json({
         error: 'This capability is restricted and is not enabled for this session.',
@@ -202,7 +215,7 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
             ? 'critique_evidence'
             : (mode as ResearchAnalysisMode);
       const routedDomain: ResearchDomain =
-        intent === 'CYBERSECURITY_DEFENSE' ? 'cybersecurity_defense' : (domain as ResearchDomain);
+        orchestration.capability === 'defensive_cybersecurity' ? 'cybersecurity_defense' : (domain as ResearchDomain);
 
       const modelRoute = routeModel(taskQuestion, intent);
 
