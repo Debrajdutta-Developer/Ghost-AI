@@ -13,12 +13,20 @@ export type ResearchAnalysisMode =
   | 'critique_evidence'
   | 'design_experiment';
 
+export interface AIAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  data: string;
+}
+
 export interface AIResearchRequest {
   taskQuestion: string;
   domain: ResearchDomain;
   mode: ResearchAnalysisMode;
   contextSummary: string;
   intent?: ConversationIntent;
+  attachments?: AIAttachment[];
 }
 
 export interface AIResearchResponse {

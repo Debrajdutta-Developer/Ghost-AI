@@ -1,19 +1,28 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { ArrowUp, Square } from 'lucide-react';
-import { ANALYSIS_MODE_LABELS } from '../features/chat/chat-service';
-import type { ResearchAnalysisMode } from '../lib/ai/provider';
-import { RESEARCH_DOMAIN_LABELS, type ResearchDomain } from '../types/domain';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowUp, File, Image, Mic, Paperclip, Square, Video, X } from 'lucide-react';
+import type { AIAttachment } from '../lib/ai/provider';
 
 interface ChatComposerProps {
   value: string;
   onChange: (value: string) => void;
-  onSend: () => void;
+  onSend: (attachments: AIAttachment[]) => void;
   onStop: () => void;
   isGenerating: boolean;
-  mode: ResearchAnalysisMode;
-  onModeChange: (mode: ResearchAnalysisMode) => void;
-  domain: ResearchDomain;
-  onDomainChange: (domain: ResearchDomain) => void;
+}
+
+type AttachmentKind = 'image' | 'video' | 'file';
+
+interface Attachment {
+  id: string;
+  file: File;
+  kind: AttachmentKind;
+  previewUrl?: string;
+}
+
+function getAttachmentKind(file: File): AttachmentKind {
+  if (file.type.startsWith('image/')) return 'image';
+  if (file.type.startsWith('video/')) return 'video';
+  return 'file';
 }
 
 export function ChatComposer({
@@ -22,15 +31,19 @@ export function ChatComposer({
   onSend,
   onStop,
   isGenerating,
-  mode,
-  onModeChange,
-  domain,
-  onDomainChange,
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const canSend = value.trim().length > 0 && !isGenerating;
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isPreparingAttachments, setIsPreparingAttachments] = useState(false);
 
-  // Auto-resize multiline textarea smoothly up to 180px
+  const canSend = (value.trim().length > 0 || attachments.length > 0) && !isGenerating && !isPreparingAttachments;
+
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -39,21 +52,136 @@ export function ChatComposer({
     el.style.height = `${Math.max(44, nextHeight)}px`;
   }, [value]);
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) {
-      return;
+  useEffect(() => {
+    return () => {
+      attachments.forEach((attachment) => {
+        if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+      });
+    };
+  }, [attachments]);
+
+  const addFiles = (files: FileList | null) => {
+    if (!files) return;
+    const next = Array.from(files).map((file) => ({
+      id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2)}`,
+      file,
+      kind: getAttachmentKind(file),
+      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+    }));
+    setAttachments((current) => [...current, ...next]);
+    setAttachmentMenuOpen(false);
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments((current) => {
+      const target = current.find((attachment) => attachment.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return current.filter((attachment) => attachment.id !== id);
+    });
+  };
+
+  const readAttachment = async (attachment: Attachment): Promise<AIAttachment> => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error(`Unable to read ${attachment.file.name}.`));
+      reader.readAsDataURL(attachment.file);
+    });
+    const comma = dataUrl.indexOf(',');
+    if (comma < 0) throw new Error(`Invalid attachment data for ${attachment.file.name}.`);
+    return {
+      name: attachment.file.name,
+      mimeType: attachment.file.type || 'application/octet-stream',
+      size: attachment.file.size,
+      data: dataUrl.slice(comma + 1),
+    };
+  };
+
+  const sendWithAttachments = async () => {
+    if (!canSend) return;
+    setIsPreparingAttachments(true);
+    setVoiceError(null);
+    try {
+      const payload = await Promise.all(attachments.map(readAttachment));
+      onSend(payload);
+      attachments.forEach((attachment) => {
+        if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+      });
+      setAttachments([]);
+    } catch (error) {
+      setVoiceError(error instanceof Error ? error.message : 'Unable to prepare attachment.');
+    } finally {
+      setIsPreparingAttachments(false);
     }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (canSend) {
-        onSend();
-      }
+      if (canSend) void sendWithAttachments();
+    }
+  };
+
+  const toggleVoice = async () => {
+    setVoiceError(null);
+
+    if (isRecording) {
+      setIsRecording(false);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setVoiceError('Microphone is not available in this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setIsRecording(true);
+    } catch {
+      setVoiceError('Microphone permission was denied or unavailable.');
     }
   };
 
   return (
     <div className="w-full max-w-3xl mx-auto px-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="rounded-[26px] bg-slate-100/95 dark:bg-[#1E222B] border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_16px_rgba(15,23,42,0.05)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.28)] transition-shadow focus-within:border-blue-500/50 dark:focus-within:border-blue-400/50 focus-within:ring-2 focus-within:ring-blue-500/15 dark:focus-within:ring-blue-400/20">
+      <div className="relative rounded-[26px] bg-slate-100/95 dark:bg-[#1E222B] border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_16px_rgba(15,23,42,0.05)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.28)] transition-shadow focus-within:border-blue-500/50 dark:focus-within:border-blue-400/50 focus-within:ring-2 focus-within:ring-blue-500/15 dark:focus-within:ring-blue-400/20">
+        {attachments.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
+            {attachments.map((attachment) => (
+              <div
+                key={attachment.id}
+                className="relative shrink-0 flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#14171E] px-2 py-1.5"
+              >
+                {attachment.previewUrl ? (
+                  <img
+                    src={attachment.previewUrl}
+                    alt=""
+                    className="h-9 w-9 rounded-lg object-cover"
+                  />
+                ) : attachment.kind === 'video' ? (
+                  <Video className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                ) : (
+                  <File className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                )}
+                <span className="max-w-[150px] truncate text-xs text-slate-700 dark:text-slate-300">
+                  {attachment.file.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeAttachment(attachment.id)}
+                  aria-label={`Remove ${attachment.file.name}`}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-slate-200 dark:hover:bg-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="px-4 pt-3 pb-1">
           <label htmlFor="ghost-chat-composer" className="sr-only">
             Ask GHOST AI
@@ -73,43 +201,110 @@ export function ChatComposer({
         </div>
 
         <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
-          <div className="flex flex-1 items-center gap-1.5 min-w-0">
-            <label htmlFor="composer-mode-select" className="sr-only">
-              Reasoning mode
-            </label>
-            <select
-              id="composer-mode-select"
-              value={mode}
-              disabled={isGenerating}
-              onChange={(e) => onModeChange(e.target.value as ResearchAnalysisMode)}
-              className="flex-1 sm:flex-none min-w-0 min-h-[38px] sm:max-w-[175px] truncate px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium rounded-xl bg-white/85 dark:bg-[#14171E] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 focus:outline-none cursor-pointer disabled:opacity-50"
-            >
-              {(Object.keys(ANALYSIS_MODE_LABELS) as ResearchAnalysisMode[]).map((key) => (
-                <option key={key} value={key}>
-                  {ANALYSIS_MODE_LABELS[key]}
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center gap-1.5">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAttachmentMenuOpen((open) => !open)}
+                aria-label="Add attachment"
+                aria-expanded={attachmentMenuOpen}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Paperclip className="h-5 w-5" aria-hidden="true" />
+              </button>
 
-            <label htmlFor="composer-domain-select" className="sr-only">
-              Research domain
-            </label>
-            <select
-              id="composer-domain-select"
-              value={domain}
-              disabled={isGenerating}
-              onChange={(e) => onDomainChange(e.target.value as ResearchDomain)}
-              className="flex-1 sm:flex-none min-w-0 min-h-[38px] sm:max-w-[210px] truncate px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium rounded-xl bg-white/85 dark:bg-[#14171E] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 focus:outline-none cursor-pointer disabled:opacity-50"
-            >
-              {(Object.keys(RESEARCH_DOMAIN_LABELS) as ResearchDomain[]).map((key) => (
-                <option key={key} value={key}>
-                  {RESEARCH_DOMAIN_LABELS[key]}
-                </option>
-              ))}
-            </select>
+              {attachmentMenuOpen && (
+                <div className="absolute bottom-12 left-0 z-20 w-52 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#171A20] p-1.5 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <Image className="h-4 w-4" aria-hidden="true" />
+                    Image
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <Video className="h-4 w-4" aria-hidden="true" />
+                    Video
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <File className="h-4 w-4" aria-hidden="true" />
+                    File
+                  </button>
+                  <div className="my-1 border-t border-slate-200 dark:border-slate-700" />
+                  <button
+                    type="button"
+                    disabled
+                    title="Google Drive integration is not configured yet."
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                  >
+                    <span className="text-sm">☁️</span>
+                    Google Drive
+                    <span className="ml-auto text-[10px]">Soon</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.currentTarget.value = '';
+              }}
+            />
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.currentTarget.value = '';
+              }}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.txt,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip"
+              className="hidden"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.currentTarget.value = '';
+              }}
+            />
+
+            {voiceError && (
+              <span role="alert" className="max-w-[180px] text-[11px] text-rose-600 dark:text-rose-400">
+                {voiceError}
+              </span>
+            )}
           </div>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleVoice}
+              aria-label={isRecording ? 'Stop voice recording' : 'Start voice input'}
+              className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full transition-colors ${isRecording ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'}`}
+            >
+              <Mic className="h-5 w-5" aria-hidden="true" />
+            </button>
+
             {isGenerating ? (
               <button
                 type="button"
@@ -122,7 +317,7 @@ export function ChatComposer({
             ) : (
               <button
                 type="button"
-                onClick={onSend}
+                onClick={() => void sendWithAttachments()}
                 disabled={!canSend}
                 aria-label="Send message"
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-blue-600 dark:bg-blue-500 text-white hover:bg-blue-700 dark:hover:bg-blue-400 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer"

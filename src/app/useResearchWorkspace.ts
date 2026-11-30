@@ -39,6 +39,7 @@ import { HttpAIProvider } from '../lib/ai/http-provider';
 import type {
   AIProvider,
   AIResearchResponse,
+  type AIAttachment,
   ResearchAnalysisMode,
 } from '../lib/ai/provider';
 import type {
@@ -393,6 +394,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
       domain: ResearchDomain;
       mode: ResearchAnalysisMode;
       priorMessages: ChatMessage[];
+      attachments?: AIAttachment[];
     }) => {
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -416,6 +418,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
             domain: params.domain,
             mode: params.mode,
             contextSummary,
+            attachments: params.attachments,
           },
           { signal: controller.signal },
         );
@@ -486,9 +489,9 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
   );
 
   const sendChatMessage = useCallback(
-    (overridePrompt?: string) => {
+    (overridePrompt?: string, attachments: AIAttachment[] = []) => {
       const prompt = (overridePrompt ?? chatDraft).trim();
-      if (!prompt || chatGenerating) {
+      if ((!prompt && attachments.length === 0) || chatGenerating) {
         return;
       }
 
@@ -542,10 +545,11 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
 
       void executeChatRequest({
         conversationId: targetId,
-        prompt,
+        prompt: prompt || 'Please analyze the attached material.',
         domain: chatDomain,
         mode: chatMode,
         priorMessages,
+        attachments,
       });
     },
     [activeConversationId, chatDomain, chatDraft, chatGenerating, chatMode, conversations, executeChatRequest],

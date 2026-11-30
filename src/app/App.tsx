@@ -147,10 +147,6 @@ export default function App() {
               conversation={workspace.activeConversation}
               draft={workspace.chatDraft}
               onDraftChange={workspace.setChatDraft}
-              mode={workspace.chatMode}
-              onModeChange={workspace.setChatMode}
-              domain={workspace.chatDomain}
-              onDomainChange={workspace.setChatDomain}
               isGenerating={workspace.chatGenerating}
               onSendMessage={workspace.sendChatMessage}
               onStopGeneration={workspace.stopChatGeneration}
