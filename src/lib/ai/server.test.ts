@@ -68,7 +68,8 @@ test('greeting returns deterministic conversational response without calling an 
 
 test('ordinary questions are classified and returned as conversational responses', async () => {
   let receivedIntent: string | undefined;
-  const provider = makeProvider((request) => { receivedIntent = request.intent; });
+  let receivedPersona: string | undefined;
+  const provider = makeProvider((request) => { receivedIntent = request.intent; receivedPersona = request.persona; });
 
   await withServer(provider, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/ai/analyze`, {
@@ -85,6 +86,7 @@ test('ordinary questions are classified and returned as conversational responses
 
     assert.equal(response.status, 200);
     assert.equal(receivedIntent, 'QUESTION');
+    assert.equal(receivedPersona, 'professor_tutor');
     assert.equal(payload.responseKind, 'conversation');
     assert.equal(payload.summary, 'Direct answer.');
   });
@@ -132,6 +134,52 @@ test('oversized attachments are rejected before provider execution', async () =>
     });
 
     assert.equal(response.status, 400);
+    assert.equal(providerCalls, 0);
+  });
+});
+
+
+test('cybersecurity capability fails closed even when client sends an authorization-looking field', async () => {
+  let providerCalls = 0;
+  const provider = makeProvider(() => { providerCalls += 1; });
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Perform a defensive cybersecurity audit',
+        domain: 'computer_science_algorithms',
+        mode: 'critique_evidence',
+        cybersecurityAuthorizationRef: 'SEC-AUTH-VALID',
+        authorized: true,
+        tenantId: 'claimed-tenant',
+      }),
+    });
+
+    const payload = await response.json() as { code?: string };
+    assert.equal(response.status, 403);
+    assert.equal(payload.code, 'CYBERSECURITY_ACCESS_RESTRICTED');
+    assert.equal(providerCalls, 0);
+  });
+});
+
+test('cybersecurity research domain is denied even with a non-cyber task intent', async () => {
+  let providerCalls = 0;
+  const provider = makeProvider(() => { providerCalls += 1; });
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Explain this dataset',
+        domain: 'cybersecurity_defense',
+        mode: 'critique_evidence',
+      }),
+    });
+
+    assert.equal(response.status, 403);
     assert.equal(providerCalls, 0);
   });
 });
