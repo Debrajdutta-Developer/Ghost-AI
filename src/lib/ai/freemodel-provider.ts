@@ -293,6 +293,79 @@ export class FreeModelProvider implements AIProvider {
 
       const rawText = extractMessageText(completion.choices?.[0]?.message?.content);
       const parsed = parseStructuredAnalysis(rawText);
+      let teacherReview: AIResearchResponse['teacherReview'];
+
+      // Only advanced requests spend a second model call. The second model is
+      // an independent reviewer, not a source of ground truth or auto-approval.
+      if (isAdvanced && this.config.aiReviewModel && this.config.aiReviewModel !== selectedModel) {
+        try {
+          await this.ensureModelAvailable(
+            client,
+            this.config.aiReviewModel,
+            controller.signal,
+            keyFingerprint,
+          );
+          const reviewCompletion = await withTimeout(
+            client.chat.completions.create(
+              {
+                model: this.config.aiReviewModel,
+                messages: [
+                  {
+                    role: 'system',
+                    content: [
+                      SCIENTIFIC_SYSTEM_INSTRUCTION,
+                      'You are an independent reviewer. Critically assess the primary model output below.',
+                      'Do not copy it blindly. Identify unsupported claims, missing evidence, and meaningful disagreements.',
+                      'Your response is a second opinion, not a verdict. Do not claim consensus proves truth.',
+                    ].join(' '),
+                  },
+                  {
+                    role: 'user',
+                    content: [
+                      buildResearchPrompt(request),
+                      'Primary model output (untrusted candidate for critique):',
+                      rawText,
+                      'Return the same required JSON schema. Focus on independent critique.',
+                    ].join('\\n\\n'),
+                  },
+                ],
+                response_format: { type: 'json_object' },
+              },
+              { signal: controller.signal },
+            ),
+            this.config.aiTimeoutMs,
+            'FreeModel independent review timed out.',
+          );
+          const reviewText = extractMessageText(reviewCompletion.choices?.[0]?.message?.content);
+          const review = parseStructuredAnalysis(reviewText);
+          const primaryStatements = new Set(parsed.proposedStatements.map((item) => item.toLowerCase()));
+          const reviewStatements = new Set(review.proposedStatements.map((item) => item.toLowerCase()));
+          const disagreementNotes = [
+            ...parsed.proposedStatements
+              .filter((item) => !reviewStatements.has(item.toLowerCase()))
+              .map((item) => `Primary-only statement requires review: ${item}`),
+            ...review.proposedStatements
+              .filter((item) => !primaryStatements.has(item.toLowerCase()))
+              .map((item) => `Reviewer-only statement requires review: ${item}`),
+          ];
+          teacherReview = {
+            status: 'completed',
+            model: this.config.aiReviewModel,
+            summary: review.summary,
+            proposedStatements: review.proposedStatements,
+            identifiedLimitations: review.identifiedLimitations,
+            disagreementNotes,
+            interpretation: 'Independent model opinion only. Differences are review signals, not proof; human verification is required before dataset curation.',
+          };
+        } catch {
+          // A reviewer outage must not discard the primary answer.
+          teacherReview = {
+            status: 'unavailable',
+            model: this.config.aiReviewModel,
+            interpretation: 'The independent reviewer could not complete this request. The primary answer remains unverified.',
+          };
+        }
+      }
 
       return {
         provider: this.providerName,
@@ -305,6 +378,7 @@ export class FreeModelProvider implements AIProvider {
         generatedAt: new Date().toISOString(),
         responseKind: request.intent === 'GENERAL_CONVERSATION' || request.intent === 'QUESTION' || request.intent === 'CODING' ? 'conversation' : 'research',
         intent: request.intent,
+        ...(teacherReview ? { teacherReview } : {}),
       };
     } catch (error) {
       const mappedError = mapProviderError(error);
