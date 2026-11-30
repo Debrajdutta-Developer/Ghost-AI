@@ -26,7 +26,8 @@ test('selects freemodel provider and requires explicit GHOST_AI_MODEL without ha
   });
 
   assert.equal(withoutModel.aiProvider, 'freemodel');
-  assert.equal(withoutModel.aiModel, '');
+  assert.equal(withoutModel.aiModel, 'gpt-6-luna');
+  assert.equal(withoutModel.aiComplexModel, 'gpt-6.2-astra');
   assert.equal(withoutModel.freeModelApiKey, 'fm-live-test-key');
 
   const withModel = loadServerConfig({
@@ -40,6 +41,7 @@ test('selects freemodel provider and requires explicit GHOST_AI_MODEL without ha
 
   assert.equal(withModel.aiProvider, 'freemodel');
   assert.equal(withModel.aiModel, 'gpt-6-luna');
+  assert.equal(withModel.aiComplexModel, 'gpt-6.2-astra');
   assert.equal(withModel.sandboxMode, 'strict');
   assert.equal(withModel.minReplicationsForDiscovery, 2);
   assert.equal(withModel.nodeEnv, 'production');
