@@ -90,3 +90,39 @@ test('supports separate FreeModel default and advanced keys without mixing them'
   assert.equal(cfg.freeModelAdvancedApiKey, 'fm-advanced-test');
   assert.equal(cfg.freeModelApiKey, 'fm-default-test');
 });
+
+
+test('institutional authorization remains disabled when no IdP settings are supplied', () => {
+  const cfg = loadServerConfig({});
+  assert.equal(cfg.institutionalAuthEnabled, false);
+  assert.deepEqual(cfg.institutionalTenantAllowlist, []);
+});
+
+test('institutional authorization requires complete HTTPS introspection configuration', () => {
+  assert.throws(() => loadServerConfig({
+    GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://id.example.test/introspect',
+  }), ConfigurationError);
+
+  assert.throws(() => loadServerConfig({
+    GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'http://id.example.test/introspect',
+    GHOST_INSTITUTIONAL_CLIENT_ID: 'client',
+    GHOST_INSTITUTIONAL_CLIENT_SECRET: 'secret',
+    GHOST_INSTITUTIONAL_ISSUER: 'https://id.example.test/',
+    GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai',
+    GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'tenant-a',
+  }), ConfigurationError);
+});
+
+test('loads a complete institutional authorization configuration without exposing secrets in public values', () => {
+  const cfg = loadServerConfig({
+    GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://id.example.test/introspect',
+    GHOST_INSTITUTIONAL_CLIENT_ID: 'client-id',
+    GHOST_INSTITUTIONAL_CLIENT_SECRET: 'client-secret',
+    GHOST_INSTITUTIONAL_ISSUER: 'https://id.example.test/',
+    GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai-api',
+    GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'tenant-a, tenant-b',
+  });
+  assert.equal(cfg.institutionalAuthEnabled, true);
+  assert.deepEqual(cfg.institutionalTenantAllowlist, ['tenant-a', 'tenant-b']);
+  assert.equal(cfg.institutionalClientSecret, 'client-secret');
+});
