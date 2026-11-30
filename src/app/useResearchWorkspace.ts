@@ -39,7 +39,7 @@ import { HttpAIProvider } from '../lib/ai/http-provider';
 import type {
   AIProvider,
   AIResearchResponse,
-  type AIAttachment,
+  AIAttachment,
   ResearchAnalysisMode,
 } from '../lib/ai/provider';
 import type {
