@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
-import { publishAuditChainHead, readAuditChainHead } from '../src/lib/security/audit-anchor.ts';
+import { publishAuditChainHead, readVerifiedAuditChainHead } from '../src/lib/security/audit-anchor.ts';
 
 async function main(): Promise<void> {
   const databaseUrl = process.env.GHOST_APPROVAL_DATABASE_URL?.trim();
@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     application_name: 'ghost-ai-audit-anchor',
   });
   try {
-    const head = await readAuditChainHead(pool);
+    const head = await readVerifiedAuditChainHead(pool);
     const receipt = await publishAuditChainHead(head, { url: anchorUrl, token: anchorToken });
     process.stdout.write(JSON.stringify({
       status: 'anchored',
