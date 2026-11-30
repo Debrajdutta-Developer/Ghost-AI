@@ -591,3 +591,12 @@ This is CI validation against an ephemeral database, not production provisioning
 - Added tests for valid chain heads, empty logs and tampered chain rejection.
 - Documented the external anchor service's required monotonic sequence policy: it must reject rollback to a lower sequence and conflicting hashes for an already anchored sequence.
 - No external anchor provider is configured or called. Its independent durability and retention controls remain unverified.
+
+
+## 29. Audit anchor and PostgreSQL restore CI verified (2026-11-30)
+
+- Fixed two CI issues found during the first runs: duplicate anchor config declarations and incorrect token CR/LF validation. The token validator now checks only actual carriage-return and line-feed characters.
+- The PostgreSQL restore step now uses PostgreSQL 16 client tools inside a matching container, avoiding a PostgreSQL 18 dump/restore setting unsupported by the PostgreSQL 16 service.
+- Verified GitHub Actions run `46446097422` for commit `c42a8f3402a0ddd6557c35176ef0bb98089d99f0`: TypeScript validation, full unit/API suite, production build, Python learning suite, PostgreSQL 16 migration, runtime least-privilege checks, persistence, concurrent transition, audit-chain verification, custom-format backup, clean restore and post-restore integration tests all passed.
+- External anchoring remains a manual operator command and requires a separately operated HTTPS anchor service. No real endpoint/token is configured, no real anchor was published, and no production database was contacted.
+- The successful backup/restore test is limited to a disposable logical PostgreSQL restore; it is not a production PITR or disaster-recovery certification.
