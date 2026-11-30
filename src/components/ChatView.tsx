@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, RotateCcw, Square } from 'lucide-react';
 import type { ChatMessage, Conversation } from '../features/chat/chat-service';
-import type { ResearchAnalysisMode } from '../lib/ai/provider';
-import type { ResearchDomain } from '../types/domain';
 import { ChatComposer } from './ChatComposer';
 import { GhostMark } from './GhostMark';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -11,44 +9,11 @@ interface ChatViewProps {
   conversation: Conversation | null;
   draft: string;
   onDraftChange: (value: string) => void;
-  mode: ResearchAnalysisMode;
-  onModeChange: (mode: ResearchAnalysisMode) => void;
-  domain: ResearchDomain;
-  onDomainChange: (domain: ResearchDomain) => void;
   isGenerating: boolean;
   onSendMessage: (overridePrompt?: string) => void;
   onStopGeneration: () => void;
   onRegenerateMessage: (assistantMessageId: string) => void;
 }
-
-const STARTER_PROMPTS: ReadonlyArray<{
-  label: string;
-  prompt: string;
-  domain: ResearchDomain;
-  mode: ResearchAnalysisMode;
-}> = [
-  {
-    label: 'Cache-oblivious transpose hypothesis',
-    prompt:
-      'Propose a falsifiable hypothesis comparing L1 cache misses of recursive cache-oblivious vs naive matrix transposition for N >= 4096.',
-    domain: 'computer_science_algorithms',
-    mode: 'propose_hypothesis',
-  },
-  {
-    label: 'Critique quantum ZNE under correlated noise',
-    prompt:
-      'Critique the assumptions behind linear zero-noise extrapolation when superconducting qubits experience temporally correlated dephasing.',
-    domain: 'physics_quantum',
-    mode: 'critique_evidence',
-  },
-  {
-    label: 'Design a reproducible benchmark protocol',
-    prompt:
-      'Design a deterministic, reproducible benchmark protocol to evaluate telemetry anomaly recall under replay drift.',
-    domain: 'cybersecurity_defense',
-    mode: 'design_experiment',
-  },
-];
 
 function AssistantMessageActions({
   message,
@@ -113,10 +78,6 @@ export function ChatView({
   conversation,
   draft,
   onDraftChange,
-  mode,
-  onModeChange,
-  domain,
-  onDomainChange,
   isGenerating,
   onSendMessage,
   onStopGeneration,
@@ -141,9 +102,7 @@ export function ChatView({
     const messageAppended = !switchedConversation && messages.length > prevMsgCountRef.current;
 
     if (switchedConversation) {
-      if (scrollContainerRef.current) {
-        scrollContainerRef.current.scrollTop = 0;
-      }
+      if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
     } else if (messageAppended || isGenerating) {
       scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
@@ -151,12 +110,6 @@ export function ChatView({
     prevConvIdRef.current = convId;
     prevMsgCountRef.current = messages.length;
   }, [convId, isEmpty, messages.length, isGenerating]);
-
-  const handleSelectStarter = (item: (typeof STARTER_PROMPTS)[number]) => {
-    onDomainChange(item.domain);
-    onModeChange(item.mode);
-    onSendMessage(item.prompt);
-  };
 
   if (isEmpty && !isGenerating) {
     return (
@@ -166,29 +119,12 @@ export function ChatView({
             <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800">
               <GhostMark className="w-6 h-6" />
             </div>
-
             <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-balance bg-gradient-to-r from-slate-900 via-slate-800 to-blue-700 dark:from-slate-50 dark:via-slate-200 dark:to-blue-300 bg-clip-text text-transparent leading-tight">
-              Where should we begin?
+              What would you like to explore?
             </h1>
-
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-xl mx-auto leading-relaxed">
-              Explore questions, investigate hypotheses, and discover what is possible.
+              Ask a question, start a conversation, or attach something for GHOST AI to work with.
             </p>
-
-            <div className="pt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-2xl mx-auto text-left">
-              {STARTER_PROMPTS.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => handleSelectStarter(item)}
-                  className="min-h-[48px] p-3.5 rounded-2xl bg-slate-50 dark:bg-[#1A1D24] hover:bg-slate-100 dark:hover:bg-[#222733] border border-slate-200/80 dark:border-slate-800/90 transition-colors text-left cursor-pointer"
-                >
-                  <p className="text-xs font-medium text-slate-800 dark:text-slate-200 leading-snug">
-                    {item.label}
-                  </p>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
@@ -199,10 +135,6 @@ export function ChatView({
             onSend={() => onSendMessage()}
             onStop={onStopGeneration}
             isGenerating={isGenerating}
-            mode={mode}
-            onModeChange={onModeChange}
-            domain={domain}
-            onDomainChange={onDomainChange}
           />
         </div>
       </div>
@@ -246,16 +178,11 @@ export function ChatView({
                   )}
 
                   {message.error ? (
-                    <div
-                      role="alert"
-                      className="rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 px-4 py-3.5 text-sm text-rose-800 dark:text-rose-200 flex items-start gap-2.5"
-                    >
+                    <div role="alert" className="rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 px-4 py-3.5 text-sm text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" aria-hidden="true" />
                       <div className="min-w-0">
                         <p className="font-medium">Unable to complete request</p>
-                        <p className="mt-0.5 text-rose-700 dark:text-rose-300/90 break-words">
-                          {message.error}
-                        </p>
+                        <p className="mt-0.5 text-rose-700 dark:text-rose-300/90 break-words">{message.error}</p>
                       </div>
                     </div>
                   ) : message.aborted ? (
@@ -314,10 +241,6 @@ export function ChatView({
           onSend={() => onSendMessage()}
           onStop={onStopGeneration}
           isGenerating={isGenerating}
-          mode={mode}
-          onModeChange={onModeChange}
-          domain={domain}
-          onDomainChange={onDomainChange}
         />
       </div>
     </div>
