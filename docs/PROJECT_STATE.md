@@ -314,7 +314,7 @@ Verification: GitHub Actions returned no workflow runs for the latest inspected 
 
 Implemented directly on main:
 - Added `src/lib/ai/orchestrator.ts` with automatic server-side persona selection for conversation, professor/tutor, designer, researcher, developer, and cybersecurity research.
-- Added a separate capability decision. Persona inference does not grant permission.
+- Added a separate capability decision. Persona inference does not grant permission. Cybersecurity-related keywords take precedence over coding/general personas so those requests cannot silently route through ordinary capabilities.
 - The API now denies cybersecurity-related requests and cybersecurity-domain requests by default. No such request is sent to the AI provider.
 - Client-supplied authorization-looking fields, references, and tenant claims are not read as trusted identity.
 - Added persona metadata to the provider request contract; no chat UI controls were added.
@@ -331,5 +331,9 @@ Relevant commits:
 - `0351a8820ad1a7c9c0bdccc95893248b92454c2e` — cybersecurity keyword gate correction
 - `c9ad62aa646c714491a26fb7f386b6a6cde3d553` — test script integration
 - `eb32b7309eff027be28147e796094d06baee9d37` — architecture status update
+- `c65bc89348631b88d333e639f000001a69343436` — cybersecurity keyword persona precedence
 
 Verification: no local test execution was performed through the GitHub connector. GitHub Actions status must be checked for the latest commit before claiming CI is green. Institutional identity-provider integration, tenant allowlisting, per-tool authorization, audit logging, revocation service, and security review remain incomplete. Until those are implemented and reviewed, cybersecurity access stays disabled for every API caller.
+
+
+Follow-up correction: commit `c65bc89348631b88d333e639f000001a69343436` makes cybersecurity-related keywords take precedence over coding and general persona selection. The corresponding capability remains denied without trusted server-side authorization.
