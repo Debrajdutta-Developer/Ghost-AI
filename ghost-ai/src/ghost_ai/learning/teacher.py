@@ -119,6 +119,7 @@ def append_candidate(path: str | Path, candidate: TeacherCandidate) -> None:
 
 
 def new_candidate(**kwargs: Any) -> TeacherCandidate:
+    kwargs.setdefault("source_uri", None)
     return TeacherCandidate(
         captured_at=datetime.now(timezone.utc).isoformat(),
         human_status="pending",
