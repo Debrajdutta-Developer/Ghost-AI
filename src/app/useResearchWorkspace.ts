@@ -36,10 +36,11 @@ import {
 } from '../features/chat/chat-service';
 import { loadClientConfig } from '../lib/config/client-config';
 import { HttpAIProvider } from '../lib/ai/http-provider';
+import { notifications } from '../lib/notifications/notification-manager';
 import type {
+  AIAttachment,
   AIProvider,
   AIResearchResponse,
-  type AIAttachment,
   ResearchAnalysisMode,
 } from '../lib/ai/provider';
 import type {
@@ -59,6 +60,47 @@ export type WorkspaceSection =
   | 'verification'
   | 'settings';
 
+const WORKSPACE_STORAGE_KEY = 'ghost-ai-workspace-v1';
+
+function loadStoredWorkspaceData(storage?: Storage): ResearchWorkspaceData {
+  if (!storage) {
+    return createInitialWorkspaceData();
+  }
+  try {
+    const raw = storage.getItem(WORKSPACE_STORAGE_KEY);
+    if (!raw) {
+      return createInitialWorkspaceData();
+    }
+    const parsed = JSON.parse(raw) as Partial<ResearchWorkspaceData>;
+    if (
+      parsed &&
+      Array.isArray(parsed.tasks) &&
+      Array.isArray(parsed.facts) &&
+      Array.isArray(parsed.hypotheses) &&
+      Array.isArray(parsed.evidence) &&
+      Array.isArray(parsed.experiments) &&
+      Array.isArray(parsed.verifications) &&
+      Array.isArray(parsed.discoveries)
+    ) {
+      return parsed as ResearchWorkspaceData;
+    }
+  } catch {
+    // Fall back to deterministic seed workspace if storage is unavailable or corrupted.
+  }
+  return createInitialWorkspaceData();
+}
+
+function saveStoredWorkspaceData(data: ResearchWorkspaceData, storage?: Storage): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
 function createLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -71,7 +113,9 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
   );
 
   // Research domain workspace state
-  const [data, setData] = useState<ResearchWorkspaceData>(() => createInitialWorkspaceData());
+  const [data, setData] = useState<ResearchWorkspaceData>(() =>
+    loadStoredWorkspaceData(typeof window !== 'undefined' ? window.localStorage : undefined),
+  );
   const [selectedTaskId, setSelectedTaskId] = useState<string>('task-algo-001');
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('chat');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -92,6 +136,12 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
   const [chatDomain, setChatDomain] = useState<ResearchDomain>('computer_science_algorithms');
   const [chatGenerating, setChatGenerating] = useState<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      saveStoredWorkspaceData(data, window.localStorage);
+    }
+  }, [data]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -175,6 +225,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
     setActiveSection('research');
     setAiResponse(null);
     setAiError(null);
+    notifications.saved('Research task');
     return created;
   }, []);
 
@@ -185,6 +236,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         task.id === taskId ? transitionResearchTask(task, nextStatus) : task,
       ),
     }));
+    notifications.saved('Research status');
   }, []);
 
   const addHypothesis = useCallback((input: CreateHypothesisInput) => {
@@ -193,6 +245,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
       ...prev,
       hypotheses: [created, ...prev.hypotheses],
     }));
+    notifications.saved('Hypothesis');
     return created;
   }, []);
 
@@ -206,6 +259,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
             : hyp,
         ),
       }));
+      notifications.saved('Hypothesis status');
     },
     [],
   );
@@ -223,6 +277,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
           )
         : prev.hypotheses,
     }));
+    notifications.saved('Evidence record');
     return created;
   }, []);
 
@@ -232,6 +287,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
       ...prev,
       experiments: [created, ...prev.experiments],
     }));
+    notifications.saved('Experiment');
     return created;
   }, []);
 
@@ -247,6 +303,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
           exp.id === experimentId ? transitionExperiment(exp, nextStatus, outcome) : exp,
         ),
       }));
+      notifications.saved('Experiment status');
     },
     [],
   );
@@ -274,6 +331,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         ...prev,
         verifications: [verification, ...prev.verifications],
       }));
+      notifications.saved('Verification record');
       return verification;
     },
     [clientConfig.minReplicationsForDiscovery, data.evidence, data.experiments, data.hypotheses, selectedTask],
@@ -312,6 +370,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         hypotheses: prev.hypotheses.map((h) => (h.id === corroboratedHyp.id ? corroboratedHyp : h)),
         discoveries: [discovery, ...prev.discoveries],
       }));
+      notifications.saved('Discovery');
       return discovery;
     },
     [clientConfig.minReplicationsForDiscovery, data.hypotheses, data.verifications],
@@ -339,6 +398,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
           contextSummary,
         });
         setAiResponse(result);
+        notifications.saved('Analysis synced');
       } catch (err) {
         setAiError(err instanceof Error ? err.message : 'Unable to complete AI analysis.');
       } finally {
@@ -383,6 +443,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         setActiveConversationId(null);
       }
       setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      notifications.saved('Conversation removed');
     },
     [activeConversationId, stopChatGeneration],
   );
@@ -446,6 +507,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
               : c,
           ),
         );
+        notifications.saved('Conversation');
       } catch (err) {
         const isAbort =
           controller.signal.aborted ||
@@ -495,11 +557,17 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         return;
       }
 
+      const attachmentSummary =
+        attachments.length > 0
+          ? `Attached: ${attachments.map((a) => a.name).join(', ')}`
+          : '';
+      const displayContent = prompt || attachmentSummary;
+
       const now = new Date().toISOString();
       const userMessage: ChatMessage = {
         id: createLocalId('msg'),
         role: 'user',
-        content: prompt,
+        content: displayContent,
         createdAt: now,
         domain: chatDomain,
         mode: chatMode,
@@ -511,7 +579,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
       if (!targetId || !conversations.some((c) => c.id === targetId)) {
         const newConv: Conversation = {
           id: createLocalId('conv'),
-          title: deriveConversationTitle(prompt),
+          title: deriveConversationTitle(displayContent),
           updatedAt: now,
           domain: chatDomain,
           mode: chatMode,

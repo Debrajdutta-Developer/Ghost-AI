@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, RotateCcw, Square } from 'lucide-react';
 import type { ChatMessage, Conversation } from '../features/chat/chat-service';
+import type { AIAttachment } from '../lib/ai/provider';
 import { ChatComposer } from './ChatComposer';
 import { GhostMark } from './GhostMark';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -10,7 +11,7 @@ interface ChatViewProps {
   draft: string;
   onDraftChange: (value: string) => void;
   isGenerating: boolean;
-  onSendMessage: (overridePrompt?: string) => void;
+  onSendMessage: (overridePrompt?: string, attachments?: AIAttachment[]) => void;
   onStopGeneration: () => void;
   onRegenerateMessage: (assistantMessageId: string) => void;
 }
@@ -132,7 +133,7 @@ export function ChatView({
           <ChatComposer
             value={draft}
             onChange={onDraftChange}
-            onSend={() => onSendMessage()}
+            onSend={(attachments) => onSendMessage(undefined, attachments)}
             onStop={onStopGeneration}
             isGenerating={isGenerating}
           />
@@ -238,7 +239,7 @@ export function ChatView({
         <ChatComposer
           value={draft}
           onChange={onDraftChange}
-          onSend={() => onSendMessage()}
+          onSend={(attachments) => onSendMessage(undefined, attachments)}
           onStop={onStopGeneration}
           isGenerating={isGenerating}
         />

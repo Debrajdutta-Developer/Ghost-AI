@@ -101,15 +101,15 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
     if (intent === 'GREETING') {
       const normalized = taskQuestion.toLowerCase().trim();
       const summary =
-        /^(good morning)[!.\\s]*$/i.test(normalized)
+        /^(good morning)[!.\s]*$/i.test(normalized)
           ? 'Good morning! What would you like to investigate today?'
-          : /^(good afternoon)[!.\\s]*$/i.test(normalized)
+          : /^(good afternoon)[!.\s]*$/i.test(normalized)
             ? 'Good afternoon! What would you like to explore today?'
-            : /^(good evening)[!.\\s]*$/i.test(normalized)
+            : /^(good evening)[!.\s]*$/i.test(normalized)
               ? 'Good evening! What would you like to explore today?'
-              : /^(good night)[!.\\s]*$/i.test(normalized)
+              : /^(good night)[!.\s]*$/i.test(normalized)
                 ? 'Good night! We can continue whenever you are ready.'
-                : /^(namaste|নমস্কার)[!.\\s]*$/i.test(normalized)
+                : /^(namaste|নমস্কার)[!.\s]*$/i.test(normalized)
                   ? 'Namaste! What would you like to explore today?'
                   : 'Hello! I’m GHOST AI. What would you like to explore today?';
 
@@ -160,11 +160,12 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
       const mimeType = typeof item.mimeType === 'string' ? item.mimeType.trim().toLowerCase() : '';
       const data = typeof item.data === 'string' ? item.data : '';
       const size = typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : 0;
-      if (!name || !mimeType || !data || size <= 0 || size > 8 * 1024 * 1024) {
+      const maxEncodedLength = Math.ceil((8 * 1024 * 1024 * 4) / 3) + 16;
+      if (!name || !mimeType || !data || data.length > maxEncodedLength || size <= 0 || size > 8 * 1024 * 1024) {
         res.status(400).json({ error: 'Each attachment must be a valid file up to 8 MB.' });
         return;
       }
-      if (!/^(image|video|audio)\\/|^application\\/(pdf|json|zip)|^(text|application)\\//.test(mimeType)) {
+      if (!/^(image|video|audio|text)\/|^application\/(pdf|json|zip|x-zip-compressed|octet-stream|msword|vnd\.)/.test(mimeType)) {
         res.status(400).json({ error: `Unsupported attachment type: ${mimeType}` });
         return;
       }

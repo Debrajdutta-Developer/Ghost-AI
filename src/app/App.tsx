@@ -11,6 +11,7 @@ import { HypothesesPanel } from '../components/HypothesesPanel';
 import { OverviewPanel } from '../components/OverviewPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { TaskContextBar } from '../components/TaskContextBar';
+import { ToastViewport } from '../components/Toast';
 import { VerificationPanel } from '../components/VerificationPanel';
 import { applyTheme, resolveInitialTheme, type ThemeMode } from '../lib/theme/theme';
 import { useResearchWorkspace, type WorkspaceSection } from './useResearchWorkspace';
@@ -262,6 +263,8 @@ export default function App() {
         onClose={() => setNewTaskOpen(false)}
         onCreateTask={workspace.addTask}
       />
+
+      <ToastViewport />
     </div>
   );
 }

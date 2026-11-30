@@ -52,13 +52,16 @@ export function ChatComposer({
     el.style.height = `${Math.max(44, nextHeight)}px`;
   }, [value]);
 
+  const attachmentsRef = useRef<Attachment[]>(attachments);
+  attachmentsRef.current = attachments;
+
   useEffect(() => {
     return () => {
-      attachments.forEach((attachment) => {
+      attachmentsRef.current.forEach((attachment) => {
         if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
       });
     };
-  }, [attachments]);
+  }, []);
 
   const addFiles = (files: FileList | null) => {
     if (!files) return;
