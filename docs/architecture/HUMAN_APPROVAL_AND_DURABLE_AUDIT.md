@@ -85,9 +85,9 @@ The repository includes a provider-neutral HTTPS anchor client and a manual comm
 
 - Configure server-only `GHOST_APPROVAL_ANCHOR_URL` and `GHOST_APPROVAL_ANCHOR_TOKEN` together. The URL must be HTTPS and cannot contain embedded credentials or a fragment.
 - Run `npm run db:anchor:approval-audit` from a trusted operational environment. The command reads only the latest sequence and event hash from PostgreSQL.
-- The client sends a minimal `ghost-approval-chain-head/v1` record containing sequence, SHA-256 head hash, timestamp and deterministic idempotency key. It sends no request body, user identifiers, tenant names, credentials or raw audit events.
+- Before publishing, the client verifies every persisted audit event in one ordered database read and refuses to anchor a broken hash chain. It then sends a minimal `ghost-approval-chain-head/v1` record containing sequence, SHA-256 head hash, timestamp and deterministic idempotency key. It sends no request body, user identifiers, tenant names, credentials or raw audit events.
 - The remote service must durably retain the submitted head independently of the approval database and return JSON with `accepted: true`, the exact sequence and head hash, and a non-empty receipt ID. The client rejects redirects, non-2xx responses, oversized/malformed acknowledgements and mismatched heads.
-- The client does not implement a remote WORM store. The external service's immutable retention, access controls, independent administration, receipt durability and monitoring must be assessed separately. No external anchor endpoint or credential has been configured, and no real anchor has been published.
+- The client does not implement a remote WORM store. The external service must enforce monotonic sequence progression and reject a lower sequence or a conflicting hash at an already anchored sequence. Its immutable retention, access controls, independent administration, receipt durability and monitoring must be assessed separately. No external anchor endpoint or credential has been configured, and no real anchor has been published.
 
 ## Backup and restore validation
 
