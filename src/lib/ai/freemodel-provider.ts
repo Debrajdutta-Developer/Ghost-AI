@@ -8,6 +8,7 @@
  */
 
 import OpenAI from 'openai';
+import { createHash } from 'node:crypto';
 import type { ServerConfig } from '../config/server-config.ts';
 import { assertDefensiveResearchIntent } from '../security/policy.ts';
 import {
@@ -251,7 +252,7 @@ export class FreeModelProvider implements AIProvider {
     const timer = setTimeout(() => controller.abort(), this.config.aiTimeoutMs);
 
     try {
-      const keyFingerprint = selectedApiKey.slice(-8);
+      const keyFingerprint = createHash('sha256').update(selectedApiKey).digest('hex');
       await this.ensureModelAvailable(client, selectedModel, controller.signal, keyFingerprint);
 
       const completion = await withTimeout(
