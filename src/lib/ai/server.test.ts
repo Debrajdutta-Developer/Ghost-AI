@@ -198,6 +198,8 @@ const institutionalEnv = {
   GHOST_INSTITUTIONAL_ISSUER: 'https://id.example.test/',
   GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai-api',
   GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'tenant-a',
+  GHOST_INSTITUTIONAL_AUDIT_URL: 'https://audit.example.test/events',
+  GHOST_INSTITUTIONAL_AUDIT_TOKEN: 'audit-test-token',
 };
 
 test('institutional identity introspection permits only a verified tenant and forwards protected work', async () => {
