@@ -30,7 +30,7 @@ test('selects freemodel provider and requires explicit GHOST_AI_MODEL without ha
   });
 
   assert.equal(withoutModel.aiProvider, 'freemodel');
-  assert.equal(withoutModel.aiModel, 'gpt-6-luna');
+  assert.equal(withoutModel.aiModel, '');
   assert.equal(withoutModel.aiComplexModel, 'gpt-6.2-astra');
   assert.equal(withoutModel.freeModelApiKey, 'fm-live-test-key');
   assert.equal(withoutModel.freeModelDefaultApiKey, 'fm-live-test-key');
