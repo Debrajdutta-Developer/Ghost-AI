@@ -130,6 +130,43 @@ export class PostgresApprovalRepository implements ApprovalRepository {
     }
   }
 
+  async verifyAuditChain(): Promise<boolean> {
+    const result = await this.pool.query<{
+      event_id: string;
+      occurred_at: Date | string;
+      request_id: string;
+      tenant_id: string;
+      actor_subject: string;
+      event_type: ApprovalAuditEvent['eventType'];
+      request_version: number;
+      payload_hash: string;
+      previous_hash: string;
+      event_hash: string;
+    }>(
+      `SELECT event_id, occurred_at, request_id, tenant_id, actor_subject,
+              event_type, request_version, payload_hash, previous_hash, event_hash
+       FROM ghost_approval_audit_events ORDER BY sequence_id ASC`,
+    );
+    let previousHash = 'GENESIS';
+    for (const row of result.rows) {
+      if (row.previous_hash !== previousHash) return false;
+      const expected = hashApprovalAuditEvent({
+        id: row.event_id,
+        occurredAt: new Date(row.occurred_at).toISOString(),
+        requestId: row.request_id,
+        tenantId: row.tenant_id,
+        actorSubject: row.actor_subject,
+        eventType: row.event_type,
+        requestVersion: Number(row.request_version),
+        payloadHash: row.payload_hash,
+        previousHash,
+      });
+      if (expected !== row.event_hash) return false;
+      previousHash = row.event_hash;
+    }
+    return true;
+  }
+
   async close(): Promise<void> {
     await this.pool.end();
   }
