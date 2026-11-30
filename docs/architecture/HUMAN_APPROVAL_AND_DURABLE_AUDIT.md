@@ -16,7 +16,7 @@ Self-approval, cross-tenant review, untrusted/expired principals, missing review
 
 Audit events include event ID, timestamp, request ID, tenant, actor, event type, request version, payload hash, previous-event hash and current-event hash. The chain detects modification, deletion, reordering and insertion when its trusted head hash is anchored outside the database.
 
-A production repository is NOT implemented by this change. The included in-memory adapter is test-only and loses all state on restart. Before production use, implement `ApprovalRepository` on a transactional database:
+A PostgreSQL repository adapter and migration are now implemented. The adapter uses transactions, row-level locking, optimistic version checks, a transaction-scoped advisory lock for global audit-chain ordering, and appends the event in the same transaction as each state transition. The included in-memory adapter remains test-only and loses all state on restart. Production use is still gated on provisioning a real database, applying the migration with a restricted owner role, configuring a least-privilege runtime role, and running integration/recovery tests. The adapter implements `verifyAuditChain()` for persisted event verification. Before production use:
 1. Store approval requests with a unique ID, tenant, version, status, expiry and payload hash.
 2. Store audit events in a separate append-only table with unique event ID and sequence.
 3. In one transaction, lock or compare-and-swap the request version, apply the state transition, and append the hash-chained audit event.
@@ -24,6 +24,16 @@ A production repository is NOT implemented by this change. The included in-memor
 5. Periodically anchor the audit-chain head hash to an independently controlled immutable/WORM destination.
 6. Configure backups, retention, access monitoring, alerting, clock synchronization and recovery tests.
 7. Keep raw credentials and full sensitive payloads out of audit events. Store only hashes and minimal pseudonymous identifiers.
+
+## PostgreSQL migration and configuration
+
+- Apply `docs/migrations/001_human_approval.sql` using a restricted migration role.
+- Add `GHOST_APPROVAL_DATABASE_URL` only to server-side environment settings. The value is validated as a PostgreSQL URL and is never exposed to the browser.
+- The adapter enforces TLS certificate verification, a small bounded pool, and a connection timeout.
+- Runtime role: `SELECT, INSERT` on `ghost_approval_audit_events`; no `UPDATE`, `DELETE`, `TRUNCATE`, table ownership, or trigger-management privileges. Grant only required `SELECT, INSERT, UPDATE` on `ghost_approval_requests`; no `DELETE`.
+- The migration's trigger rejects audit-row update/delete, but database owners/superusers can bypass or alter triggers. Use separate owner/runtime roles and monitor privileged DDL.
+- No database connection is attempted automatically, no approval route is mounted, and the adapter is not yet selected by server startup. This avoids silently activating a privileged subsystem before the database and operational controls are provisioned.
+- The chain is serialized within this database, but a database administrator could rewrite the entire chain. Periodically anchor the chain head to independently controlled immutable/WORM storage; that external anchor integration is not yet implemented.
 
 ## Integration boundary
 
