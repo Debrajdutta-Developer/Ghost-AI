@@ -5,7 +5,7 @@
 Last updated: 2026-11-30
 Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
 Default branch: main
-Latest observed main commit before this continuity update: 25c7505307b72248e8f479d319e985d079a68758
+Latest observed main commit before this continuity update: 666ff636f209d5ee273d022d21962683fe59cedf
 
 ## 1. Product vision
 
@@ -405,3 +405,17 @@ External audit acknowledgement hardening:
 - `32c89bc0b8559235d5e5ecf1b2b93b5fa313715e` — clarify server-only config test.
 
 The application will only enable institutional authorization when both the IdP introspection settings and external audit endpoint settings are complete. A successful IdP response alone is insufficient; the audit endpoint must return 2xx before access is granted. The external audit service itself has not been configured or independently assessed.
+
+
+Final access-enablement guard hardening:
+- `6daba567dc1624a007fb6dd4e87ae3d9c21143d5` — external audit URL and token required before enabling the institutional auth adapter.
+- `4afc271479d468315cc9115b2e44e69b939cb809` — external audit acknowledgement required before allowing a request.
+- `57227a7e0d8e94d58c59892456e945b07c75f05d` — injectable audit fetch for deterministic tests.
+- `077175a2fb12a13052b3bbca8ef6690fcf64f4ec` — wire audit delivery into API dependencies.
+- `b1213c863257e3e92bd5a24c1b4af339e84244f8` — test external audit success and failure.
+- `346c1295bbfda8f0d5e2b4aee1ee86daad0a13c1` — reject example.invalid endpoints and sample tenant/client placeholders.
+- `a7eb38d9068b6538db5e3ec11ceb82ae680f98dc` — test placeholder values cannot activate access.
+- `6c0c4563cb52ff5c27f5eefc4af8bb4700ec7b2b` — switch audit pseudonyms to keyed HMAC-SHA-256.
+- `666ff636f209d5ee273d022d21962683fe59cedf` — update architecture security documentation.
+
+The implementation still does not configure any real identity provider, approved tenant, or audit service. All example values are placeholders and protected access remains disabled until real server-side settings are supplied and independently validated. Even after configuration, the external audit service's durable retention guarantees and the overall authorization flow require security review.
