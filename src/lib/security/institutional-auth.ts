@@ -84,6 +84,7 @@ export async function authorizeInstitutionalBearer(
     auditFetcher?: typeof fetch;
     audit?: AuditSink;
     nowSeconds?: number;
+    requiredScope?: string;
   } = {},
 ): Promise<AuthorizationResult> {
   const audit: AuditSink = options.audit ?? (config.institutionalAuthEnabled
@@ -170,7 +171,7 @@ export async function authorizeInstitutionalBearer(
     }
 
     const scopes = (claims.scope as string).split(/\s+/).filter(Boolean);
-    if (!scopes.includes(REQUIRED_SCOPE)) {
+    if (!scopes.includes(options.requiredScope ?? REQUIRED_SCOPE)) {
       await safeAudit(audit, 'denied', 'missing_scope', subject, tenantId, config.institutionalAuditToken);
       return { reasonCode: 'missing_scope' };
     }
