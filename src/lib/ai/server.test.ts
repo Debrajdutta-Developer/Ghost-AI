@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApiApp } from '../../../server';
 import { loadServerConfig } from '../config/server-config';
-import type { AIProvider, AIResearchRequest, AIResearchResponse } from './provider';
+import type { AIProvider, AIResearchRequest, AIResearchResponse } from './provider';\nimport type { ApiDependencies } from '../../../server';
 
 function makeProvider(onAnalyze: (request: AIResearchRequest) => void): AIProvider {
   return {
@@ -182,4 +182,88 @@ test('cybersecurity research domain is denied even with a non-cyber task intent'
     assert.equal(response.status, 403);
     assert.equal(providerCalls, 0);
   });
+});
+
+
+const institutionalEnv = {
+  GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://id.example.test/introspect',
+  GHOST_INSTITUTIONAL_CLIENT_ID: 'test-client',
+  GHOST_INSTITUTIONAL_CLIENT_SECRET: 'test-secret',
+  GHOST_INSTITUTIONAL_ISSUER: 'https://id.example.test/',
+  GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai-api',
+  GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'tenant-a',
+};
+
+test('institutional identity introspection permits only a verified tenant and forwards protected work', async () => {
+  let providerCalls = 0;
+  let receivedDomain: string | undefined;
+  const provider = makeProvider((request) => {
+    providerCalls += 1;
+    receivedDomain = request.domain;
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const auditEvents: Array<{ outcome: string; reasonCode: string }> = [];
+  const dependencies: ApiDependencies = {
+    introspectionFetch: async () => new Response(JSON.stringify({
+      active: true,
+      sub: 'institutional-user-1',
+      iss: 'https://id.example.test/',
+      aud: 'ghost-ai-api',
+      exp: now + 300,
+      iat: now - 30,
+      tenant_id: 'tenant-a',
+      scope: 'ghost:cybersecurity:read',
+      jti: 'test-token-id',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    auditSink: (event) => auditEvents.push({ outcome: event.outcome, reasonCode: event.reasonCode }),
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer trusted-test-token' },
+      body: JSON.stringify({
+        taskQuestion: 'Analyze endpoint security telemetry',
+        domain: 'cybersecurity_defense',
+        mode: 'critique_evidence',
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(providerCalls, 1);
+    assert.equal(receivedDomain, 'cybersecurity_defense');
+    assert.equal(auditEvents[0]?.outcome, 'allowed');
+  }, institutionalEnv, dependencies);
+});
+
+test('institutional identity rejects a tenant outside the server allowlist before provider execution', async () => {
+  let providerCalls = 0;
+  const provider = makeProvider(() => { providerCalls += 1; });
+  const now = Math.floor(Date.now() / 1000);
+  const dependencies: ApiDependencies = {
+    introspectionFetch: async () => new Response(JSON.stringify({
+      active: true,
+      sub: 'institutional-user-2',
+      iss: 'https://id.example.test/',
+      aud: 'ghost-ai-api',
+      exp: now + 300,
+      iat: now - 30,
+      tenant_id: 'tenant-not-allowed',
+      scope: 'ghost:cybersecurity:read',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    auditSink: () => undefined,
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer trusted-test-token' },
+      body: JSON.stringify({
+        taskQuestion: 'Analyze endpoint security telemetry',
+        domain: 'cybersecurity_defense',
+        mode: 'critique_evidence',
+      }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(providerCalls, 0);
+  }, institutionalEnv, dependencies);
 });
