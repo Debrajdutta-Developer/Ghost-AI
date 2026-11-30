@@ -373,7 +373,7 @@ Relevant commits:
 
 Important remaining gates:
 - The real institutional identity provider and approved tenant IDs have NOT been configured or independently validated.
-- The default audit sink is structured stdout, not durable/tamper-resistant storage. Production authorization must remain disabled until a durable audit sink and alerting are connected.
+- The current implementation requires an external HTTPS audit endpoint and bearer credential before institutional authorization can be enabled. No real audit endpoint is configured; the service's durability and retention guarantees still require independent review.
 - No consequential security execution tools are exposed. Human approval gates for such tools are not implemented.
 - The adapter protects the current AI analysis route; every future protected tool/route must receive the same server-side authorization enforcement.
 - Independent security review is still required.
@@ -392,3 +392,16 @@ Additional hardening after the section 18 baseline:
 - `74f0a3089b9c40c96461f97b2a636f3954dc6078` — add configuration validation tests for IdP URLs.
 
 Verification note: no local test execution was performed. The GitHub combined status endpoint returned no status entries for the checked commit at the time of inspection. Do not mark CI green until an actual workflow run and its job results are visible.
+
+
+External audit acknowledgement hardening:
+- `6daba567dc1624a007fb6dd4e87ae3d9c21143d5` — require audit endpoint and credential in the complete institutional configuration.
+- `4afc271479d468315cc9115b2e44e69b939cb809` — deliver access events to the external audit service and deny if it does not acknowledge.
+- `57227a7e0d8e94d58c59892456e945b07c75f05d` — make audit delivery injectable for tests.
+- `077175a2fb12a13052b3bbca8ef6690fcf64f4ec` — wire external audit delivery into the API.
+- `b1213c863257e3e92bd5a24c1b4af339e84244f8` — test audit delivery and failure denial.
+- `6a3041793b6571df205e708d9c5f3c16a20fdf3e` — document audit endpoint placeholders.
+- `dc127310f5ad870016a1edc5e78f0c7b5fcf7810` — document mandatory external audit acknowledgement.
+- `32c89bc0b8559235d5e5ecf1b2b93b5fa313715e` — clarify server-only config test.
+
+The application will only enable institutional authorization when both the IdP introspection settings and external audit endpoint settings are complete. A successful IdP response alone is insufficient; the audit endpoint must return 2xx before access is granted. The external audit service itself has not been configured or independently assessed.
