@@ -36,7 +36,7 @@ const validClaims = {
 test('denies when institutional auth is not configured', async () => {
   const events: InstitutionalAuditEvent[] = [];
   const result = await authorizeInstitutionalBearer('Bearer token', loadServerConfig({}), {
-    audit: (event) => events.push(event),
+    audit: (event) => { events.push(event); },
   });
   assert.equal(result.principal, undefined);
   assert.equal(result.reasonCode, 'auth_not_configured');
@@ -67,7 +67,7 @@ test('validates issuer, audience, tenant, scope, expiry, and active status', asy
   };
   const result = await authorizeInstitutionalBearer('Bearer opaque-token', config, {
     fetcher,
-    audit: (event) => events.push(event),
+    audit: (event) => { events.push(event); },
     nowSeconds: 10_100,
   });
   assert.equal(result.reasonCode, 'allowed');
@@ -129,7 +129,7 @@ test('audit records use pseudonymous subject and tenant identifiers', async () =
   const events: InstitutionalAuditEvent[] = [];
   await authorizeInstitutionalBearer('Bearer opaque-token', config, {
     fetcher: async () => mockResponse(validClaims),
-    audit: (event) => events.push(event),
+    audit: (event) => { events.push(event); },
     nowSeconds: 10_100,
   });
   assert.notEqual(events[0].subjectId, 'subject-123');
