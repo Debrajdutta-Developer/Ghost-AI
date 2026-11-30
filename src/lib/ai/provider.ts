@@ -7,6 +7,7 @@
 
 import type { ResearchDomain } from '../../types/domain.ts';
 import type { ConversationIntent } from './intent-router.ts';
+import type { TaskPersona } from './orchestrator.ts';
 
 export type ResearchAnalysisMode =
   | 'propose_hypothesis'
@@ -26,6 +27,7 @@ export interface AIResearchRequest {
   mode: ResearchAnalysisMode;
   contextSummary: string;
   intent?: ConversationIntent;
+  persona?: TaskPersona;
   modelTier?: 'default' | 'advanced';
   attachments?: AIAttachment[];
 }
