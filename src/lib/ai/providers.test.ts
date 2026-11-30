@@ -64,18 +64,21 @@ test('FreeModelProvider verifies model list, sends OpenAI-compatible request, an
   const cfg = loadServerConfig({
     GHOST_AI_PROVIDER: 'freemodel',
     GHOST_AI_MODEL: 'gpt-6-luna',
-    FREEMODEL_API_KEY: 'fm-secret-sentinel-999',
+    GHOST_AI_COMPLEX_MODEL: 'gpt-6.2-astra',
+    FREEMODEL_DEFAULT_API_KEY: 'fm-default-secret-sentinel',
+    FREEMODEL_ADVANCED_API_KEY: 'fm-advanced-secret-sentinel',
   });
 
   let capturedBaseURL = '';
   let capturedModel = '';
+  const capturedKeys: string[] = [];
   let modelsListCalls = 0;
 
   const mockClient: FreeModelClientLike = {
     models: {
       async list() {
         modelsListCalls += 1;
-        return { data: [{ id: 'gpt-6-luna' }, { id: 'claude-sonnet-5' }] };
+        return { data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6.2-astra' }] };
       },
     },
     chat: {
@@ -92,6 +95,7 @@ test('FreeModelProvider verifies model list, sends OpenAI-compatible request, an
 
   const provider = new FreeModelProvider(cfg, (opts) => {
     capturedBaseURL = opts.baseURL;
+    capturedKeys.push(opts.apiKey);
     return mockClient;
   });
 
@@ -101,11 +105,14 @@ test('FreeModelProvider verifies model list, sends OpenAI-compatible request, an
   assert.equal(status.configured, true);
 
   const result = await provider.analyzeResearch(SAMPLE_REQUEST);
+  const advancedResult = await provider.analyzeResearch({ ...SAMPLE_REQUEST, modelTier: 'advanced' });
   assert.equal(capturedBaseURL, 'https://freemodel.in/v1');
-  assert.equal(capturedModel, 'gpt-6-luna');
-  assert.equal(modelsListCalls, 1);
+  assert.equal(capturedModel, 'gpt-6.2-astra');
+  assert.equal(modelsListCalls, 2);
+  assert.deepEqual(capturedKeys, ['fm-default-secret-sentinel', 'fm-advanced-secret-sentinel']);
   assert.equal(result.provider, 'freemodel');
   assert.equal(result.model, 'gpt-6-luna');
+  assert.equal(advancedResult.model, 'gpt-6.2-astra');
   assert.equal(result.epistemicLabel, 'HYPOTHESIS_PROPOSAL');
   assert.equal(result.proposedStatements.length, 2);
 });

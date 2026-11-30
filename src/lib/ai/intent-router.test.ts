@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyIntent, isConversationalIntent } from './intent-router';
+import { classifyIntent, isConversationalIntent, requiresAdvancedModel } from './intent-router';
 
 test('routes greetings without research intent', () => {
   for (const prompt of ['hi', 'hello', 'good morning', 'Hey there!']) {
@@ -25,4 +25,12 @@ test('routes explicit scientific workflows', () => {
 test('routes coding and defensive cybersecurity requests', () => {
   assert.equal(classifyIntent('debug this TypeScript function'), 'CODING');
   assert.equal(classifyIntent('how do I secure my API?'), 'CYBERSECURITY_DEFENSE');
+});
+
+
+test('uses the default model for ordinary prompts and the advanced model for complex work', () => {
+  assert.equal(requiresAdvancedModel('What is a cache?', 'QUESTION'), false);
+  assert.equal(requiresAdvancedModel('Hi', 'GREETING'), false);
+  assert.equal(requiresAdvancedModel('Give a rigorous formal proof and derive the complexity bounds', 'QUESTION'), true);
+  assert.equal(requiresAdvancedModel('Design an experiment with controls, metrics, and a reproducible protocol', 'EXPERIMENT'), true);
 });

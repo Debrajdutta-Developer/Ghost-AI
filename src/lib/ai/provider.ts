@@ -26,6 +26,7 @@ export interface AIResearchRequest {
   mode: ResearchAnalysisMode;
   contextSummary: string;
   intent?: ConversationIntent;
+  modelTier?: 'default' | 'advanced';
   attachments?: AIAttachment[];
 }
 
