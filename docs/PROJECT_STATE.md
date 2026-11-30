@@ -230,3 +230,27 @@ Implementation commits:
 - CI job: `1f48d55ba4e1666cd8ec7566a2602b2d13e394d3`
 
 Current verification status at time of update: GitHub Actions run `46352340035` was observed in progress; do not mark Python or Node CI as passing until the run reaches a successful conclusion. The prototype is a small task-category classifier, not a generative language model, and it is not connected to the chat UI or any teacher API. No distributed workers are implemented.
+
+## 13. Autonomous engineering batch — orchestration and learning safety foundations (2026-11-30)
+
+Implemented directly on main without waiting for Google AI Studio quota:
+
+- Centralized deterministic model routing in `src/lib/ai/model-routing.ts`.
+- Server now consumes the centralized route while preserving the existing chat UI.
+- Added routing tests for default, advanced, and verification paths.
+- Added dependency-free dataset/model registry metadata in `ghost-ai/src/ghost_ai/learning/registry.py`.
+- Added registry tests for manifest/artifact hashes and candidate-only release status.
+- Added bounded distributed-worker protocol in `ghost-ai/src/ghost_ai/learning/worker_protocol.py`.
+- Added worker validation tests for enrollment, job kind, CPU/memory limits, and sandbox-relative outputs.
+- Added architecture documentation covering 12 phases and distributed-worker boundaries.
+
+Important: these changes do not train a generative model, do not deploy a model, and do not execute remote worker jobs. The registry and worker protocol are foundations only.
+
+Relevant commits:
+- `33a4b593bfa4d86809c1430b09f3f30166252edc` — model routing
+- `cfcad69259c21e694d6bacb892e25e4b18a94426` — server integration
+- `9778550ef978ca3d0a630e05d6a1aa508808c4b2` — registry
+- `94f810c755f1b9e43340ceea6cf9e1f1e22454f8` — worker protocol
+- `5107ec1abd86d01585163f817e8ce5892774a4d8` — phase documentation
+
+Verification: GitHub Actions must be checked after the final batch commit; local execution is not available through the GitHub connector. Do not call the batch green until CI succeeds.
