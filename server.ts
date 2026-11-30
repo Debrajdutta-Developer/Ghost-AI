@@ -23,7 +23,8 @@ import {
   type AIResearchResponse,
 } from './src/lib/ai/provider.ts';
 import { SecurityPolicyError } from './src/types/domain.ts';
-import { classifyIntent, requiresAdvancedModel } from './src/lib/ai/intent-router.ts';
+import { classifyIntent } from './src/lib/ai/intent-router.ts';
+import { routeModel } from './src/lib/ai/model-routing.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -187,13 +188,15 @@ export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Expr
       const routedDomain: ResearchDomain =
         intent === 'CYBERSECURITY_DEFENSE' ? 'cybersecurity_defense' : (domain as ResearchDomain);
 
+      const modelRoute = routeModel(taskQuestion, intent);
+
       const result = await aiProvider.analyzeResearch({
         taskQuestion,
         domain: routedDomain,
         mode: routedMode,
         contextSummary,
         intent,
-        modelTier: requiresAdvancedModel(taskQuestion, intent) ? 'advanced' : 'default',
+        modelTier: modelRoute.tier,
         attachments: normalizedAttachments,
       });
       res.json(result);
