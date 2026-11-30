@@ -32,9 +32,14 @@ function makeProvider(onAnalyze: (request: AIResearchRequest) => void): AIProvid
   };
 }
 
-async function withServer<T>(provider: AIProvider, run: (baseUrl: string) => Promise<T>): Promise<T> {
-  const config = loadServerConfig({ GHOST_AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'test-key' });
-  const app = createApiApp(config, provider);
+async function withServer<T>(
+  provider: AIProvider,
+  run: (baseUrl: string) => Promise<T>,
+  env: Record<string, string | undefined> = {},
+  dependencies: ApiDependencies = {},
+): Promise<T> {
+  const config = loadServerConfig({ GHOST_AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'test-key', ...env });
+  const app = createApiApp(config, provider, dependencies);
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
   });
