@@ -40,6 +40,10 @@ def review_candidate(candidate: TeacherCandidate) -> ReviewDecision:
         return ReviewDecision(candidate.candidate_id, "rejected", "rights_not_cleared")
     if not candidate.provenance_verified:
         return ReviewDecision(candidate.candidate_id, "rejected", "provenance_not_verified")
+    if candidate.human_status == "approved":
+        return ReviewDecision(candidate.candidate_id, "approved", "human_approved")
+    if candidate.human_status == "rejected":
+        return ReviewDecision(candidate.candidate_id, "rejected", "human_rejected")
     return ReviewDecision(candidate.candidate_id, "pending", "awaiting_human_approval")
 
 def export_review_queue(candidates: Iterable[TeacherCandidate], output_path: str | Path) -> dict[str, object]:
