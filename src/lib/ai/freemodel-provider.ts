@@ -307,7 +307,21 @@ export class FreeModelProvider implements AIProvider {
         intent: request.intent,
       };
     } catch (error) {
-      throw mapProviderError(error);
+      const mappedError = mapProviderError(error);
+
+      // If the advanced key is rate-limited, retry once through the separate
+      // default key/model. This is a controlled downgrade, never a retry loop.
+      // It only applies when two distinct keys are configured.
+      if (
+        isAdvanced &&
+        mappedError.code === 'RATE_LIMITED' &&
+        this.config.freeModelDefaultApiKey &&
+        this.config.freeModelDefaultApiKey !== selectedApiKey
+      ) {
+        return await this.analyzeResearch({ ...request, modelTier: 'default' });
+      }
+
+      throw mappedError;
     } finally {
       clearTimeout(timer);
     }
