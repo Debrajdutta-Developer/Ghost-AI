@@ -19,6 +19,7 @@ export interface TrustedPrincipal {
   capabilities: readonly Capability[];
   authorizationExpiresAt: number;
   revoked: boolean;
+  scopes?: readonly string[];
 }
 
 export interface OrchestrationDecision {
