@@ -531,3 +531,15 @@ Latest follow-up commits:
 - `cbaa250f3b5a2caa0ae8c026c9dd74ba19188976` — architecture documentation
 
 The latest follow-up commits still require their own CI run. Live database configuration, migration, external audit anchoring and execution integration remain unconfigured/not implemented.
+
+
+## 23. PostgreSQL privilege and transaction-failure hardening (2026-11-30)
+
+- Expanded repository tests to verify that request creation rolls back if its audit insert fails, and that a state transition rolls back if audit append fails. These are deterministic database-client-double tests, not a live PostgreSQL integration run.
+- Added a pre-transaction audit-event binding rejection test.
+- Hardened the migration with a statement-level TRUNCATE rejection trigger in addition to UPDATE/DELETE protection.
+- Added explicit privilege revocation from PUBLIC and least-privilege grants to a pre-provisioned NOLOGIN group role, `ghost_approval_runtime`. The migration intentionally does not create login roles or passwords.
+- Corrected the architecture documentation to reflect the mounted approval API, optional PostgreSQL pool, and fail-closed behavior without persistent storage.
+- Owners/superusers can still bypass triggers. External chain-head anchoring, privileged-DDL monitoring, live database integration, backup/restore and recovery validation remain open.
+
+No real database was contacted and no migration was applied. No privileged action execution was enabled.
