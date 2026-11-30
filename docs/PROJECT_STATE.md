@@ -254,3 +254,18 @@ Relevant commits:
 - `5107ec1abd86d01585163f817e8ce5892774a4d8` — phase documentation
 
 Verification: GitHub Actions must be checked after the final batch commit; local execution is not available through the GitHub connector. Do not call the batch green until CI succeeds.
+
+## 14. Autonomous learning-pipeline batch (2026-11-30)
+
+Implemented directly on main:
+- Added provider-neutral teacher candidate schema with provider/model/task/prompt/answer/citation/provenance/consent/rights metadata.
+- Added normalized duplicate detection and disagreement tracking; disagreements remain human-review cases.
+- Added rights/consent/provenance-gated export into the existing DatasetRecord format.
+- Added deterministic benchmark reporting with an explicit accuracy threshold while retaining candidate-only release status.
+- Added tests covering pending review, duplicates, disagreement routing, rights-gated export, and candidate-only benchmarking.
+- Added the teacher-candidate-pipeline documentation covering the safety boundary.
+
+No external provider is called by this pipeline. No hidden reasoning is extracted. No private data is scraped. No arbitrary provider-supplied code is executed. Human approval remains mandatory before training records and model candidates can progress.
+
+Latest main commit observed before this state update: 8b9fe3d58d781979bac01bb9b4626578c89458e2.
+Verification note: GitHub Actions returned no workflow runs for that latest commit at the time of inspection, so CI is NOT verified green. The newly added tests remain unverified by GitHub CI until a run is observed.
