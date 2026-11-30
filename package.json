@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/security/policy.test.ts src/lib/config/server-config.test.ts src/lib/ai/providers.test.ts src/lib/ai/intent-router.test.ts src/lib/ai/model-routing.test.ts src/lib/ai/orchestrator.test.ts src/lib/ai/server.test.ts src/lib/markdown/parse-markdown.test.ts src/lib/notifications/notification-manager.test.ts src/features/chat/chat-service.test.ts src/features/research/task-service.test.ts src/features/hypotheses/hypothesis-service.test.ts src/features/evidence/evidence-service.test.ts src/features/experiments/experiment-service.test.ts src/features/verification/verification-service.test.ts"
+    "test": "tsx --test src/lib/security/policy.test.ts src/lib/security/institutional-auth.test.ts src/lib/config/server-config.test.ts src/lib/ai/providers.test.ts src/lib/ai/intent-router.test.ts src/lib/ai/model-routing.test.ts src/lib/ai/orchestrator.test.ts src/lib/ai/server.test.ts src/lib/markdown/parse-markdown.test.ts src/lib/notifications/notification-manager.test.ts src/features/chat/chat-service.test.ts src/features/research/task-service.test.ts src/features/hypotheses/hypothesis-service.test.ts src/features/evidence/evidence-service.test.ts src/features/experiments/experiment-service.test.ts src/features/verification/verification-service.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
