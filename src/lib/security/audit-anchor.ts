@@ -33,6 +33,34 @@ export async function readAuditChainHead(pool: Pick<Pool, 'query'>): Promise<Aud
   return { sequence, headHash };
 }
 
+async function readBoundedBody(response: Response): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ACK_BYTES) {
+        await reader.cancel();
+        throw new Error('audit_anchor_ack_too_large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 function validateConfig(config: AuditAnchorConfig): URL {
   let url: URL;
   try {
@@ -43,7 +71,7 @@ function validateConfig(config: AuditAnchorConfig): URL {
   if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.hostname.endsWith('.invalid')) {
     throw new Error('audit_anchor_requires_trusted_https_url');
   }
-  if (!config.token?.trim() || config.token.length > 4096) {
+  if (!config.token?.trim() || config.token.length > 4096 || /[\\r\\n]/.test(config.token)) {
     throw new Error('audit_anchor_token_required');
   }
   return url;
@@ -80,10 +108,7 @@ export async function publishAuditChainHead(
   if (!response.ok || response.status < 200 || response.status >= 300) {
     throw new Error(`audit_anchor_http_${response.status}`);
   }
-  const acknowledgement = await response.text();
-  if (Buffer.byteLength(acknowledgement, 'utf8') > MAX_ACK_BYTES) {
-    throw new Error('audit_anchor_ack_too_large');
-  }
+  const acknowledgement = await readBoundedBody(response);
   let parsed: unknown;
   try {
     parsed = JSON.parse(acknowledgement);
