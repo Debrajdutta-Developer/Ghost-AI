@@ -14,6 +14,7 @@ import {
   type AIProviderStatus,
   type AIResearchRequest,
   type AIResearchResponse,
+  type AIAttachment,
 } from './provider.ts';
 import {
   EPISTEMIC_LABEL_BY_MODE,
@@ -27,7 +28,7 @@ export interface GeminiClientLike {
   models: {
     generateContent(params: {
       model: string;
-      contents: string;
+      contents: string | Array<{ role?: 'user' | 'model'; parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> }>;
       config: Record<string, unknown>;
     }): Promise<{ text?: string }>;
   };
@@ -134,10 +135,23 @@ export class GeminiProvider implements AIProvider {
     const ai = this.clientFactory(this.config.geminiApiKey);
 
     try {
+      const prompt = buildResearchPrompt(request);
+      const contents = request.attachments?.length
+        ? [{
+            role: 'user' as const,
+            parts: [
+              ...request.attachments.map((attachment: AIAttachment) => ({
+                inlineData: { mimeType: attachment.mimeType, data: attachment.data },
+              })),
+              { text: prompt },
+            ],
+          }]
+        : prompt;
+
       const response = await withTimeout(
         ai.models.generateContent({
           model: this.config.aiModel,
-          contents: buildResearchPrompt(request),
+          contents,
           config: {
             systemInstruction: SCIENTIFIC_SYSTEM_INSTRUCTION,
             responseMimeType: 'application/json',
