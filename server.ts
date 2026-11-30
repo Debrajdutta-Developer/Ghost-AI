@@ -218,6 +218,9 @@ export function createApiApp(
     }
 
     try {
+      const routedIntent = orchestration.capability === 'defensive_cybersecurity'
+        ? 'CYBERSECURITY_DEFENSE'
+        : intent;
       const routedMode: ResearchAnalysisMode =
         intent === 'EXPERIMENT'
           ? 'design_experiment'
@@ -227,14 +230,14 @@ export function createApiApp(
       const routedDomain: ResearchDomain =
         orchestration.capability === 'defensive_cybersecurity' ? 'cybersecurity_defense' : (domain as ResearchDomain);
 
-      const modelRoute = routeModel(taskQuestion, intent);
+      const modelRoute = routeModel(taskQuestion, routedIntent);
 
       const result = await aiProvider.analyzeResearch({
         taskQuestion,
         domain: routedDomain,
         mode: routedMode,
         contextSummary,
-        intent,
+        intent: routedIntent,
         persona: orchestration.persona,
         modelTier: modelRoute.tier,
         attachments: normalizedAttachments,
