@@ -26,7 +26,7 @@ import { SecurityPolicyError } from './src/types/domain.ts';
 import { classifyIntent } from './src/lib/ai/intent-router.ts';
 import { routeModel } from './src/lib/ai/model-routing.ts';
 import { orchestrateTask } from './src/lib/ai/orchestrator.ts';
-import { authorizeInstitutionalBearer } from './src/lib/security/institutional-auth.ts';
+import { authorizeInstitutionalBearer, type AuditSink } from './src/lib/security/institutional-auth.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -48,7 +48,7 @@ const ALLOWED_MODES: ReadonlySet<ResearchAnalysisMode> = new Set([
   'design_experiment',
 ]);
 
-export function createApiApp(config: ServerConfig, aiProvider: AIProvider): Express {
+export interface ApiDependencies {\n  introspectionFetch?: typeof fetch;\n  auditSink?: AuditSink;\n}\n\nexport function createApiApp(\n  config: ServerConfig,\n  aiProvider: AIProvider,\n  dependencies: ApiDependencies = {},\n): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
