@@ -44,6 +44,8 @@ export interface ServerConfig {
   institutionalAuditUrl: string | undefined;
   institutionalAuditToken: string | undefined;
   approvalDatabaseUrl?: string;
+  approvalAuditAnchorUrl?: string;
+  approvalAuditAnchorToken?: string;
 }
 
 function parsePositiveInt(
@@ -152,6 +154,18 @@ export function loadServerConfig(
   );
 
   const approvalDatabaseUrl = env.GHOST_APPROVAL_DATABASE_URL?.trim() || undefined;
+  const approvalAuditAnchorUrl = env.GHOST_APPROVAL_ANCHOR_URL?.trim() || undefined;
+  const approvalAuditAnchorToken = readSecret(env.GHOST_APPROVAL_ANCHOR_TOKEN, ['YOUR_APPROVAL_AUDIT_ANCHOR_TOKEN']);
+  if (Boolean(approvalAuditAnchorUrl) !== Boolean(approvalAuditAnchorToken)) {
+    throw new ConfigurationError('GHOST_APPROVAL_ANCHOR_URL and GHOST_APPROVAL_ANCHOR_TOKEN must be configured together.');
+  }
+  if (approvalAuditAnchorUrl) {
+    let anchorUrl: URL;
+    try { anchorUrl = new URL(approvalAuditAnchorUrl); } catch { throw new ConfigurationError('GHOST_APPROVAL_ANCHOR_URL must be a valid HTTPS URL.'); }
+    if (anchorUrl.protocol !== 'https:' || anchorUrl.username || anchorUrl.password || anchorUrl.hash || anchorUrl.hostname.endsWith('.invalid')) {
+      throw new ConfigurationError('GHOST_APPROVAL_ANCHOR_URL must use HTTPS and must not contain credentials or a fragment.');
+    }
+  }
   if (approvalDatabaseUrl) {
     let databaseUrl: URL;
     try { databaseUrl = new URL(approvalDatabaseUrl); } catch { throw new ConfigurationError('GHOST_APPROVAL_DATABASE_URL must be a valid PostgreSQL URL.'); }
@@ -222,5 +236,7 @@ export function loadServerConfig(
     institutionalAuditUrl: authValues.auditUrl,
     institutionalAuditToken: authValues.auditToken,
     approvalDatabaseUrl,
+    approvalAuditAnchorUrl,
+    approvalAuditAnchorToken,
   };
 }
