@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { ServerConfig } from '../config/server-config.ts';
 import type { TrustedPrincipal } from '../ai/orchestrator.ts';
 
@@ -53,9 +53,10 @@ async function safeAudit(
   reasonCode: string,
   subjectId?: string,
   tenantId?: string,
+  pseudonymKey?: string,
 ): Promise<boolean> {
   try {
-    const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+    const digest = (value: string) => createHmac('sha256', pseudonymKey || 'ghost-ai-audit-pseudonym').update(value).digest('hex');
     await sink({
       eventId: randomUUID(),
       occurredAt: new Date().toISOString(),
@@ -164,13 +165,13 @@ export async function authorizeInstitutionalBearer(
     const tenantId = claims.tenant_id as string;
     const subject = claims.sub as string;
     if (!config.institutionalTenantAllowlist.includes(tenantId)) {
-      await safeAudit(audit, 'denied', 'tenant_not_allowed', subject, tenantId);
+      await safeAudit(audit, 'denied', 'tenant_not_allowed', subject, tenantId, config.institutionalAuditToken);
       return { reasonCode: 'tenant_not_allowed' };
     }
 
     const scopes = (claims.scope as string).split(/\s+/).filter(Boolean);
     if (!scopes.includes(REQUIRED_SCOPE)) {
-      await safeAudit(audit, 'denied', 'missing_scope', subject, tenantId);
+      await safeAudit(audit, 'denied', 'missing_scope', subject, tenantId, config.institutionalAuditToken);
       return { reasonCode: 'missing_scope' };
     }
 
@@ -183,7 +184,7 @@ export async function authorizeInstitutionalBearer(
       authorizationExpiresAt: (claims.exp as number) * 1000,
       revoked: false,
     };
-    if (!(await safeAudit(audit, 'allowed', 'allowed', subject, tenantId))) {
+    if (!(await safeAudit(audit, 'allowed', 'allowed', subject, tenantId, config.institutionalAuditToken))) {
       return { reasonCode: 'introspection_unavailable' };
     }
     return { principal, reasonCode: 'allowed' };
