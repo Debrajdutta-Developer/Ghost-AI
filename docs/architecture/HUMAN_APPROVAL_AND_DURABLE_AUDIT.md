@@ -77,3 +77,18 @@ This disposable CI database is not a production database. It validates SQL and t
 
 
 The migration runner permits plaintext PostgreSQL only when all three conditions are true: `NODE_ENV=test`, `GHOST_APPROVAL_ALLOW_LOCAL_PLAINTEXT=true`, and the parsed database hostname is loopback (`localhost`, `127.0.0.1` or `::1`). Every other connection continues to require certificate-verified TLS. This exception exists solely for the ephemeral local PostgreSQL service in CI.
+
+
+## External audit-chain anchoring
+
+The repository includes a provider-neutral HTTPS anchor client and a manual command:
+
+- Configure server-only `GHOST_APPROVAL_ANCHOR_URL` and `GHOST_APPROVAL_ANCHOR_TOKEN` together. The URL must be HTTPS and cannot contain embedded credentials or a fragment.
+- Run `npm run db:anchor:approval-audit` from a trusted operational environment. The command reads only the latest sequence and event hash from PostgreSQL.
+- The client sends a minimal `ghost-approval-chain-head/v1` record containing sequence, SHA-256 head hash, timestamp and deterministic idempotency key. It sends no request body, user identifiers, tenant names, credentials or raw audit events.
+- The remote service must durably retain the submitted head independently of the approval database and return JSON with `accepted: true`, the exact sequence and head hash, and a non-empty receipt ID. The client rejects redirects, non-2xx responses, oversized/malformed acknowledgements and mismatched heads.
+- The client does not implement a remote WORM store. The external service's immutable retention, access controls, independent administration, receipt durability and monitoring must be assessed separately. No external anchor endpoint or credential has been configured, and no real anchor has been published.
+
+## Backup and restore validation
+
+CI creates a PostgreSQL custom-format backup of its ephemeral integration database, restores it into a clean database, and reruns the integration suite through the restricted runtime role. This checks that the approval schema, append-only controls, grants, persisted requests and audit chain survive a logical backup/restore. It is not a production disaster-recovery drill and does not prove point-in-time recovery, off-site backup durability, encryption-at-rest, retention policy or recovery-time objectives.
