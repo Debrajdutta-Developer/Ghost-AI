@@ -14,11 +14,11 @@ export type Capability = 'general_ai' | 'defensive_cybersecurity';
 export interface TrustedPrincipal {
   subject: string;
   tenantId: string;
-  verified: true;
-  active: true;
+  verified: boolean;
+  active: boolean;
   capabilities: readonly Capability[];
   authorizationExpiresAt: number;
-  revoked: false;
+  revoked: boolean;
 }
 
 export interface OrchestrationDecision {
