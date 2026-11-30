@@ -157,3 +157,35 @@ test('rejects an oversized introspection response', async () => {
   assert.equal(result.principal, undefined);
   assert.equal(result.reasonCode, 'introspection_unavailable');
 });
+
+
+test('delivers the access event to the configured external audit service before allowing access', async () => {
+  let auditUrl = '';
+  let auditAuthorization = '';
+  let auditPayload: Record<string, unknown> | undefined;
+  const result = await authorizeInstitutionalBearer('Bearer opaque-token', config, {
+    fetcher: async () => mockResponse(validClaims),
+    auditFetcher: async (input, init) => {
+      auditUrl = String(input);
+      auditAuthorization = new Headers(init?.headers).get('Authorization') ?? '';
+      auditPayload = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response(null, { status: 204 });
+    },
+    nowSeconds: 10_100,
+  });
+  assert.equal(result.reasonCode, 'allowed');
+  assert.equal(auditUrl, 'https://audit.example.test/events');
+  assert.equal(auditAuthorization, 'Bearer audit-test-token');
+  assert.equal(auditPayload?.outcome, 'allowed');
+  assert.equal(auditPayload?.subjectId === 'subject-123', false);
+});
+
+test('denies access when the external audit service does not acknowledge the event', async () => {
+  const result = await authorizeInstitutionalBearer('Bearer opaque-token', config, {
+    fetcher: async () => mockResponse(validClaims),
+    auditFetcher: async () => new Response(null, { status: 503 }),
+    nowSeconds: 10_100,
+  });
+  assert.equal(result.principal, undefined);
+  assert.equal(result.reasonCode, 'introspection_unavailable');
+});
