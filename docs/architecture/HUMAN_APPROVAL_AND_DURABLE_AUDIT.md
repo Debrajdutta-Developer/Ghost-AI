@@ -67,3 +67,10 @@ This endpoint only consumes the approval record and returns `execution: not_perf
 Repository tests exercise request/audit atomicity, stale-version rollback, mismatched event rejection before transaction start, rollback when audit insertion fails during creation, rollback when audit insertion fails after a state update, and persisted-chain tamper detection using deterministic database-client doubles. These tests do not replace a live PostgreSQL integration run.
 
 The migration now also blocks TRUNCATE through a statement-level trigger and applies explicit least-privilege grants to a pre-provisioned NOLOGIN runtime group role. No live database has been contacted and no migration has been applied. External chain-head anchoring, backup/restore and recovery tests remain open.
+
+
+## Live PostgreSQL CI integration
+
+A dedicated GitHub Actions job starts an ephemeral PostgreSQL 16 service for each CI run. It provisions a NOLOGIN runtime group role and a separate login used by the integration test, applies the schema through the migration connection, then runs the repository against the restricted runtime login. The integration test checks actual request persistence, audit-chain verification, concurrent compare-and-swap transitions, and the absence of runtime UPDATE/DELETE/TRUNCATE privileges on audit rows and DELETE on request rows.
+
+This disposable CI database is not a production database. It validates SQL and transaction behavior in PostgreSQL but does not replace production provisioning, external chain anchoring, backup/restore drills or independent security review.
