@@ -12,7 +12,7 @@ export interface InstitutionalAuditEvent {
   reasonCode: string;
 }
 
-export type AuditSink = (event: InstitutionalAuditEvent) => void;
+export type AuditSink = (event: InstitutionalAuditEvent) => void | Promise<void>;
 
 export interface AuthorizationResult {
   principal?: TrustedPrincipal;
@@ -47,16 +47,16 @@ function hasAudience(aud: unknown, expected: string): boolean {
     : Array.isArray(aud) && aud.some((entry) => entry === expected);
 }
 
-function safeAudit(
+async function safeAudit(
   sink: AuditSink,
   outcome: InstitutionalAuditEvent['outcome'],
   reasonCode: string,
   subjectId?: string,
   tenantId?: string,
-): boolean {
+): Promise<boolean> {
   try {
     const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-    sink({
+    await sink({
       eventId: randomUUID(),
       occurredAt: new Date().toISOString(),
       action: 'cybersecurity_access',
@@ -84,21 +84,35 @@ export async function authorizeInstitutionalBearer(
     nowSeconds?: number;
   } = {},
 ): Promise<AuthorizationResult> {
-  const audit = options.audit ?? ((event) => {
-    // Structured operational log only. A durable tamper-resistant audit store
-    // must be connected before production authorization is enabled.
-    process.stdout.write(`GHOST_AUDIT ${JSON.stringify(event)}\n`);
-  });
+  const audit: AuditSink = options.audit ?? (config.institutionalAuthEnabled
+    ? async (event) => {
+        const response = await fetch(config.institutionalAuditUrl as string, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${config.institutionalAuditToken}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(event),
+          signal: AbortSignal.timeout(5000),
+          redirect: 'error',
+        });
+        if (!response.ok) throw new Error('audit_service_rejected_event');
+      }
+    : (event) => {
+        // No access can be granted without complete IdP and audit configuration.
+        process.stdout.write(`GHOST_AUDIT ${JSON.stringify(event)}\n`);
+      });
 
   if (!config.institutionalAuthEnabled) {
-    safeAudit(audit, 'denied', 'auth_not_configured');
+    await safeAudit(audit, 'denied', 'auth_not_configured');
     return { reasonCode: 'auth_not_configured' };
   }
 
   const match = authorizationHeader?.match(/^Bearer ([A-Za-z0-9._~+/-]+=*)$/);
   const token = match?.[1];
   if (!token || token.length > 8192) {
-    safeAudit(audit, 'denied', 'missing_bearer_token');
+    await safeAudit(audit, 'denied', 'missing_bearer_token');
     return { reasonCode: 'missing_bearer_token' };
   }
 
@@ -126,7 +140,7 @@ export async function authorizeInstitutionalBearer(
     if (rawClaims.length > 16_384) throw new Error('introspection_response_too_large');
     const claims = JSON.parse(rawClaims) as IntrospectionPayload;
     if (claims.active !== true) {
-      safeAudit(audit, 'denied', 'inactive_token');
+      await safeAudit(audit, 'denied', 'inactive_token');
       return { reasonCode: 'inactive_token' };
     }
 
@@ -142,20 +156,20 @@ export async function authorizeInstitutionalBearer(
       typeof claims.scope === 'string';
 
     if (!validClaims) {
-      safeAudit(audit, 'denied', 'invalid_claims');
+      await safeAudit(audit, 'denied', 'invalid_claims');
       return { reasonCode: 'invalid_claims' };
     }
 
     const tenantId = claims.tenant_id as string;
     const subject = claims.sub as string;
     if (!config.institutionalTenantAllowlist.includes(tenantId)) {
-      safeAudit(audit, 'denied', 'tenant_not_allowed', subject, tenantId);
+      await safeAudit(audit, 'denied', 'tenant_not_allowed', subject, tenantId);
       return { reasonCode: 'tenant_not_allowed' };
     }
 
     const scopes = (claims.scope as string).split(/\s+/).filter(Boolean);
     if (!scopes.includes(REQUIRED_SCOPE)) {
-      safeAudit(audit, 'denied', 'missing_scope', subject, tenantId);
+      await safeAudit(audit, 'denied', 'missing_scope', subject, tenantId);
       return { reasonCode: 'missing_scope' };
     }
 
@@ -168,12 +182,12 @@ export async function authorizeInstitutionalBearer(
       authorizationExpiresAt: (claims.exp as number) * 1000,
       revoked: false,
     };
-    if (!safeAudit(audit, 'allowed', 'allowed', subject, tenantId)) {
+    if (!(await safeAudit(audit, 'allowed', 'allowed', subject, tenantId))) {
       return { reasonCode: 'introspection_unavailable' };
     }
     return { principal, reasonCode: 'allowed' };
   } catch {
-    safeAudit(audit, 'unavailable', 'introspection_unavailable');
+    await safeAudit(audit, 'unavailable', 'introspection_unavailable');
     return { reasonCode: 'introspection_unavailable' };
   }
 }
