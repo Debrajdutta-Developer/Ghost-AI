@@ -102,7 +102,7 @@ function formatTeacherReview(response: AIResearchResponse): string[] {
 
 export function formatAIResponseAsMarkdown(response: AIResearchResponse): string {
   if (response.responseKind === 'conversation') {
-    return [response.summary.trim(), ...formatTeacherReview(response)].join('\\n\\n');
+    return [response.summary.trim(), ...formatTeacherReview(response)].join('\n\n');
   }
 
   const headingByLabel: Record<AIResearchResponse['epistemicLabel'], string> = {
@@ -138,7 +138,7 @@ export function formatAIResponseAsMarkdown(response: AIResearchResponse): string
   }
 
   lines.push(...formatTeacherReview(response));
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 export function createSeedConversations(): Conversation[] {
