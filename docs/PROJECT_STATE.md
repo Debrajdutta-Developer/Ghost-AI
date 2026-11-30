@@ -287,3 +287,24 @@ Relevant commits:
 - `6b4214407def277bd0501a85af2b5f8a66ef728b` — CI pipeline and artifact upload
 
 Verification: the GitHub connector returned no workflow runs for commit `6b4214407def277bd0501a85af2b5f8a66ef728b` at inspection time. Therefore CI is NOT marked green. The pipeline is implemented but its GitHub-hosted execution remains unverified.
+
+
+## 16. Teacher review CLI and ingestion hardening (2026-11-30)
+
+Implemented directly on main:
+- Added strict teacher-candidate JSONL loading with required-field validation, actual boolean enforcement for consent/rights/provenance, and duplicate candidate-ID rejection.
+- Added `teacher-review` CLI command to generate a review queue with duplicate/disagreement reports. It never grants approval.
+- Added `teacher-export` CLI command. It exports only candidates explicitly marked approved and still passing consent, rights, and provenance gates. Label and dataset split are explicit human inputs.
+- Review queue now preserves prior explicit human approval/rejection states while overriding them when permission/provenance checks fail.
+- Added tests for string-boolean rejection, duplicate IDs, approved-only CLI export, and preservation of human decisions.
+- Documented the review/export CLI workflow and approval responsibilities.
+
+Commits:
+- `bda19d01` — strict teacher metadata and JSONL loader
+- `afad7524` — teacher review/export CLI
+- `da598898` — ingestion and export gate tests
+- `680497cc` — preserve explicit human review decisions
+- `b0dd3a3d` — approval persistence test
+- `ba8e1053` — CLI workflow documentation
+
+Verification: GitHub Actions returned no workflow runs for the latest inspected code commit at inspection time. CI remains unverified, not green. No external teacher API is called and no data is automatically approved.
