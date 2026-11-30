@@ -121,3 +121,37 @@ test('rejects tokens with excessive lifetime or future issue time', async () => 
   assert.equal(longLived.reasonCode, 'invalid_claims');
   assert.equal(futureIssued.reasonCode, 'invalid_claims');
 });
+
+
+test('audit records use pseudonymous subject and tenant identifiers', async () => {
+  const events: InstitutionalAuditEvent[] = [];
+  await authorizeInstitutionalBearer('Bearer opaque-token', config, {
+    fetcher: async () => mockResponse(validClaims),
+    audit: (event) => events.push(event),
+    nowSeconds: 10_100,
+  });
+  assert.notEqual(events[0].subjectId, 'subject-123');
+  assert.notEqual(events[0].tenantId, 'tenant-a');
+  assert.match(events[0].subjectId ?? '', /^[a-f0-9]{64}$/);
+  assert.match(events[0].tenantId ?? '', /^[a-f0-9]{64}$/);
+});
+
+test('fails closed if the audit sink cannot record an allowed access event', async () => {
+  const result = await authorizeInstitutionalBearer('Bearer opaque-token', config, {
+    fetcher: async () => mockResponse(validClaims),
+    audit: () => { throw new Error('audit store unavailable'); },
+    nowSeconds: 10_100,
+  });
+  assert.equal(result.principal, undefined);
+  assert.equal(result.reasonCode, 'introspection_unavailable');
+});
+
+test('rejects an oversized introspection response', async () => {
+  const result = await authorizeInstitutionalBearer('Bearer opaque-token', config, {
+    fetcher: async () => new Response('x'.repeat(20_000), { status: 200 }),
+    audit: () => undefined,
+    nowSeconds: 10_100,
+  });
+  assert.equal(result.principal, undefined);
+  assert.equal(result.reasonCode, 'introspection_unavailable');
+});
