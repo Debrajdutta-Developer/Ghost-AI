@@ -152,11 +152,11 @@ export function loadServerConfig(
 
   const authValues = {
     url: env.GHOST_INSTITUTIONAL_INTROSPECTION_URL?.trim() || undefined,
-    clientId: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_ID, []),
-    clientSecret: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_SECRET, []),
+    clientId: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_ID, ['YOUR_SERVER_CLIENT_ID']),
+    clientSecret: readSecret(env.GHOST_INSTITUTIONAL_CLIENT_SECRET, ['YOUR_SERVER_CLIENT_SECRET']),
     issuer: env.GHOST_INSTITUTIONAL_ISSUER?.trim() || undefined,
     audience: env.GHOST_INSTITUTIONAL_AUDIENCE?.trim() || undefined,
-    tenants: (env.GHOST_INSTITUTIONAL_TENANT_ALLOWLIST || '').split(',').map((v) => v.trim()).filter(Boolean),
+    tenants: (env.GHOST_INSTITUTIONAL_TENANT_ALLOWLIST || '').split(',').map((v) => v.trim()).filter((v) => Boolean(v) && v !== 'YOUR_APPROVED_TENANT_ID'),
     auditUrl: env.GHOST_INSTITUTIONAL_AUDIT_URL?.trim() || undefined,
     auditToken: readSecret(env.GHOST_INSTITUTIONAL_AUDIT_TOKEN, ['YOUR_AUDIT_SERVICE_TOKEN']),
   };
@@ -168,21 +168,21 @@ export function loadServerConfig(
   if (authValues.url) {
     let authUrl: URL;
     try { authUrl = new URL(authValues.url); } catch { throw new ConfigurationError('Institutional introspection URL must be a valid HTTPS URL.'); }
-    if (authUrl.protocol !== 'https:' || authUrl.username || authUrl.password || authUrl.hash) {
+    if (authUrl.protocol !== 'https:' || authUrl.username || authUrl.password || authUrl.hash || authUrl.hostname.endsWith('.invalid')) {
       throw new ConfigurationError('Institutional introspection URL must use HTTPS and must not contain credentials or a fragment.');
     }
   }
   if (authValues.auditUrl) {
     let auditUrl: URL;
     try { auditUrl = new URL(authValues.auditUrl); } catch { throw new ConfigurationError('Institutional audit URL must be a valid HTTPS URL.'); }
-    if (auditUrl.protocol !== 'https:' || auditUrl.username || auditUrl.password || auditUrl.hash) {
+    if (auditUrl.protocol !== 'https:' || auditUrl.username || auditUrl.password || auditUrl.hash || auditUrl.hostname.endsWith('.invalid')) {
       throw new ConfigurationError('Institutional audit URL must use HTTPS and must not contain credentials or a fragment.');
     }
   }
   if (authValues.issuer) {
     let issuerUrl: URL;
     try { issuerUrl = new URL(authValues.issuer); } catch { throw new ConfigurationError('Institutional issuer must be a valid HTTPS URL.'); }
-    if (issuerUrl.protocol !== 'https:' || issuerUrl.username || issuerUrl.password || issuerUrl.hash) {
+    if (issuerUrl.protocol !== 'https:' || issuerUrl.username || issuerUrl.password || issuerUrl.hash || issuerUrl.hostname.endsWith('.invalid')) {
       throw new ConfigurationError('Institutional issuer must use HTTPS and must not contain credentials or a fragment.');
     }
   }
