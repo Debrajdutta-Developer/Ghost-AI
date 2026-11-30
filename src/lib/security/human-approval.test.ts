@@ -49,7 +49,7 @@ test('rejects untrusted or expired requester identities', async () => {
   await assert.rejects(() => engine.request({ ...requester, verified: false as true }, {
     action: 'x', justification: 'y', payload: {},
   }), ApprovalError);
-  await assert.rejects(() => engine.request({ ...requester, expiresAt: now }, {
+  await assert.rejects(() => engine.request({ ...requester, expiresAt: Date.now() - 1 }, {
     action: 'x', justification: 'y', payload: {},
   }), ApprovalError);
 });
