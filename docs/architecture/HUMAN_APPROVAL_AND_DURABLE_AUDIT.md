@@ -20,7 +20,7 @@ A PostgreSQL repository adapter and migration are now implemented. The adapter u
 1. Store approval requests with a unique ID, tenant, version, status, expiry and payload hash.
 2. Store audit events in a separate append-only table with unique event ID and sequence.
 3. In one transaction, lock or compare-and-swap the request version, apply the state transition, and append the hash-chained audit event.
-4. Deny database roles UPDATE/DELETE on audit rows; use separate restricted retention/archival administration.
+4. Use a separate NOLOGIN runtime group role with only the table and sequence grants in the migration; do not grant runtime DELETE, TRUNCATE, ownership or DDL.
 5. Periodically anchor the audit-chain head hash to an independently controlled immutable/WORM destination.
 6. Configure backups, retention, access monitoring, alerting, clock synchronization and recovery tests.
 7. Keep raw credentials and full sensitive payloads out of audit events. Store only hashes and minimal pseudonymous identifiers.
@@ -30,21 +30,21 @@ A PostgreSQL repository adapter and migration are now implemented. The adapter u
 - Apply the migration using `GHOST_APPROVAL_DATABASE_URL` with `npm run db:migrate:approval` from a restricted migration-role connection. The command is manual and never runs during server startup.
 - Add `GHOST_APPROVAL_DATABASE_URL` only to server-side environment settings. The value is validated as a PostgreSQL URL and is never exposed to the browser.
 - The adapter enforces TLS certificate verification, a small bounded pool, and a connection timeout.
-- Runtime role: `SELECT, INSERT` on `ghost_approval_audit_events`; no `UPDATE`, `DELETE`, `TRUNCATE`, table ownership, or trigger-management privileges. Grant only required `SELECT, INSERT, UPDATE` on `ghost_approval_requests`; no `DELETE`.
-- The migration's trigger rejects audit-row update/delete, but database owners/superusers can bypass or alter triggers. Use separate owner/runtime roles and monitor privileged DDL.
-- No database connection is attempted automatically, no approval route is mounted, and the adapter is not yet selected by server startup. This avoids silently activating a privileged subsystem before the database and operational controls are provisioned.
+- Pre-create `ghost_approval_runtime` as a NOLOGIN group role through controlled DBA role management. The migration revokes PUBLIC access and grants only request SELECT/INSERT/UPDATE plus audit SELECT/INSERT and sequence usage.
+- The migration's row triggers reject audit UPDATE/DELETE and a statement trigger rejects TRUNCATE. Owners/superusers can still bypass or alter triggers; use separate owner/runtime identities and monitor privileged DDL.
+- Server startup selects the PostgreSQL repository only when the server-side database URL is configured. Without it, approval HTTP routes fail closed with HTTP 503.
 - The chain is serialized within this database, but a database administrator could rewrite the entire chain. Periodically anchor the chain head to independently controlled immutable/WORM storage; that external anchor integration is not yet implemented.
 
 ## Integration boundary
 
-This is a reusable policy foundation, not a connected privileged action runner. No approval HTTP endpoints, cybersecurity execution tools, or production database adapter are enabled. A future tool must re-introspect the caller, enforce per-tool scopes, call `consume` immediately before the action, and ensure the action itself is transactionally/idempotently coupled to approval consumption. Approval consumption alone does not execute or authorize an arbitrary command.
+This is a reusable policy foundation, not a connected privileged action runner. No cybersecurity execution tools are enabled. The approval HTTP API and optional PostgreSQL adapter are implemented, but remain fail-closed until persistent storage and external identity/audit controls are configured. A future tool must re-introspect the caller, enforce per-tool scopes, call `consume` immediately before the action, and ensure the action itself is transactionally/idempotently coupled to approval consumption. Approval consumption alone does not execute or authorize an arbitrary command.
 
 The identity provider must issue the reviewer scope only to designated reviewers. The current identity adapter carries introspected scopes into a server-created principal; actual reviewer assignment and provider-side scope policy still require external configuration and security review.
 
 
 ## Server API integration (foundation)
 
-The Express server now mounts `/api/approvals`:
+The Express server mounts `/api/approvals`:
 - `POST /api/approvals` creates a request after live server-side identity introspection with `ghost:cybersecurity:read`.
 - `GET /api/approvals/:id` returns a request only to its original requester in the same tenant.
 - `POST /api/approvals/:id/decision` requires a separately introspected `ghost:approval:review` scope and uses the engine's separation-of-duties checks.
@@ -52,7 +52,7 @@ The Express server now mounts `/api/approvals`:
 
 The API refuses all operations with HTTP 503 when `GHOST_APPROVAL_DATABASE_URL` is absent. It does not silently fall back to volatile in-memory storage. When configured, server startup creates a bounded PostgreSQL pool with TLS certificate verification. The migration remains a separate manual operation; startup does not apply schema changes.
 
-There is intentionally no approval-consumption HTTP endpoint and no privileged action runner. These routes create, inspect, decide and revoke approval records only. A successful approval does not execute an action. The database URL, migration, least-privilege roles, external chain-head anchor, and operational recovery controls still require provisioning and validation.
+The approval-consumption HTTP endpoint re-authenticates the requester and performs a one-time state transition only. There is no privileged action runner. A successful approval or consumption does not execute an action. The database URL, migration, least-privilege roles, external chain-head anchor, and operational recovery controls still require provisioning and validation.
 
 
 ## One-time approval consumption API
@@ -60,3 +60,10 @@ There is intentionally no approval-consumption HTTP endpoint and no privileged a
 `POST /api/approvals/:id/consume` accepts the action identifier and exact payload. The server re-authenticates the original requester, checks tenant and requester binding, expiry, approved state, and canonical payload hash, then atomically transitions the record to `consumed`. Concurrent or replayed consumption is rejected by the repository's version-checked transaction.
 
 This endpoint only consumes the approval record and returns `execution: not_performed`. It does not invoke a tool, execute code, change infrastructure, or perform a cybersecurity operation. A future execution integration would need a separate allowlisted action registry, strict input schemas, isolated execution, explicit authorization, independent review, idempotency keys, and its own audit events.
+
+
+## PostgreSQL transaction and privilege test coverage
+
+Repository tests exercise request/audit atomicity, stale-version rollback, mismatched event rejection before transaction start, rollback when audit insertion fails during creation, rollback when audit insertion fails after a state update, and persisted-chain tamper detection using deterministic database-client doubles. These tests do not replace a live PostgreSQL integration run.
+
+The migration now also blocks TRUNCATE through a statement-level trigger and applies explicit least-privilege grants to a pre-provisioned NOLOGIN runtime group role. No live database has been contacted and no migration has been applied. External chain-head anchoring, backup/restore and recovery tests remain open.
