@@ -571,3 +571,14 @@ Production gates remain: no production migration, external chain-head anchoring,
 - Verified GitHub Actions run `46441432243` for commit `3c043d616b512ece4df9fa85e9efd6da97bc3324`: TypeScript validation, unit/API tests, production build, Python learning pipeline, ephemeral PostgreSQL 16 migration, least-privilege checks, persistence, concurrent transition and audit-chain verification all passed.
 
 This is CI validation against an ephemeral database, not production provisioning. No production database credentials were used, no production migration was run, and no privileged action execution was enabled.
+
+
+## 27. External audit anchor adapter and backup/restore CI (2026-11-30)
+
+- Added provider-neutral external audit-chain head publishing in `src/lib/security/audit-anchor.ts`. It reads only the latest sequence and event hash and publishes a minimal, idempotent HTTPS record; no user identifiers, tenant labels, request payloads or raw events are sent.
+- The client rejects insecure/placeholder URLs, redirects, failed responses, malformed or mismatched acknowledgements, and oversized response bodies. Acknowledgement reads are bounded to 4 KiB.
+- Added a manual operator command: `npm run db:anchor:approval-audit`. It requires server-side database URL, external HTTPS endpoint and bearer token. No automatic scheduler, real endpoint or secret is configured.
+- Added configuration validation and unit tests for the anchor contract. The remote service must independently provide durable immutable retention and receipt storage; this repository does not claim to implement WORM storage.
+- Extended PostgreSQL CI to create a custom-format backup, restore into a clean database, and rerun the repository integration suite using the restricted runtime login.
+- CI backup/restore validation is a logical disposable-database test, not a production disaster-recovery exercise. PITR, off-site encrypted backups, retention, RTO/RPO and recovery drills remain open.
+- No production database was contacted, no real external audit head was published, and no privileged action execution was enabled.
