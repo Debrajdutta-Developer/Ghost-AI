@@ -188,3 +188,10 @@ test('sample institutional placeholders cannot activate protected access', () =>
     GHOST_INSTITUTIONAL_AUDIT_TOKEN: 'YOUR_AUDIT_SERVICE_TOKEN',
   }), ConfigurationError);
 });
+
+test('validates optional PostgreSQL approval database URL', () => {
+  const cfg = loadServerConfig({ GHOST_APPROVAL_DATABASE_URL: 'postgresql://ghost:secret@db.example.test:5432/ghost' });
+  assert.equal(cfg.approvalDatabaseUrl, 'postgresql://ghost:secret@db.example.test:5432/ghost');
+  assert.throws(() => loadServerConfig({ GHOST_APPROVAL_DATABASE_URL: 'https://db.example.test/ghost' }), ConfigurationError);
+  assert.throws(() => loadServerConfig({ GHOST_APPROVAL_DATABASE_URL: 'postgresql://db.example.test/ghost#fragment' }), ConfigurationError);
+});
