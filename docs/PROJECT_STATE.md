@@ -332,8 +332,12 @@ Relevant commits:
 - `c9ad62aa646c714491a26fb7f386b6a6cde3d553` — test script integration
 - `eb32b7309eff027be28147e796094d06baee9d37` — architecture status update
 - `c65bc89348631b88d333e639f000001a69343436` — cybersecurity keyword persona precedence
+- `af8ea7f1420aacc4d38ae8dbb2f95dfc26f2f1b0` — forward persona metadata to provider
 
 Verification: no local test execution was performed through the GitHub connector. GitHub Actions status must be checked for the latest commit before claiming CI is green. Institutional identity-provider integration, tenant allowlisting, per-tool authorization, audit logging, revocation service, and security review remain incomplete. Until those are implemented and reviewed, cybersecurity access stays disabled for every API caller.
 
 
 Follow-up correction: commit `c65bc89348631b88d333e639f000001a69343436` makes cybersecurity-related keywords take precedence over coding and general persona selection. The corresponding capability remains denied without trusted server-side authorization.
+
+
+Provider-boundary integration follow-up: `af8ea7f1420aacc4d38ae8dbb2f95dfc26f2f1b0` explicitly forwards the server-selected persona in each provider request. This remains internal metadata; no client-side persona selector was added.
