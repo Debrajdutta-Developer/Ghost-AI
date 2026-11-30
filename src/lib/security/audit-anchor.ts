@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { hashApprovalAuditEvent, type ApprovalAuditEvent } from './human-approval.ts';
 
 export interface AuditChainHead {
   sequence: number;
@@ -20,17 +21,51 @@ export interface AuditAnchorConfig {
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_ACK_BYTES = 4096;
 
-export async function readAuditChainHead(pool: Pick<Pool, 'query'>): Promise<AuditChainHead> {
-  const result = await pool.query<{ sequence: string; event_hash: string }>(
-    'SELECT sequence_id::text AS sequence, event_hash FROM ghost_approval_audit_events ORDER BY sequence_id DESC LIMIT 1',
-  );
-  if (!result.rows[0]) return { sequence: 0, headHash: 'GENESIS' };
-  const sequence = Number(result.rows[0].sequence);
-  const headHash = result.rows[0].event_hash;
-  if (!Number.isSafeInteger(sequence) || sequence < 1 || !HASH_PATTERN.test(headHash)) {
-    throw new Error('invalid_audit_chain_head');
+export async function readVerifiedAuditChainHead(pool: Pick<Pool, 'query'>): Promise<AuditChainHead> {
+  const result = await pool.query<{
+    sequence: string;
+    event_id: string;
+    occurred_at: Date | string;
+    request_id: string;
+    tenant_id: string;
+    actor_subject: string;
+    event_type: ApprovalAuditEvent['eventType'];
+    request_version: number;
+    payload_hash: string;
+    previous_hash: string;
+    event_hash: string;
+  }>(`
+    SELECT sequence_id::text AS sequence, event_id, occurred_at, request_id,
+           tenant_id, actor_subject, event_type, request_version, payload_hash,
+           previous_hash, event_hash
+    FROM ghost_approval_audit_events
+    ORDER BY sequence_id ASC
+  `);
+  let previousHash = 'GENESIS';
+  let lastSequence = 0;
+  for (const row of result.rows) {
+    const sequence = Number(row.sequence);
+    if (!Number.isSafeInteger(sequence) || sequence <= lastSequence || row.previous_hash !== previousHash) {
+      throw new Error('audit_chain_verification_failed');
+    }
+    const expected = hashApprovalAuditEvent({
+      id: row.event_id,
+      occurredAt: new Date(row.occurred_at).toISOString(),
+      requestId: row.request_id,
+      tenantId: row.tenant_id,
+      actorSubject: row.actor_subject,
+      eventType: row.event_type,
+      requestVersion: Number(row.request_version),
+      payloadHash: row.payload_hash,
+      previousHash,
+    });
+    if (expected !== row.event_hash) throw new Error('audit_chain_verification_failed');
+    previousHash = row.event_hash;
+    lastSequence = sequence;
   }
-  return { sequence, headHash };
+  return lastSequence === 0
+    ? { sequence: 0, headHash: 'GENESIS' }
+    : { sequence: lastSequence, headHash: previousHash };
 }
 
 async function readBoundedBody(response: Response): Promise<string> {
