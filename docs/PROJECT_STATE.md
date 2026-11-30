@@ -350,7 +350,7 @@ Implemented directly on main:
 - Added an institutional authorization adapter that validates active status, exact issuer, audience, subject, issue time, expiry, maximum one-hour token lifetime, tenant ID against a server-side allowlist, and the required `ghost:cybersecurity:read` scope.
 - Introspection is performed on every protected request with no token cache. Inactive/revoked tokens and all IdP failures deny access.
 - Wired the adapter into the protected AI analysis route. A successful grant is passed to the orchestrator as a server-created trusted principal. Client-supplied identity fields are never used.
-- Added structured access decision events with SHA-256 pseudonymized subject and tenant identifiers. An audit sink failure denies access.
+- Added structured access decision events with HMAC-SHA-256 pseudonymized subject and tenant identifiers. An audit sink failure denies access.
 - Added a bounded introspection response parser and HTTPS-only endpoint validation.
 - Added tests for incomplete configuration, token validation, inactive/expired tokens, issuer/audience mismatch, tenant rejection, missing scope, IdP outage, oversized response, audit privacy, audit sink failure, and API-level tenant enforcement.
 - Added placeholder-only environment documentation. No real institution, tenant, identity-provider endpoint, or credential was added to the public repository.
