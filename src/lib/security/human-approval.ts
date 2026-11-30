@@ -12,11 +12,14 @@ export interface ApprovalPrincipal {
 }
 
 export function approvalPrincipalFromTrusted(principal: import('../ai/orchestrator.ts').TrustedPrincipal): ApprovalPrincipal {
+  if (principal.verified !== true || principal.active !== true || principal.revoked !== false) {
+    throw new ApprovalError('UNTRUSTED_PRINCIPAL');
+  }
   return {
     subject: principal.subject,
     tenantId: principal.tenantId,
-    verified: principal.verified === true,
-    active: principal.active === true,
+    verified: true,
+    active: true,
     expiresAt: principal.authorizationExpiresAt,
     scopes: principal.scopes ?? [],
   };
