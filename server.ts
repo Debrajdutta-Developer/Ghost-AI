@@ -50,6 +50,7 @@ const ALLOWED_MODES: ReadonlySet<ResearchAnalysisMode> = new Set([
 
 export interface ApiDependencies {
   introspectionFetch?: typeof fetch;
+  auditFetch?: typeof fetch;
   auditSink?: AuditSink;
 }
 
@@ -162,7 +163,7 @@ export function createApiApp(
       const authorization = await authorizeInstitutionalBearer(
         req.header('authorization'),
         config,
-        { fetcher: dependencies.introspectionFetch, audit: dependencies.auditSink },
+        { fetcher: dependencies.introspectionFetch, auditFetcher: dependencies.auditFetch, audit: dependencies.auditSink },
       );
       orchestration = orchestrateTask({
         input: taskQuestion,
