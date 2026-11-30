@@ -151,16 +151,16 @@ export class GeminiProvider implements AIProvider {
                 proposedStatements: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
-                  description: '2 to 3 testable hypotheses, evidence critiques, or experiment steps.',
+                  description: 'Testable scientific statements; must be empty for conversational intents.',
                 },
                 falsificationCriteria: {
                   type: Type.STRING,
-                  description: 'Concrete condition that would falsify or reject the claim.',
+                  description: 'Concrete falsification condition for scientific intents; empty for conversational intents.',
                 },
                 identifiedLimitations: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
-                  description: 'Explicit limitations, boundary conditions, and uncertainty sources.',
+                  description: 'Scientific limitations and uncertainty sources; empty for conversational intents.',
                 },
               },
               required: [
@@ -187,6 +187,8 @@ export class GeminiProvider implements AIProvider {
         falsificationCriteria: parsed.falsificationCriteria,
         identifiedLimitations: parsed.identifiedLimitations,
         generatedAt: new Date().toISOString(),
+        responseKind: request.intent === 'GENERAL_CONVERSATION' || request.intent === 'QUESTION' || request.intent === 'CODING' ? 'conversation' : 'research',
+        intent: request.intent,
       };
     } catch (error) {
       throw mapGeminiError(error);

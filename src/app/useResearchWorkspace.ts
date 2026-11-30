@@ -403,13 +403,11 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         .map((m) => `${m.role === 'user' ? 'Researcher' : 'GHOST AI'}: ${m.content.slice(0, 320)}`)
         .join('\n');
 
-      const contextSummary = [
-        selectedTask ? `Active task context: ${selectedTask.title} (${selectedTask.id})` : '',
-        recentContext ? `Recent thread:\n${recentContext}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-        .slice(0, 3800);
+      // Chat context is scoped to this conversation only. Do not inject the
+      // currently selected research task into an unrelated new chat.
+      const contextSummary = recentContext
+        ? `Recent thread:\n${recentContext}`.slice(0, 3800)
+        : '';
 
       try {
         const res = await aiProvider.analyzeResearch(
@@ -429,7 +427,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
           createdAt: res.generatedAt || new Date().toISOString(),
           provider: res.provider,
           model: res.model,
-          epistemicLabel: res.epistemicLabel,
+          epistemicLabel: res.responseKind === 'conversation' ? undefined : res.epistemicLabel,
           domain: params.domain,
           mode: params.mode,
         };
@@ -484,7 +482,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         setChatGenerating(false);
       }
     },
-    [aiProvider, selectedTask],
+    [aiProvider],
   );
 
   const sendChatMessage = useCallback(

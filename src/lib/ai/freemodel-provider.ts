@@ -270,6 +270,8 @@ export class FreeModelProvider implements AIProvider {
         falsificationCriteria: parsed.falsificationCriteria,
         identifiedLimitations: parsed.identifiedLimitations,
         generatedAt: new Date().toISOString(),
+        responseKind: request.intent === 'GENERAL_CONVERSATION' || request.intent === 'QUESTION' || request.intent === 'CODING' ? 'conversation' : 'research',
+        intent: request.intent,
       };
     } catch (error) {
       throw mapProviderError(error);

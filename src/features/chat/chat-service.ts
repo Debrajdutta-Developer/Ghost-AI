@@ -56,6 +56,10 @@ export function deriveConversationTitle(prompt: string): string {
 }
 
 export function formatAIResponseAsMarkdown(response: AIResearchResponse): string {
+  if (response.responseKind === 'conversation') {
+    return response.summary.trim();
+  }
+
   const headingByLabel: Record<AIResearchResponse['epistemicLabel'], string> = {
     HYPOTHESIS_PROPOSAL: 'Proposed Hypotheses (Unverified)',
     EVIDENCE_CRITIQUE: 'Evidence Critique',
