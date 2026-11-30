@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
+import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { loadServerConfig, type ServerConfig } from './src/lib/config/server-config.ts';
 import { createAIProvider } from './src/lib/ai/factory.ts';
@@ -28,6 +29,8 @@ import { routeModel } from './src/lib/ai/model-routing.ts';
 import { orchestrateTask } from './src/lib/ai/orchestrator.ts';
 import { authorizeInstitutionalBearer, type AuditSink } from './src/lib/security/institutional-auth.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
+import { createApprovalRouter } from './src/lib/security/approval-router.ts';
+import type { AuditSink } from './src/lib/security/institutional-auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,6 +55,7 @@ export interface ApiDependencies {
   introspectionFetch?: typeof fetch;
   auditFetch?: typeof fetch;
   auditSink?: AuditSink;
+  approvalPool?: Pool;
 }
 
 export function createApiApp(
@@ -62,6 +66,13 @@ export function createApiApp(
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
+  app.use('/api/approvals', createApprovalRouter({
+    config,
+    pool: dependencies.approvalPool,
+    introspectionFetch: dependencies.introspectionFetch,
+    auditFetch: dependencies.auditFetch,
+    auditSink: dependencies.auditSink,
+  }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -270,7 +281,16 @@ export function createApiApp(
 export async function startServer(): Promise<void> {
   const config = loadServerConfig();
   const aiProvider = createAIProvider(config);
-  const app = createApiApp(config, aiProvider);
+  const approvalPool = config.approvalDatabaseUrl
+    ? new Pool({
+        connectionString: config.approvalDatabaseUrl,
+        ssl: { rejectUnauthorized: true },
+        max: 4,
+        connectionTimeoutMillis: 5000,
+        idleTimeoutMillis: 10000,
+      })
+    : undefined;
+  const app = createApiApp(config, aiProvider, { approvalPool });
 
   const isProd = config.nodeEnv === 'production';
   const distPath = path.resolve(__dirname, 'dist');
