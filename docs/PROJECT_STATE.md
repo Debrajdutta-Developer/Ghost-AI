@@ -380,3 +380,15 @@ Important remaining gates:
 - No local test run was performed through the GitHub connector. CI must be checked before claiming tests or build pass.
 
 Operational state: without the complete server-only identity configuration, cybersecurity requests remain denied. Do not populate the example variables with guessed or publicly committed identity details.
+
+
+Additional hardening after the section 18 baseline:
+- `da0e5c681ad0e22c0f7534659628c38aa9eb60a9` — wired injectable IdP and audit adapters into the route.
+- `7a37156555e197b46afe891ec7377e6c0ed10fb0` — pseudonymized audit IDs, bounded IdP response parsing, and fail-closed audit behavior.
+- `825de299750c8a59845141815bdac292056b84fc` — API test helper supports injected identity/audit adapters.
+- `fe22c63d08d98d678981e821943f3c92c432b20a` — preserve cybersecurity intent/domain through provider routing.
+- `75bc0b3b938a7911445be02a157529de43d4bbf9` — assert restricted intent/persona at provider boundary.
+- `cb12dbba64d3ee9c1e1eb7837ddb3b41f815bd48` — enforce HTTPS issuer and safer IdP URL parsing.
+- `74f0a3089b9c40c96461f97b2a636f3954dc6078` — add configuration validation tests for IdP URLs.
+
+Verification note: no local test execution was performed. The GitHub combined status endpoint returned no status entries for the checked commit at the time of inspection. Do not mark CI green until an actual workflow run and its job results are visible.
