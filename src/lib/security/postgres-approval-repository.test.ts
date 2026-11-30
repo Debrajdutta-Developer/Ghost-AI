@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PostgresApprovalRepository } from './postgres-approval-repository.ts';
+import { hashApprovalAuditEvent } from './human-approval.ts';
 import type { ApprovalAuditEvent, ApprovalRequest } from './human-approval.ts';
 
 function fixture() {
@@ -89,4 +90,39 @@ test('stale version causes rollback without audit append', async () => {
   assert.equal(changed, false);
   assert.equal(calls.at(-1)?.sql, 'ROLLBACK');
   assert.equal(calls.some((call) => call.sql.includes('INSERT INTO ghost_approval_audit_events')), false);
+});
+
+test('verifies the persisted PostgreSQL audit chain and detects tampering', async () => {
+  const row = {
+    event_id: '22222222-2222-4222-8222-222222222222',
+    occurred_at: new Date('2026-11-30T12:00:00.000Z'),
+    request_id: '11111111-1111-4111-8111-111111111111',
+    tenant_id: 'tenant-a',
+    actor_subject: 'requester-1',
+    event_type: 'requested' as const,
+    request_version: 1,
+    payload_hash: 'a'.repeat(64),
+    previous_hash: 'GENESIS',
+    event_hash: '',
+  };
+  row.event_hash = hashApprovalAuditEvent({
+    id: row.event_id,
+    occurredAt: row.occurred_at.toISOString(),
+    requestId: row.request_id,
+    tenantId: row.tenant_id,
+    actorSubject: row.actor_subject,
+    eventType: row.event_type,
+    requestVersion: row.request_version,
+    payloadHash: row.payload_hash,
+    previousHash: row.previous_hash,
+  });
+  const pool = {
+    async query() { return { rows: [{ ...row }], rowCount: 1 }; },
+    async connect() { throw new Error('not_used'); },
+    async end() {},
+  };
+  const repository = new PostgresApprovalRepository(pool as never);
+  assert.equal(await repository.verifyAuditChain(), true);
+  row.actor_subject = 'modified';
+  assert.equal(await repository.verifyAuditChain(), false);
 });
