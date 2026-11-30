@@ -89,3 +89,49 @@ test('ordinary questions are classified and returned as conversational responses
     assert.equal(payload.summary, 'Direct answer.');
   });
 });
+
+
+test('attachments are validated and forwarded to the provider', async () => {
+  let receivedAttachments = 0;
+  const provider = makeProvider((request) => {
+    receivedAttachments = request.attachments?.length ?? 0;
+  });
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'What is shown here?',
+        domain: 'computer_science_algorithms',
+        mode: 'propose_hypothesis',
+        contextSummary: '',
+        attachments: [{ name: 'diagram.png', mimeType: 'image/png', size: 4, data: 'iVBORw0KGgo=' }],
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(receivedAttachments, 1);
+  });
+});
+
+test('oversized attachments are rejected before provider execution', async () => {
+  let providerCalls = 0;
+  const provider = makeProvider(() => { providerCalls += 1; });
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Analyze this file',
+        domain: 'computer_science_algorithms',
+        mode: 'propose_hypothesis',
+        attachments: [{ name: 'large.bin', mimeType: 'application/octet-stream', size: 9 * 1024 * 1024, data: 'AAAA' }],
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(providerCalls, 0);
+  });
+});
