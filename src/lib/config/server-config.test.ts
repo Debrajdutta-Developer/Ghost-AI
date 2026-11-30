@@ -161,8 +161,7 @@ test('institutional access stays disabled unless an HTTPS audit service is confi
     GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai-api',
     GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'tenant-a',
   };
-  const withoutAudit = loadServerConfig(base);
-  assert.equal(withoutAudit.institutionalAuthEnabled, false);
+  assert.throws(() => loadServerConfig(base), ConfigurationError);
   assert.throws(() => loadServerConfig({
     ...base,
     GHOST_INSTITUTIONAL_AUDIT_URL: 'http://audit.example.test/events',
