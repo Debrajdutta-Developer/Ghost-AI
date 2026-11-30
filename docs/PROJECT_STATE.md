@@ -5,7 +5,7 @@
 Last updated: 2026-11-30
 Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
 Default branch: main
-Latest observed main commit before this continuity update: eb32b7309eff027be28147e796094d06baee9d37
+Latest observed main commit before this continuity update: 25c7505307b72248e8f479d319e985d079a68758
 
 ## 1. Product vision
 
@@ -341,3 +341,42 @@ Follow-up correction: commit `c65bc89348631b88d333e639f000001a69343436` makes cy
 
 
 Provider-boundary integration follow-up: `af8ea7f1420aacc4d38ae8dbb2f95dfc26f2f1b0` explicitly forwards the server-selected persona in each provider request. This remains internal metadata; no client-side persona selector was added.
+
+
+## 18. Institutional identity integration foundation (2026-11-30)
+
+Implemented directly on main:
+- Added optional server-only RFC 7662 OAuth 2.0 token introspection configuration. Partial configuration is rejected at startup; HTTPS is mandatory.
+- Added an institutional authorization adapter that validates active status, exact issuer, audience, subject, issue time, expiry, maximum one-hour token lifetime, tenant ID against a server-side allowlist, and the required `ghost:cybersecurity:read` scope.
+- Introspection is performed on every protected request with no token cache. Inactive/revoked tokens and all IdP failures deny access.
+- Wired the adapter into the protected AI analysis route. A successful grant is passed to the orchestrator as a server-created trusted principal. Client-supplied identity fields are never used.
+- Added structured access decision events with SHA-256 pseudonymized subject and tenant identifiers. An audit sink failure denies access.
+- Added a bounded introspection response parser and HTTPS-only endpoint validation.
+- Added tests for incomplete configuration, token validation, inactive/expired tokens, issuer/audience mismatch, tenant rejection, missing scope, IdP outage, oversized response, audit privacy, audit sink failure, and API-level tenant enforcement.
+- Added placeholder-only environment documentation. No real institution, tenant, identity-provider endpoint, or credential was added to the public repository.
+
+Relevant commits:
+- `306a8c8c6ec404d092315fd13498468d0651adf9` — institutional auth environment configuration
+- `192b4c251894ff8e22b5c4bb9a5b2959a5780e72` — RFC 7662 authorization adapter
+- `81aa8baac46c5af6c2cdef2cca5ce7e18f0cb06e` — protected API integration
+- `7f72a3efac52b3792113ff75870c1f9e036c7de2` — config tests
+- `514b23973d116d6d053a536dc49652f54d2105f4` — authorization adapter tests
+- `015046d68925b0584e00cedfa1617211de301ef7` — injectable IdP/audit adapters for tests
+- `ce116ecda822ae422e595acf68f8b23ee7fcae46` — API tenant enforcement tests
+- `558d729fc5895f04c93fa0cf59d3222c34200f3b` — include auth tests in npm test
+- `0801b1c5ed04f6ace778906e3e1d9ef7441a94a4` — fix escaped newlines in integration files
+- `53edfc4434aaa94958ff38109855e0327b27b506` — fix escaped newlines in API tests
+- `7a37156555e197b46afe891ec7377e6c0ed10fb0` — bounded response and audit hardening
+- `2e3e3de551ba920e3079489ed9fa147914f952a8` — placeholder-only environment docs
+- `bde4fa576955015236ce3d14c862d3c79693a2be` — audit privacy and failure tests
+- `25c7505307b72248e8f479d319e985d079a68758` — architecture documentation
+
+Important remaining gates:
+- The real institutional identity provider and approved tenant IDs have NOT been configured or independently validated.
+- The default audit sink is structured stdout, not durable/tamper-resistant storage. Production authorization must remain disabled until a durable audit sink and alerting are connected.
+- No consequential security execution tools are exposed. Human approval gates for such tools are not implemented.
+- The adapter protects the current AI analysis route; every future protected tool/route must receive the same server-side authorization enforcement.
+- Independent security review is still required.
+- No local test run was performed through the GitHub connector. CI must be checked before claiming tests or build pass.
+
+Operational state: without the complete server-only identity configuration, cybersecurity requests remain denied. Do not populate the example variables with guessed or publicly committed identity details.
