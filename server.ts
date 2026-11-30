@@ -48,7 +48,16 @@ const ALLOWED_MODES: ReadonlySet<ResearchAnalysisMode> = new Set([
   'design_experiment',
 ]);
 
-export interface ApiDependencies {\n  introspectionFetch?: typeof fetch;\n  auditSink?: AuditSink;\n}\n\nexport function createApiApp(\n  config: ServerConfig,\n  aiProvider: AIProvider,\n  dependencies: ApiDependencies = {},\n): Express {
+export interface ApiDependencies {
+  introspectionFetch?: typeof fetch;
+  auditSink?: AuditSink;
+}
+
+export function createApiApp(
+  config: ServerConfig,
+  aiProvider: AIProvider,
+  dependencies: ApiDependencies = {},
+): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
