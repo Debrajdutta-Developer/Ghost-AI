@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ServerConfig } from '../config/server-config.ts';
 import type { TrustedPrincipal } from '../ai/orchestrator.ts';
 
@@ -53,16 +53,22 @@ function safeAudit(
   reasonCode: string,
   subjectId?: string,
   tenantId?: string,
-): void {
-  sink({
-    eventId: randomUUID(),
-    occurredAt: new Date().toISOString(),
-    action: 'cybersecurity_access',
-    outcome,
-    reasonCode,
-    ...(subjectId ? { subjectId } : {}),
-    ...(tenantId ? { tenantId } : {}),
-  });
+): boolean {
+  try {
+    const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+    sink({
+      eventId: randomUUID(),
+      occurredAt: new Date().toISOString(),
+      action: 'cybersecurity_access',
+      outcome,
+      reasonCode,
+      ...(subjectId ? { subjectId: digest(subjectId) } : {}),
+      ...(tenantId ? { tenantId: digest(tenantId) } : {}),
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -116,7 +122,9 @@ export async function authorizeInstitutionalBearer(
       },
     );
     if (!response.ok) throw new Error('introspection_http_error');
-    const claims = await response.json() as IntrospectionPayload;
+    const rawClaims = await response.text();
+    if (rawClaims.length > 16_384) throw new Error('introspection_response_too_large');
+    const claims = JSON.parse(rawClaims) as IntrospectionPayload;
     if (claims.active !== true) {
       safeAudit(audit, 'denied', 'inactive_token');
       return { reasonCode: 'inactive_token' };
@@ -160,7 +168,9 @@ export async function authorizeInstitutionalBearer(
       authorizationExpiresAt: (claims.exp as number) * 1000,
       revoked: false,
     };
-    safeAudit(audit, 'allowed', 'allowed', subject, tenantId);
+    if (!safeAudit(audit, 'allowed', 'allowed', subject, tenantId)) {
+      return { reasonCode: 'introspection_unavailable' };
+    }
     return { principal, reasonCode: 'allowed' };
   } catch {
     safeAudit(audit, 'unavailable', 'introspection_unavailable');
