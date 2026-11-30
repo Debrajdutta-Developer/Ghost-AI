@@ -18,10 +18,7 @@ CREATE TABLE IF NOT EXISTS ghost_approval_requests (
   decision_reason TEXT,
   consumed_at TIMESTAMPTZ,
   CHECK (expires_at > created_at),
-  CHECK (
-    (status IN ('pending','expired') AND reviewer_subject IS NULL AND decided_at IS NULL)
-    OR status NOT IN ('pending','expired')
-  ),
+  CHECK (status <> 'pending' OR (reviewer_subject IS NULL AND decided_at IS NULL)),
   CHECK (status <> 'consumed' OR consumed_at IS NOT NULL)
 );
 
