@@ -2,7 +2,7 @@
  * Server-only FreeModelProvider implementing the provider-agnostic AIProvider boundary.
  *
  * Uses the official OpenAI npm SDK against FreeModel's OpenAI-compatible API
- * (https://freemodel.in/v1) with FREEMODEL_API_KEY strictly from server config.
+ * (https://freemodel.in/v1) with FREEMODEL_DEFAULT_API_KEY / FREEMODEL_ADVANCED_API_KEY strictly from server config.
  * Verifies the configured GHOST_AI_MODEL against FreeModel's model list before use.
  * Never import this module in browser/client code.
  */
@@ -143,7 +143,7 @@ export class FreeModelProvider implements AIProvider {
   public readonly providerName = 'freemodel';
   private readonly config: ServerConfig;
   private readonly clientFactory: FreeModelClientFactory;
-  private cachedModels: { ids: Set<string>; fetchedAt: number } | null = null;
+  private cachedModels = new Map<string, { ids: Set<string>; fetchedAt: number }>();
 
   constructor(config: ServerConfig, clientFactory: FreeModelClientFactory = defaultClientFactory) {
     this.config = config;
@@ -154,7 +154,7 @@ export class FreeModelProvider implements AIProvider {
     return {
       provider: this.providerName,
       model: this.config.aiModel,
-      configured: Boolean(this.config.freeModelApiKey && this.config.aiModel),
+      configured: Boolean(this.config.freeModelDefaultApiKey && this.config.aiModel),
       sandboxMode: this.config.sandboxMode,
     };
   }
@@ -163,10 +163,12 @@ export class FreeModelProvider implements AIProvider {
     client: FreeModelClientLike,
     modelId: string,
     signal: AbortSignal,
+    keyFingerprint: string,
   ): Promise<void> {
     const now = Date.now();
-    if (this.cachedModels && now - this.cachedModels.fetchedAt < MODEL_CACHE_TTL_MS) {
-      if (!this.cachedModels.ids.has(modelId)) {
+    const cached = this.cachedModels.get(keyFingerprint);
+    if (cached && now - cached.fetchedAt < MODEL_CACHE_TTL_MS) {
+      if (!cached.ids.has(modelId)) {
         throw new AIProviderError(
           'MODEL_UNAVAILABLE',
           502,
@@ -195,7 +197,7 @@ export class FreeModelProvider implements AIProvider {
       );
     }
 
-    this.cachedModels = { ids, fetchedAt: now };
+    this.cachedModels.set(keyFingerprint, { ids, fetchedAt: now });
 
     if (!ids.has(modelId)) {
       throw new AIProviderError(
@@ -214,11 +216,18 @@ export class FreeModelProvider implements AIProvider {
         request.domain === 'cybersecurity_defense' ? 'SERVER-VERIFIED-SCOPE' : undefined,
     });
 
-    if (!this.config.freeModelApiKey) {
+    const isAdvanced = request.modelTier === 'advanced';
+    const selectedApiKey = isAdvanced
+      ? this.config.freeModelAdvancedApiKey
+      : this.config.freeModelDefaultApiKey;
+
+    if (!selectedApiKey) {
       throw new AIProviderError(
         'CONFIG_ERROR',
         503,
-        'FreeModel API key is not configured on the server.',
+        isAdvanced
+          ? 'FreeModel advanced API key is not configured on the server.'
+          : 'FreeModel default API key is not configured on the server.',
       );
     }
 
@@ -230,12 +239,10 @@ export class FreeModelProvider implements AIProvider {
       );
     }
 
-    const selectedModel = request.modelTier === 'advanced'
-      ? this.config.aiComplexModel
-      : this.config.aiModel;
+    const selectedModel = isAdvanced ? this.config.aiComplexModel : this.config.aiModel;
 
     const client = this.clientFactory({
-      apiKey: this.config.freeModelApiKey,
+      apiKey: selectedApiKey,
       baseURL: this.config.freeModelBaseUrl,
       timeout: this.config.aiTimeoutMs,
     });
@@ -244,7 +251,8 @@ export class FreeModelProvider implements AIProvider {
     const timer = setTimeout(() => controller.abort(), this.config.aiTimeoutMs);
 
     try {
-      await this.ensureModelAvailable(client, selectedModel, controller.signal);
+      const keyFingerprint = selectedApiKey.slice(-8);
+      await this.ensureModelAvailable(client, selectedModel, controller.signal, keyFingerprint);
 
       const completion = await withTimeout(
         client.chat.completions.create(
