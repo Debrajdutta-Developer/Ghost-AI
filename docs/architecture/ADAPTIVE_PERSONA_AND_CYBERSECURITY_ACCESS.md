@@ -1,6 +1,6 @@
 # GHOST AI — Adaptive Persona & Restricted Cybersecurity Access
 
-Status: architecture specification; implementation is not yet complete.
+Status: partial implementation on main; institutional identity integration and security review remain incomplete.
 Date: 2026-11-30
 
 ## Product/UI invariant
@@ -45,15 +45,15 @@ Before enabling an institutional allowlist, obtain and independently validate th
 
 ## Implementation sequence
 
-- [ ] Add deterministic persona classification as a separate server-side module, with unit tests.
-- [ ] Pass persona metadata through the provider boundary without changing the chat UI.
-- [ ] Add an authorization service and deny-by-default policy for the cybersecurity capability.
+- [x] Add deterministic persona classification as a separate server-side module, with unit tests.
+- [x] Pass persona metadata through the provider boundary without changing the chat UI.
+- [x] Add a deny-by-default cybersecurity capability gate in the server orchestrator. This is not yet a complete institutional authorization service.
 - [ ] Add trusted identity-provider integration and organization/tenant membership validation.
 - [ ] Add per-tool authorization checks, audit events, revocation, and approval gates.
-- [ ] Add tests proving ordinary users cannot access restricted endpoints even if they request or spoof the cybersecurity persona.
+- [x] Add tests proving unauthenticated requests and client-supplied authorization-looking fields cannot access the restricted API.
 - [ ] Perform security review before enabling any institutional access.
 
-## Non-goals
+## Current implementation boundary\n\nThe server now infers conversational, tutor, designer, researcher, developer, and cybersecurity-research personas without adding UI controls. Persona metadata is passed through the provider request boundary. Cybersecurity-related prompts and the cybersecurity research domain are denied by default because no trusted institutional identity middleware or verified tenant grant is wired into this server yet. Client-supplied authorization references, flags, and tenant claims are ignored. A typed internal grant contract exists for future integration, but it is not an identity provider and must not be treated as proof of institutional access.\n\nThe ordinary AI path remains available. No cybersecurity request reaches the model provider until a separately reviewed trusted identity integration is implemented.\n\n## Non-goals
 
 - No separate NEXUS product for this scope.
 - No public cybersecurity mode.
