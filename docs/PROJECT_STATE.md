@@ -9,19 +9,26 @@ Current verified main commit: ab984666de896f5a239320ccd309a9918f0a7183
 
 ## 1. Product vision
 
-GHOST AI is intended to become a modular research, development, creation, and defensive cybersecurity intelligence platform.
+GHOST AI is intended to become a **Frontier Research Intelligence** platform, not merely a general-purpose AI assistant. Its mission is to explore the boundaries of human knowledge and develop experimentally or formally verifiable scientific and technological advances. Its research scope extends across current human knowledge and unresolved problems in mathematics, science, and technology; this is an ambition, not a claim that every open problem can be solved.
+
+Core intelligence layers:
+1. **Scientific Intelligence:** research, mathematics, theoretical computer science, quantum information, cryptography, physics, chemistry, materials science, AI/ML, hypothesis formation, proofs, evidence, and discovery validation.
+2. **Engineering Intelligence:** software and hardware architecture, semiconductor/chip concepts, algorithms, simulations, robotics, prototypes, testing, and iteration.
+3. **Controlled Security Intelligence:** cybersecurity research, vulnerability analysis, threat modeling, detection engineering, and defensive innovation under strict authorization and safeguards.
 
 Long-term capability areas:
-- Scientific research: source discovery, literature synthesis, question decomposition, evidence comparison, uncertainty tracking.
+- Frontier scientific research: source discovery, literature synthesis, question decomposition, evidence comparison, uncertainty tracking, unsolved mathematics and theoretical computer science, quantum cryptography/computing/information, advanced AI/ML, physics, chemistry, and materials science.
 - Discovery: generate falsifiable hypotheses, design safe experiments, analyze results, and verify claims.
-- Software development: understand repositories, plan changes, write and review code, run tests, debug, and maintain project context.
+- Engineering and invention: software/hardware architecture, algorithms, semiconductor concepts, robotics, simulations, prototypes, repository-aware development, testing, debugging, and maintained project context.
 - Design: product/UI/UX reasoning, design systems, prototypes, and visual asset workflows.
-- Defensive cybersecurity: authorized security assessment, threat modeling, secure architecture, log analysis, detection engineering, and remediation guidance.
+- Defensive cybersecurity: authorized security assessment, threat modeling, secure architecture, log analysis, detection engineering, vulnerability analysis, and remediation guidance.
 - General conversation: ordinary questions should remain natural and should not be forced into research workflows.
 
-The platform must distinguish facts, hypotheses, evidence, experiments, verification, and accepted discoveries. It must never fabricate evidence or present an unverified hypothesis as fact.
+The platform must distinguish facts, hypotheses, evidence, experiments, proofs, verification, and accepted discoveries. It must never fabricate evidence or present an unverified hypothesis as fact. Claims about solving major open problems (including Millennium Prize Problems) require rigorous proof and independent expert review; no capability guarantee is implied.
 
-"Self-improvement" means controlled evaluation and approved updates: benchmark first, use an isolated/sandboxed workflow, retain rollback capability, and require human approval. No uncontrolled self-modifying production code.
+**Controlled Security / Restricted Mode:** the public-facing product is defensive-security-only. Any more sensitive research capability must remain unavailable by default and restricted to explicitly authorized, isolated research environments. Enforce this server-side with least-privilege permissions, isolated execution, access controls, audit logs, and human approval. A hidden UI toggle is not a security boundary. No autonomous attacks, malware deployment, or unauthorized access. The system cannot grant itself permission or remove its own restrictions.
+
+**Hybrid Autonomous Evolution:** GHOST AI may propose changes to its own architecture, algorithms, tools, and reasoning workflows; it must test them in an isolated sandbox, evaluate them against benchmarks, preserve rollback, and report results. Human approval is required before changes reach production or alter core system/security policies. No uncontrolled self-modifying production code.
 
 ## 2. Agreed working roles
 
@@ -93,7 +100,7 @@ PR: https://github.com/Debrajdutta-Developer/Ghost-AI/pull/4
 
 ## 5. Agreed long-term architecture direction
 
-Build capability modules around a central orchestrator rather than a collection of disconnected chatbots:
+Build capability modules around a central orchestrator rather than a collection of disconnected chatbots. The architecture must implement the three intelligence layers above, with Scientific and Engineering capabilities broadly available and Controlled Security capabilities guarded by server-side authorization:
 1. Research Agent
 2. Discovery / Hypothesis Agent
 3. Experiment and Evidence Agent
@@ -122,13 +129,13 @@ These are target capabilities, not claims that all agents already exist. Prefer 
 - [ ] Configure both FreeModel keys in the actual runtime secret manager used by the user; no Render/Vercel assumptions.
 - [ ] Test default and advanced routing with safe test cases and verify provider status.
 - [ ] Audit and correct stale documentation (README currently contains older single-key and Render deployment instructions; confirm actual runtime before changing deployment docs).
-- [ ] Build the central multi-agent orchestrator with explicit tool permissions and test coverage.
+- [ ] Build the central multi-agent orchestrator with explicit tool permissions and test coverage, aligned to Scientific, Engineering, and Controlled Security Intelligence.
 - [ ] Add project memory / continuity records and structured knowledge retrieval.
 - [ ] Build research source retrieval and evidence provenance.
 - [ ] Add hypothesis, experiment, and verification workflow.
 - [ ] Add development and design tool integrations.
 - [ ] Add defensive cybersecurity workflows and safe lab boundaries.
-- [ ] Establish benchmark suite and controlled self-improvement workflow.
+- [ ] Establish benchmark suite and Hybrid Autonomous Evolution workflow with sandboxing, rollback, and human approval gates.
 - [ ] Evaluate a small open-weight model and prepare a curated fine-tuning dataset only after sufficient high-quality examples exist.
 
 ## 7. Immediate next task
@@ -136,7 +143,8 @@ These are target capabilities, not claims that all agents already exist. Prefer 
 Do not deploy to Render or Vercel. The user is currently working in Google AI Studio and its usage limit may not yet have reset.
 
 Next:
-1. Re-check GitHub main CI for commit `ab984666de896f5a239320ccd309a9918f0a7183`.
+1. Treat the Frontier Research Intelligence vision and three-layer model recorded above as the official GHOST AI product direction; do not create or refer to a separate NEXUS project for this scope.
+2. Re-check GitHub main CI for commit `ab984666de896f5a239320ccd309a9918f0a7183`.
 2. When Google AI Studio quota resets, ask its coding agent to sync main and report workspace differences before editing.
 3. Verify the two-key routing implementation and runtime configuration without exposing secrets.
 4. Then select the next bounded implementation task: central orchestrator design and minimal tested foundation.
