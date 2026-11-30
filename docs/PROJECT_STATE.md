@@ -188,8 +188,25 @@ User confirmed the current chat interface must remain exactly unchanged. Persona
 
 Target personas: Conversational, Professor/Tutor, Designer, Researcher, Developer, and Cybersecurity Research. One unified intelligence core; persona routing does not grant permissions.
 
-The user states that ITU commissioned/ordered the project and that cybersecurity access should be exclusive to the institution. This is user-reported and not independently verified. Do not represent an ITU contract, endorsement, or authorization as fact until official documents are reviewed.
+The user states that the project is subject to a confidential institutional mandate and that cybersecurity access must be exclusive to the authorized institution. Do not publish the institution's name, personnel names, identifying documents, contact details, or identifying metadata. The mandate has not been independently verified.
 
 Cybersecurity access design is deny-by-default and institution-restricted: trusted identity provider, verified organization/tenant membership, server-side authorization grants and per-tool checks, least privilege, audit logs, revocation, human approval for consequential actions, and isolated defensive research environments. Public/ordinary users must not gain access by asking for the persona or spoofing a client flag. Keep the chat UI unchanged.
 
 Implementation status: architecture specification only. The persona router, identity integration, protected endpoints, and authorization tests have NOT yet been implemented. Next implementation sequence is listed in the architecture document. Do not enable institutional access until authorization evidence and identity-provider details are independently validated.
+
+
+## 11. Independent learning and distributed training architecture
+
+Architecture specification added:
+- `docs/architecture/INDEPENDENT_LEARNING_AND_DISTRIBUTED_TRAINING.md`
+- Initial documentation commit: `184fa77b08d670fb8df26aee1e750b9a4ded645e`
+
+The target learning loop is: optional external teacher consultation -> provenance-aware candidate answers -> verification and human curation -> permission-compliant versioned dataset -> isolated student-model training -> frozen benchmark and safety evaluation -> human-approved release with rollback.
+
+Long-term target: GHOST-owned model weights, training pipeline, evaluation, inference, and hosting. External AI services are optional teachers during transition, not a permanent runtime requirement.
+
+Distributed compute is a future staged capability. A network of thousands of devices is a capacity target, not a performance guarantee. Workers must explicitly opt in, authenticate, run signed bounded jobs in isolation, have resource limits and revocation, and never receive arbitrary code or private user data. Select data-parallel, asynchronous, or federated learning based on actual hardware, data locality, and network conditions.
+
+Training safeguards: user conversations are excluded by default; explicit permission and retention/deletion rules are required. Teacher answers are untrusted candidates, not ground truth. No self-approval, self-granted permissions, or autonomous production release.
+
+Implementation status: specification only. No teacher-learning pipeline, dataset curator, training orchestrator, worker network, owned model training, or independent inference hosting is claimed as implemented. The next bounded engineering task is a local learning prototype after repository and runtime inspection. The existing chat UI must remain unchanged.
