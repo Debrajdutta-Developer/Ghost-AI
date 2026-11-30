@@ -5,7 +5,7 @@
 Last updated: 2026-11-30
 Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
 Default branch: main
-Latest observed main commit before this continuity update: 478dff67c64738be3c554b74fc2bf2cdbac3a6c6
+Latest observed main commit before this continuity update: eb32b7309eff027be28147e796094d06baee9d37
 
 ## 1. Product vision
 
@@ -308,3 +308,28 @@ Commits:
 - `ba8e1053` — CLI workflow documentation
 
 Verification: GitHub Actions returned no workflow runs for the latest inspected code commit at inspection time. CI remains unverified, not green. No external teacher API is called and no data is automatically approved.
+
+
+## 17. Adaptive orchestrator foundation (2026-11-30)
+
+Implemented directly on main:
+- Added `src/lib/ai/orchestrator.ts` with automatic server-side persona selection for conversation, professor/tutor, designer, researcher, developer, and cybersecurity research.
+- Added a separate capability decision. Persona inference does not grant permission.
+- The API now denies cybersecurity-related requests and cybersecurity-domain requests by default. No such request is sent to the AI provider.
+- Client-supplied authorization-looking fields, references, and tenant claims are not read as trusted identity.
+- Added persona metadata to the provider request contract; no chat UI controls were added.
+- Added tests for persona selection, generic cybersecurity keyword bypass attempts, client spoofing, expired/revoked/inactive/wrong-scope grants, and API-level deny-by-default behavior.
+- Added the orchestrator and model-routing tests to the normal `npm test` command.
+- Updated the access architecture document to describe the actual implementation boundary.
+
+Relevant commits:
+- `a24d3fcaeb4c484154f3bd6412415f188c96e821` — orchestrator foundation
+- `a28556e66e5247eb27202677a0d0c460c5721517` — orchestrator tests
+- `f37a3079b61dce75e85542cabecaf105e1f87724` — provider persona metadata
+- `53776427fc074d5b8f0ce9e4cc37d66c18d104d2` — API enforcement
+- `b71e7fa05c2055913f60211eb09546df2ba957ec` — API denial tests
+- `0351a8820ad1a7c9c0bdccc95893248b92454c2e` — cybersecurity keyword gate correction
+- `c9ad62aa646c714491a26fb7f386b6a6cde3d553` — test script integration
+- `eb32b7309eff027be28147e796094d06baee9d37` — architecture status update
+
+Verification: no local test execution was performed through the GitHub connector. GitHub Actions status must be checked for the latest commit before claiming CI is green. Institutional identity-provider integration, tenant allowlisting, per-tool authorization, audit logging, revocation service, and security review remain incomplete. Until those are implemented and reviewed, cybersecurity access stays disabled for every API caller.
