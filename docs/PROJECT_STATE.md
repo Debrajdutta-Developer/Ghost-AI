@@ -5,7 +5,7 @@
 Last updated: 2026-11-30
 Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
 Default branch: main
-Latest observed main commit: 291493402dea80e225310fe8b1234c97a9069902
+Latest observed main commit before this continuity update: 478dff67c64738be3c554b74fc2bf2cdbac3a6c6
 
 ## 1. Product vision
 
@@ -199,7 +199,8 @@ Implementation status: architecture specification only. The persona router, iden
 
 Architecture specification added:
 - `docs/architecture/INDEPENDENT_LEARNING_AND_DISTRIBUTED_TRAINING.md`
-- Initial documentation commit: `184fa77b08d670fb8df26aee1e750b9a4ded645e`
+- Initial architecture document commit: `184fa77b08d670fb8df26aee1e750b9a4ded645e`
+- Confidentiality redaction in the existing access specification: `bfdcf1dfa8e361a94bc20c6b24a7f5b906757777`, final cleanup `478dff67c64738be3c554b74fc2bf2cdbac3a6c6`
 
 The target learning loop is: optional external teacher consultation -> provenance-aware candidate answers -> verification and human curation -> permission-compliant versioned dataset -> isolated student-model training -> frozen benchmark and safety evaluation -> human-approved release with rollback.
 
