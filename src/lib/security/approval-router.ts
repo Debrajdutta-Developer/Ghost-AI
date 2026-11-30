@@ -137,6 +137,26 @@ export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
     }
   });
 
+  router.post('/:id/consume', async (req, res) => {
+    if (!requirePersistentStore(res)) return;
+    const principal = await authenticate(req, res, 'ghost:cybersecurity:read');
+    if (!principal) return;
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        typeof body.action !== 'string' ||
+        !Object.prototype.hasOwnProperty.call(body, 'payload')) {
+      res.status(400).json({ error: 'An action and its exact payload are required.' });
+      return;
+    }
+    try {
+      // Consumption is a one-time state transition only. It never executes the action.
+      const request = await engine!.consume(principal, req.params.id, body.action, body.payload);
+      res.json({ approval: request, execution: 'not_performed' });
+    } catch (error) {
+      sendApprovalError(res, error);
+    }
+  });
+
   router.get('/:id', async (req, res) => {
     if (!requirePersistentStore(res)) return;
     const principal = await authenticate(req, res, 'ghost:cybersecurity:read');
