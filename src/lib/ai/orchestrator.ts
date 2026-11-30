@@ -36,7 +36,7 @@ const CYBER_DOMAIN: ResearchDomain = 'cybersecurity_defense';
 const CYBER_RELATED = /\b(cybersecurity|cyber security|penetration test|pentest|vulnerability|exploit|intrusion detection|network security|endpoint security|threat hunting|incident response|malware|ransomware|credential attack|security audit|security assessment)\b/i;
 
 export function resolveTaskPersona(input: string, intent: ConversationIntent): TaskPersona {
-  if (intent === 'CYBERSECURITY_DEFENSE') return 'cybersecurity_research';
+  if (intent === 'CYBERSECURITY_DEFENSE' || CYBER_RELATED.test(input)) return 'cybersecurity_research';
   if (intent === 'CODING') return 'developer';
   if (DESIGN_PATTERN.test(input)) return 'designer';
   if (TUTOR_PATTERN.test(input)) return 'professor_tutor';
