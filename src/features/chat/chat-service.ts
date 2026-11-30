@@ -55,6 +55,51 @@ export function deriveConversationTitle(prompt: string): string {
   return `${cleaned.slice(0, 51).trimEnd()}...`;
 }
 
+function formatTeacherReview(response: AIResearchResponse): string[] {
+  const review = response.teacherReview;
+  if (!review) return [];
+
+  const lines = [
+    '',
+    '#### Independent Second Opinion',
+    `Reviewer model: ${review.model}`,
+  ];
+
+  if (review.status === 'unavailable') {
+    lines.push('The independent reviewer was unavailable for this request.');
+    lines.push(review.interpretation);
+    return lines;
+  }
+
+  if (review.summary?.trim()) {
+    lines.push('', review.summary.trim());
+  }
+
+  if (review.proposedStatements?.length) {
+    lines.push('', '**Reviewer statements**');
+    for (const statement of review.proposedStatements) {
+      lines.push(`- ${statement}`);
+    }
+  }
+
+  if (review.identifiedLimitations?.length) {
+    lines.push('', '**Reviewer limitations**');
+    for (const limitation of review.identifiedLimitations) {
+      lines.push(`- ${limitation}`);
+    }
+  }
+
+  if (review.disagreementNotes?.length) {
+    lines.push('', '**Differences requiring human review**');
+    for (const note of review.disagreementNotes) {
+      lines.push(`- ${note}`);
+    }
+  }
+
+  lines.push('', review.interpretation);
+  return lines;
+}
+
 export function formatAIResponseAsMarkdown(response: AIResearchResponse): string {
   if (response.responseKind === 'conversation') {
     return [response.summary.trim(), ...formatTeacherReview(response)].join('\\n\\n');
@@ -93,7 +138,7 @@ export function formatAIResponseAsMarkdown(response: AIResearchResponse): string
   }
 
   lines.push(...formatTeacherReview(response));
-  return lines.join('\n');
+  return lines.join('\\n');
 }
 
 export function createSeedConversations(): Conversation[] {
@@ -167,7 +212,7 @@ export function createSeedConversations(): Conversation[] {
             '#### Identified Limitations',
             '- Ideal-cache model excludes hardware prefetcher contention and NUMA cross-socket latency.',
             '- Must pass independent replication in the Verification Engine before acceptance as a Discovery.',
-          ].join('\n'),
+          ].join('\\n'),
         },
       ],
     },
@@ -205,7 +250,7 @@ export function createSeedConversations(): Conversation[] {
             '',
             '#### Falsification Criteria',
             'If randomized compiling combined with exponential ZNE fails to reduce estimation error below 15% relative to linear ZNE across at least 2 independent correlated-bath simulations, the hypothesis should be rejected.',
-          ].join('\n'),
+          ].join('\\n'),
         },
       ],
     },
