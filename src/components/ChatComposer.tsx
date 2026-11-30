@@ -104,6 +104,10 @@ export function ChatComposer({
     try {
       const payload = await Promise.all(attachments.map(readAttachment));
       onSend(payload);
+      attachments.forEach((attachment) => {
+        if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+      });
+      setAttachments([]);
     } catch (error) {
       setVoiceError(error instanceof Error ? error.message : 'Unable to prepare attachment.');
     } finally {
