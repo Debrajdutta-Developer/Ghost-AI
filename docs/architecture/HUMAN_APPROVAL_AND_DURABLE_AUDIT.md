@@ -53,3 +53,10 @@ The Express server now mounts `/api/approvals`:
 The API refuses all operations with HTTP 503 when `GHOST_APPROVAL_DATABASE_URL` is absent. It does not silently fall back to volatile in-memory storage. When configured, server startup creates a bounded PostgreSQL pool with TLS certificate verification. The migration remains a separate manual operation; startup does not apply schema changes.
 
 There is intentionally no approval-consumption HTTP endpoint and no privileged action runner. These routes create, inspect, decide and revoke approval records only. A successful approval does not execute an action. The database URL, migration, least-privilege roles, external chain-head anchor, and operational recovery controls still require provisioning and validation.
+
+
+## One-time approval consumption API
+
+`POST /api/approvals/:id/consume` accepts the action identifier and exact payload. The server re-authenticates the original requester, checks tenant and requester binding, expiry, approved state, and canonical payload hash, then atomically transitions the record to `consumed`. Concurrent or replayed consumption is rejected by the repository's version-checked transaction.
+
+This endpoint only consumes the approval record and returns `execution: not_performed`. It does not invoke a tool, execute code, change infrastructure, or perform a cybersecurity operation. A future execution integration would need a separate allowlisted action registry, strict input schemas, isolated execution, explicit authorization, independent review, idempotency keys, and its own audit events.
