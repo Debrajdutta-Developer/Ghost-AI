@@ -30,7 +30,6 @@ import { orchestrateTask } from './src/lib/ai/orchestrator.ts';
 import { authorizeInstitutionalBearer, type AuditSink } from './src/lib/security/institutional-auth.ts';
 import type { ResearchDomain } from './src/types/domain.ts';
 import { createApprovalRouter } from './src/lib/security/approval-router.ts';
-import type { AuditSink } from './src/lib/security/institutional-auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
