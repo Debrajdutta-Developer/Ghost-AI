@@ -40,3 +40,16 @@ A PostgreSQL repository adapter and migration are now implemented. The adapter u
 This is a reusable policy foundation, not a connected privileged action runner. No approval HTTP endpoints, cybersecurity execution tools, or production database adapter are enabled. A future tool must re-introspect the caller, enforce per-tool scopes, call `consume` immediately before the action, and ensure the action itself is transactionally/idempotently coupled to approval consumption. Approval consumption alone does not execute or authorize an arbitrary command.
 
 The identity provider must issue the reviewer scope only to designated reviewers. The current identity adapter carries introspected scopes into a server-created principal; actual reviewer assignment and provider-side scope policy still require external configuration and security review.
+
+
+## Server API integration (foundation)
+
+The Express server now mounts `/api/approvals`:
+- `POST /api/approvals` creates a request after live server-side identity introspection with `ghost:cybersecurity:read`.
+- `GET /api/approvals/:id` returns a request only to its original requester in the same tenant.
+- `POST /api/approvals/:id/decision` requires a separately introspected `ghost:approval:review` scope and uses the engine's separation-of-duties checks.
+- `POST /api/approvals/:id/revoke` requires the same reviewer scope.
+
+The API refuses all operations with HTTP 503 when `GHOST_APPROVAL_DATABASE_URL` is absent. It does not silently fall back to volatile in-memory storage. When configured, server startup creates a bounded PostgreSQL pool with TLS certificate verification. The migration remains a separate manual operation; startup does not apply schema changes.
+
+There is intentionally no approval-consumption HTTP endpoint and no privileged action runner. These routes create, inspect, decide and revoke approval records only. A successful approval does not execute an action. The database URL, migration, least-privilege roles, external chain-head anchor, and operational recovery controls still require provisioning and validation.
