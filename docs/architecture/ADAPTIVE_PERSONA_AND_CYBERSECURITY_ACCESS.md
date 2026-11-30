@@ -74,7 +74,7 @@ The audit endpoint must return a successful 2xx response only after the event is
 - [ ] Configure and validate the real institutional identity provider.
 - [ ] Provision and independently validate the external append-only audit service and operational alerting.
 - [ ] Apply authorization to every future privileged tool and route.
-- [ ] Add human approval workflows for consequential actions.
+- [x] Add a server-side human-approval state-machine foundation with separation of duties, expiry, payload binding, one-time consumption, and hash-chained audit events.\n- [ ] Implement a transactional production repository and independently anchored durable audit storage.
 - [ ] Complete independent security review before enabling institutional access.
 
 ## Non-goals
@@ -84,3 +84,6 @@ The audit endpoint must return a successful 2xx response only after the event is
 - No hardcoded personal email, guessed organization domain, or public tenant identifier.
 - No claim of institutional commissioning, approval, or endorsement without independently verified evidence.
 - No uncontrolled self-modification, self-granted permissions, unauthorized access, or autonomous offensive actions.
+
+
+Approval foundation note: see `HUMAN_APPROVAL_AND_DURABLE_AUDIT.md`. The current in-memory repository is test-only; no approval HTTP route or privileged execution tool is enabled. Production access remains disabled until the transactional store, real identity provider, external audit retention, and independent review gates are complete.
