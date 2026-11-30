@@ -106,7 +106,7 @@ function validateConfig(config: AuditAnchorConfig): URL {
   if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.hostname.endsWith('.invalid')) {
     throw new Error('audit_anchor_requires_trusted_https_url');
   }
-  if (!config.token?.trim() || config.token.length > 4096 || /[\\x0d\\x0a]/.test(config.token)) {
+  if (!config.token?.trim() || config.token.length > 4096 || /[\x0d\x0a]/.test(config.token)) {
     throw new Error('audit_anchor_token_required');
   }
   return url;
