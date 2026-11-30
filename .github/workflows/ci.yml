@@ -85,3 +85,50 @@ jobs:
             /tmp/ghost-ai-learning-pipeline/model-candidate.json
             /tmp/ghost-ai-learning-pipeline/student-candidate.json
             /tmp/ghost-ai-learning-pipeline/neural-student-candidate.json
+
+
+  postgres-approval-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ghost_approval_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ghost_approval_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GHOST_APPROVAL_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
+      GHOST_APPROVAL_TEST_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+
+      - name: Install dependencies
+        run: npm install --no-package-lock
+
+      - name: Provision isolated CI runtime role
+        run: |
+          PGPASSWORD=postgres psql "postgresql://postgres:postgres@localhost:5432/ghost_approval_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE ghost_approval_runtime NOLOGIN" \
+            -c "CREATE ROLE ghost_approval_test LOGIN PASSWORD 'ci-test-password' IN ROLE ghost_approval_runtime" \
+            -c "GRANT CONNECT ON DATABASE ghost_approval_test TO ghost_approval_runtime" \
+            -c "GRANT USAGE ON SCHEMA public TO ghost_approval_runtime"
+
+      - name: Apply approval schema with migration identity
+        run: npm run db:migrate:approval
+
+      - name: Run live PostgreSQL repository integration test
+        run: npx tsx --test src/lib/security/postgres-approval-repository.integration.test.ts
