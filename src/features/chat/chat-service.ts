@@ -57,7 +57,7 @@ export function deriveConversationTitle(prompt: string): string {
 
 export function formatAIResponseAsMarkdown(response: AIResearchResponse): string {
   if (response.responseKind === 'conversation') {
-    return response.summary.trim();
+    return [response.summary.trim(), ...formatTeacherReview(response)].join('\\n\\n');
   }
 
   const headingByLabel: Record<AIResearchResponse['epistemicLabel'], string> = {
@@ -92,6 +92,7 @@ export function formatAIResponseAsMarkdown(response: AIResearchResponse): string
     }
   }
 
+  lines.push(...formatTeacherReview(response));
   return lines.join('\n');
 }
 
