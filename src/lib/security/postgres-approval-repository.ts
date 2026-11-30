@@ -28,6 +28,20 @@ function requestFromRow(row: Record<string, unknown>): ApprovalRequest {
   };
 }
 
+function assertEventMatchesRequest(
+  request: ApprovalRequest,
+  event: ApprovalEventInput,
+  expectedType: ApprovalAuditEvent['eventType'],
+): void {
+  if (
+    event.requestId !== request.id ||
+    event.tenantId !== request.tenantId ||
+    event.requestVersion !== request.version ||
+    event.payloadHash !== request.payloadHash ||
+    event.eventType !== expectedType
+  ) throw new Error('approval_audit_event_mismatch');
+}
+
 async function appendAuditEvent(client: PoolClient, event: ApprovalEventInput): Promise<void> {
   // Serialize all appends so the global chain has one unambiguous predecessor.
   await client.query('SELECT pg_advisory_xact_lock(1195853907, 1)');
@@ -52,6 +66,7 @@ export class PostgresApprovalRepository implements ApprovalRepository {
   constructor(private readonly pool: Pool) {}
 
   async create(request: ApprovalRequest, event: ApprovalEventInput): Promise<void> {
+    assertEventMatchesRequest(request, event, 'requested');
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -93,6 +108,12 @@ export class PostgresApprovalRepository implements ApprovalRepository {
     next: ApprovalRequest,
     event: ApprovalEventInput,
   ): Promise<boolean> {
+    const expectedEventType: ApprovalAuditEvent['eventType'] =
+      next.status === 'approved' || next.status === 'rejected' || next.status === 'expired' ||
+      next.status === 'revoked' || next.status === 'consumed'
+        ? next.status
+        : 'requested';
+    assertEventMatchesRequest(next, event, expectedEventType);
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
