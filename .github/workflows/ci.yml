@@ -62,3 +62,15 @@ jobs:
           python -m ghost_ai.learning.cli train \
             --dataset data/synthetic_learning.jsonl \
             --output /tmp/ghost-ai-student-candidate.json
+
+      - name: Build curated dataset manifest
+        run: |
+          python -m ghost_ai.learning.cli manifest \
+            --dataset data/synthetic_learning.jsonl \
+            --output /tmp/ghost-ai-dataset-manifest.json
+
+      - name: Train and evaluate neural student experiment
+        run: |
+          python -m ghost_ai.learning.cli train-neural \
+            --dataset data/synthetic_learning.jsonl \
+            --output /tmp/ghost-ai-neural-candidate.json
