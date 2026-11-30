@@ -5,10 +5,9 @@ import { authorizeInstitutionalBearer, type AuditSink } from './institutional-au
 import {
   ApprovalError,
   HumanApprovalEngine,
-  InMemoryApprovalRepository,
-  PostgresApprovalRepository,
   approvalPrincipalFromTrusted,
 } from './human-approval.ts';
+import { PostgresApprovalRepository } from './postgres-approval-repository.ts';
 
 export interface ApprovalRouteDependencies {
   config: ServerConfig;
@@ -42,10 +41,8 @@ function sendApprovalError(res: Response, error: unknown): void {
 
 export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
   const router = Router();
-  const repository = deps.pool
-    ? new PostgresApprovalRepository(deps.pool)
-    : new InMemoryApprovalRepository();
-  const engine = new HumanApprovalEngine(repository);
+  const repository = deps.pool ? new PostgresApprovalRepository(deps.pool) : undefined;
+  const engine = repository ? new HumanApprovalEngine(repository) : undefined;
 
   async function authenticate(req: Request, res: Response, scope: string) {
     const result = await authorizeInstitutionalBearer(
@@ -71,7 +68,7 @@ export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
   }
 
   function requirePersistentStore(res: Response): boolean {
-    if (!deps.pool) {
+    if (!deps.pool || !repository || !engine) {
       res.status(503).json({ error: 'Persistent approval storage is not configured.' });
       return false;
     }
@@ -94,7 +91,7 @@ export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
       return;
     }
     try {
-      const request = await engine.request(principal, {
+      const request = await engine!.request(principal, {
         action: body.action,
         justification: body.justification,
         payload: body.payload,
@@ -116,7 +113,7 @@ export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
       return;
     }
     try {
-      const request = await engine.decide(principal, req.params.id, body.decision, body.reason);
+      const request = await engine!.decide(principal, req.params.id, body.decision, body.reason);
       res.json(request);
     } catch (error) {
       sendApprovalError(res, error);
@@ -133,7 +130,7 @@ export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
       return;
     }
     try {
-      const request = await engine.revoke(principal, req.params.id, body.reason);
+      const request = await engine!.revoke(principal, req.params.id, body.reason);
       res.json(request);
     } catch (error) {
       sendApprovalError(res, error);
@@ -145,7 +142,7 @@ export function createApprovalRouter(deps: ApprovalRouteDependencies): Router {
     const principal = await authenticate(req, res, 'ghost:cybersecurity:read');
     if (!principal) return;
     try {
-      const request = await repository.get(req.params.id);
+      const request = await repository!.get(req.params.id);
       if (!request) {
         res.status(404).json({ error: 'NOT_FOUND' });
         return;
