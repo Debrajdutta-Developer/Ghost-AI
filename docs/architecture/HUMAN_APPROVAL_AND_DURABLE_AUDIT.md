@@ -74,3 +74,6 @@ The migration now also blocks TRUNCATE through a statement-level trigger and app
 A dedicated GitHub Actions job starts an ephemeral PostgreSQL 16 service for each CI run. It provisions a NOLOGIN runtime group role and a separate login used by the integration test, applies the schema through the migration connection, then runs the repository against the restricted runtime login. The integration test checks actual request persistence, audit-chain verification, concurrent compare-and-swap transitions, and the absence of runtime UPDATE/DELETE/TRUNCATE privileges on audit rows and DELETE on request rows.
 
 This disposable CI database is not a production database. It validates SQL and transaction behavior in PostgreSQL but does not replace production provisioning, external chain anchoring, backup/restore drills or independent security review.
+
+
+The migration runner permits plaintext PostgreSQL only when all three conditions are true: `NODE_ENV=test`, `GHOST_APPROVAL_ALLOW_LOCAL_PLAINTEXT=true`, and the parsed database hostname is loopback (`localhost`, `127.0.0.1` or `::1`). Every other connection continues to require certificate-verified TLS. This exception exists solely for the ephemeral local PostgreSQL service in CI.
