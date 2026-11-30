@@ -64,3 +64,12 @@ def test_teacher_cli_exports_only_explicitly_approved_candidates(tmp_path: Path)
     rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert len(rows) == 1
     assert rows[0]["record_id"] == "teacher-approved"
+
+
+def test_review_queue_preserves_human_approval():
+    from ghost_ai.learning.review import review_candidate
+
+    approved = candidate("approved-queue", "Approved answer.", True)
+    decision = review_candidate(approved)
+    assert decision.status == "approved"
+    assert decision.reason == "human_approved"
