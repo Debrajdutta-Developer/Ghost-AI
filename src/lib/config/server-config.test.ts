@@ -174,3 +174,17 @@ test('institutional access stays disabled unless an HTTPS audit service is confi
   });
   assert.equal(withAudit.institutionalAuthEnabled, true);
 });
+
+
+test('sample institutional placeholders cannot activate protected access', () => {
+  assert.throws(() => loadServerConfig({
+    GHOST_INSTITUTIONAL_INTROSPECTION_URL: 'https://identity.example.invalid/oauth2/introspect',
+    GHOST_INSTITUTIONAL_CLIENT_ID: 'YOUR_SERVER_CLIENT_ID',
+    GHOST_INSTITUTIONAL_CLIENT_SECRET: 'YOUR_SERVER_CLIENT_SECRET',
+    GHOST_INSTITUTIONAL_ISSUER: 'https://identity.example.invalid/',
+    GHOST_INSTITUTIONAL_AUDIENCE: 'ghost-ai-api',
+    GHOST_INSTITUTIONAL_TENANT_ALLOWLIST: 'YOUR_APPROVED_TENANT_ID',
+    GHOST_INSTITUTIONAL_AUDIT_URL: 'https://audit.example.invalid/events',
+    GHOST_INSTITUTIONAL_AUDIT_TOKEN: 'YOUR_AUDIT_SERVICE_TOKEN',
+  }), ConfigurationError);
+});
