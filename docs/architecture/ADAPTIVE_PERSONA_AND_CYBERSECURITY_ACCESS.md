@@ -35,7 +35,7 @@ The user requires cybersecurity capabilities to be restricted to a designated in
 5. Tenant membership is checked against a server-only environment allowlist.
 6. Introspection occurs on every protected request. No access-token cache is used, so the identity provider's active/revocation decision is rechecked each time.
 7. Introspection failures, malformed claims, missing credentials, disallowed tenants, missing scopes, and audit-sink failures deny access.
-8. Audit events are structured and pseudonymize subject and tenant identifiers with SHA-256. Access is granted only after the configured external audit service acknowledges the event. The service itself must be independently assessed for durable, append-only retention and access controls.
+8. Audit events are structured and pseudonymize subject and tenant identifiers with keyed HMAC-SHA-256. Access is granted only after the configured external audit service acknowledges the event. The service itself must be independently assessed for durable, append-only retention and access controls.
 9. The current protected capability is read-only defensive research with the scope `ghost:cybersecurity:read`. There are no privileged execution tools enabled by this adapter.
 
 ### Required server environment
