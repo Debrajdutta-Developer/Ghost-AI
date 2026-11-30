@@ -230,6 +230,10 @@ export class FreeModelProvider implements AIProvider {
       );
     }
 
+    const selectedModel = request.modelTier === 'advanced'
+      ? this.config.aiComplexModel
+      : this.config.aiModel;
+
     const client = this.clientFactory({
       apiKey: this.config.freeModelApiKey,
       baseURL: this.config.freeModelBaseUrl,
@@ -240,12 +244,12 @@ export class FreeModelProvider implements AIProvider {
     const timer = setTimeout(() => controller.abort(), this.config.aiTimeoutMs);
 
     try {
-      await this.ensureModelAvailable(client, this.config.aiModel, controller.signal);
+      await this.ensureModelAvailable(client, selectedModel, controller.signal);
 
       const completion = await withTimeout(
         client.chat.completions.create(
           {
-            model: this.config.aiModel,
+            model: selectedModel,
             messages: [
               { role: 'system', content: SCIENTIFIC_SYSTEM_INSTRUCTION },
               request.attachments?.length
@@ -283,7 +287,7 @@ export class FreeModelProvider implements AIProvider {
 
       return {
         provider: this.providerName,
-        model: this.config.aiModel,
+        model: selectedModel,
         epistemicLabel: EPISTEMIC_LABEL_BY_MODE[request.mode],
         summary: parsed.summary,
         proposedStatements: parsed.proposedStatements,
