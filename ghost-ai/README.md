@@ -40,3 +40,21 @@ pytest
 The sample corpus is synthetic and authored for this prototype. Do not add user conversations, private attachments, confidential materials, or external teacher outputs unless explicit permission, rights, provenance, and retention requirements have been satisfied.
 
 This prototype is a first engineering milestone only. It is not connected to the public chat UI, does not consult teacher models, does not enroll distributed workers, and does not provide independent generative inference.
+
+
+## Teacher-answer intake and review
+
+The provider-neutral intake boundary is implemented in
+`ghost_ai.learning.teacher_ingestion`. Teacher answers start as pending,
+unverified candidates. The module records provider/model provenance, a prompt
+digest, citations, and explicit storage, output-rights, and consent declarations.
+Personal or confidential data is rejected by declared flags; this is not an
+automatic privacy detector.
+
+A human reviewer must confirm rights, consent, evidence, and verification
+before a candidate can be exported into the existing dataset record format.
+The module does not call a provider, automatically store chat history, train a
+model, or promote a model. See
+[the ingestion and review guide](docs/teacher-answer-ingestion.md).
+
+Run the complete test suite with `pytest` from this directory.
