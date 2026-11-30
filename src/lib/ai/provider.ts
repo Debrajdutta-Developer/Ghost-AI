@@ -30,6 +30,16 @@ export interface AIResearchRequest {
   attachments?: AIAttachment[];
 }
 
+export interface AITeacherReview {
+  status: 'completed' | 'unavailable';
+  model: string;
+  summary?: string;
+  proposedStatements?: string[];
+  identifiedLimitations?: string[];
+  disagreementNotes?: string[];
+  interpretation: string;
+}
+
 export interface AIResearchResponse {
   provider: string;
   model: string;
@@ -41,6 +51,7 @@ export interface AIResearchResponse {
   generatedAt: string;
   responseKind?: 'conversation' | 'research';
   intent?: ConversationIntent;
+  teacherReview?: AITeacherReview;
 }
 
 export interface AIProviderStatus {
