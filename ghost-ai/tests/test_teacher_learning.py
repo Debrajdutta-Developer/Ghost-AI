@@ -45,7 +45,7 @@ def test_teacher_candidate_jsonl_loader_rejects_duplicate_ids(tmp_path: Path):
 
     item = candidate("duplicate", "An answer.").to_dict()
     path = tmp_path / "candidates.jsonl"
-    path.write_text(json.dumps(item) + "\\n" + json.dumps(item) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(item) + "\n" + json.dumps(item) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Duplicate teacher candidate_id"):
         load_candidates(path)
 
@@ -57,7 +57,7 @@ def test_teacher_cli_exports_only_explicitly_approved_candidates(tmp_path: Path)
     approved = candidate("approved", "Approved response.", True).to_dict()
     pending = candidate("pending", "Pending response.").to_dict()
     source = tmp_path / "candidates.jsonl"
-    source.write_text(json.dumps(approved) + "\\n" + json.dumps(pending) + "\\n", encoding="utf-8")
+    source.write_text(json.dumps(approved) + "\n" + json.dumps(pending) + "\n", encoding="utf-8")
     output = tmp_path / "training.jsonl"
 
     assert teacher_export_command(str(source), str(output), "research", "train") == 0
