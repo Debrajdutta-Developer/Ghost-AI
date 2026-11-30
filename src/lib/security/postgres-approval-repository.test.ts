@@ -84,9 +84,11 @@ test('transition compares locked version and atomically appends audit', async ()
 
 test('stale version causes rollback without audit append', async () => {
   const { request, event } = fixture();
+  const next = { ...request, version: 2, status: 'approved' as const, reviewerSubject: 'reviewer-1', decidedAt: '2026-11-30T12:01:00.000Z' };
+  const transitionEvent = { ...event, id: '33333333-3333-4333-8333-333333333333', actorSubject: 'reviewer-1', eventType: 'approved' as const, requestVersion: 2, occurredAt: next.decidedAt };
   const { pool, calls } = mockPool({ currentVersion: 3 });
   const repository = new PostgresApprovalRepository(pool as never);
-  const changed = await repository.transition(request.id, 1, { ...request, version: 2 }, event);
+  const changed = await repository.transition(request.id, 1, next, transitionEvent);
   assert.equal(changed, false);
   assert.equal(calls.at(-1)?.sql, 'ROLLBACK');
   assert.equal(calls.some((call) => call.sql.includes('INSERT INTO ghost_approval_audit_events')), false);
