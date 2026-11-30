@@ -31,11 +31,12 @@ function fixture() {
   return { request, event };
 }
 
-function mockPool(options: { currentVersion?: number; updatedRowCount?: number } = {}) {
+function mockPool(options: { currentVersion?: number; updatedRowCount?: number; failAuditInsert?: boolean } = {}) {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const client = {
     async query(sql: string, values?: unknown[]) {
       calls.push({ sql, values });
+      if (options.failAuditInsert && sql.includes('INSERT INTO ghost_approval_audit_events')) throw new Error('simulated_audit_insert_failure');
       if (sql.includes('SELECT version FROM ghost_approval_requests')) {
         return { rows: options.currentVersion === undefined ? [{ version: 1 }] : [{ version: options.currentVersion }], rowCount: 1 };
       }
@@ -66,6 +67,36 @@ test('create stores request and audit event in one transaction', async () => {
   assert.ok(calls.some((call) => call.sql.includes('INSERT INTO ghost_approval_requests')));
   assert.ok(calls.some((call) => call.sql.includes('INSERT INTO ghost_approval_audit_events')));
   assert.equal(calls.at(-1)?.sql, 'COMMIT');
+});
+
+
+test('rejects a mismatched audit event before opening a transaction', async () => {
+  const { request, event } = fixture();
+  const { pool, calls } = mockPool();
+  const repository = new PostgresApprovalRepository(pool as never);
+  await assert.rejects(repository.create(request, { ...event, tenantId: 'tenant-b' }), /approval_audit_event_mismatch/);
+  assert.equal(calls.length, 0);
+});
+
+test('create rolls back the request if its audit insert fails', async () => {
+  const { request, event } = fixture();
+  const { pool, calls } = mockPool({ failAuditInsert: true });
+  const repository = new PostgresApprovalRepository(pool as never);
+  await assert.rejects(repository.create(request, event), /simulated_audit_insert_failure/);
+  assert.equal(calls.at(-1)?.sql, 'ROLLBACK');
+  assert.equal(calls.some((call) => call.sql === 'COMMIT'), false);
+});
+
+test('transition rolls back state update if audit append fails', async () => {
+  const { request, event } = fixture();
+  const next = { ...request, version: 2, status: 'approved' as const, reviewerSubject: 'reviewer-1', decidedAt: '2026-11-30T12:01:00.000Z' };
+  const transitionEvent = { ...event, id: '33333333-3333-4333-8333-333333333333', actorSubject: 'reviewer-1', eventType: 'approved' as const, requestVersion: 2, occurredAt: next.decidedAt };
+  const { pool, calls } = mockPool({ failAuditInsert: true });
+  const repository = new PostgresApprovalRepository(pool as never);
+  await assert.rejects(repository.transition(request.id, 1, next, transitionEvent), /simulated_audit_insert_failure/);
+  assert.ok(calls.some((call) => call.sql.includes('UPDATE ghost_approval_requests')));
+  assert.equal(calls.at(-1)?.sql, 'ROLLBACK');
+  assert.equal(calls.some((call) => call.sql === 'COMMIT'), false);
 });
 
 test('transition compares locked version and atomically appends audit', async () => {
