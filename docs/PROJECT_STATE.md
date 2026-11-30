@@ -5,7 +5,7 @@
 Last updated: 2026-11-30
 Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
 Default branch: main
-Current verified main commit: ab984666de896f5a239320ccd309a9918f0a7183
+Latest observed main commit: 291493402dea80e225310fe8b1234c97a9069902
 
 ## 1. Product vision
 
@@ -95,7 +95,7 @@ PR: https://github.com/Debrajdutta-Developer/Ghost-AI/pull/4
 - Default model configured in code as `gpt-6-luna`; advanced model as `gpt-6.2-astra`, subject to provider model-ID availability.
 - Legacy `FREEMODEL_API_KEY` fallback retained for compatibility.
 - Model availability cache uses a SHA-256 fingerprint of the selected key.
-- Pre-merge PR checks were green. Post-merge main CI was still queued at the last check; do not claim it passed without rechecking.
+- Pre-merge PR checks were reported green in the previous session. A fresh combined-status lookup for this commit returned no status entries; this is not evidence of a passing CI run. Verify workflow runs/checks directly before treating CI as green.
 - User has two FreeModel keys, but has not yet configured the default key. Previously pasted key should be considered exposed and rotated/revoked. Never copy secrets into this file or GitHub.
 
 ## 5. Agreed long-term architecture direction
@@ -146,8 +146,8 @@ Next:
 1. Treat the Frontier Research Intelligence vision and three-layer model recorded above as the official GHOST AI product direction; do not create or refer to a separate NEXUS project for this scope.
 2. Re-check GitHub main CI for commit `ab984666de896f5a239320ccd309a9918f0a7183`.
 2. When Google AI Studio quota resets, ask its coding agent to sync main and report workspace differences before editing.
-3. Verify the two-key routing implementation and runtime configuration without exposing secrets.
-4. Then select the next bounded implementation task: central orchestrator design and minimal tested foundation.
+4. Verify the two-key routing implementation and runtime configuration without exposing secrets.
+5. Then select the next bounded implementation task: central orchestrator design and minimal tested foundation.
 
 ## 8. Session hand-off protocol (mandatory)
 
