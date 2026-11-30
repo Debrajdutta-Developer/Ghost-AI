@@ -419,3 +419,33 @@ Final access-enablement guard hardening:
 - `666ff636f209d5ee273d022d21962683fe59cedf` — update architecture security documentation.
 
 The implementation still does not configure any real identity provider, approved tenant, or audit service. All example values are placeholders and protected access remains disabled until real server-side settings are supplied and independently validated. Even after configuration, the external audit service's durable retention guarantees and the overall authorization flow require security review.
+
+
+## 19. Human approval and audit-chain foundation (2026-11-30)
+
+Implemented directly on main:
+- Added a server-side approval state machine with versioned records, tenant binding, requester identity, action, justification, canonical payload SHA-256, creation/expiry, reviewer, decision reason, and policy version.
+- Added reviewer separation-of-duties checks: verified active principal, same tenant, dedicated `ghost:approval:review` scope, and no self-approval.
+- Added pending -> approved/rejected/expired, approved -> revoked, and approved -> consumed transitions.
+- Consumption is bound to the original requester, exact action and exact canonical payload hash; compare-and-swap repository transitions prevent stale-version updates and replay.
+- Added append-only hash-chained audit events in the reference adapter, including chain verification and tamper detection.
+- Added a trusted-principal adapter that carries server-introspected scopes into the approval policy boundary.
+- Added tests for untrusted identities, missing reviewer scope, self-approval, cross-tenant decisions, expiry, payload substitution, one-time consumption, revocation, and audit-chain tampering.
+- Added production storage requirements and explicit integration boundaries in `docs/architecture/HUMAN_APPROVAL_AND_DURABLE_AUDIT.md`.
+
+Relevant commits:
+- `e921cb5b` — approval engine and repository contract
+- `e45424a0` — expose verified principal scopes
+- `c6ac2b7f` — carry introspected scopes into trusted principal
+- `0f352e41` — include approval tests in standard test command
+- `351b5dfe` — approval security tests
+- `26d35c4e` — durable audit and approval architecture
+- `e962bbde` — trusted principal adapter and canonical payload binding
+- `a17ce246` — reject unverified/revoked principals at adapter boundary
+
+Important limitations:
+- The in-memory repository is test-only and volatile. No PostgreSQL/Neon adapter, migration, durable audit table, immutable/WORM archive, or externally anchored chain head has been implemented.
+- The engine is not wired to HTTP endpoints or any privileged action runner. No consequential cybersecurity action can be executed through this approval foundation.
+- The production repository must implement atomic state transition + audit append in one database transaction. A future action runner must couple one-time approval consumption with the action's own idempotency/transaction boundary.
+- Reviewer scope issuance, reviewer assignment, external audit retention, and independent security review remain external production gates.
+- GitHub Actions status must be checked for the latest commit. Do not claim CI green until a workflow run and successful job results are observed.
