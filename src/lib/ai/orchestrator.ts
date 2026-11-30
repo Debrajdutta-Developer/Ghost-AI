@@ -33,6 +33,7 @@ const DESIGN_PATTERN = /\b(design|visual design|ui|ux|wireframe|mockup|layout|br
 const TUTOR_PATTERN = /\b(teach|explain|lesson|learn|study|tutor|professor|step by step|what is|how does)\b/i;
 const CODING_PATTERN = /\b(code|debug|bug|refactor|typescript|javascript|python|sql|api|implement|compile|function|class)\b/i;
 const CYBER_DOMAIN: ResearchDomain = 'cybersecurity_defense';
+const CYBER_RELATED = /\\b(cybersecurity|cyber security|penetration test|pentest|vulnerability|exploit|intrusion detection|network security|endpoint security|threat hunting|incident response|malware|ransomware|credential attack|security audit|security assessment)\\b/i;
 
 export function resolveTaskPersona(input: string, intent: ConversationIntent): TaskPersona {
   if (intent === 'CYBERSECURITY_DEFENSE') return 'cybersecurity_research';
@@ -62,7 +63,10 @@ export function orchestrateTask(params: {
   now?: number;
 }): OrchestrationDecision {
   const persona = resolveTaskPersona(params.input, params.intent);
-  const needsCyber = persona === 'cybersecurity_research' || params.domain === CYBER_DOMAIN;
+  const needsCyber =
+    persona === 'cybersecurity_research' ||
+    params.domain === CYBER_DOMAIN ||
+    CYBER_RELATED.test(params.input);
 
   if (!needsCyber) {
     return {
