@@ -96,8 +96,7 @@ export function loadServerConfig(
 
   // Never hardcode or assume a FreeModel model ID; require explicit GHOST_AI_MODEL.
   // Preserve default Gemini model for backward compatibility when Gemini is selected.
-  const aiModel =
-    configuredModel || (aiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : 'gpt-6-luna');
+  const aiModel = configuredModel || (aiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : '');
   const aiComplexModel = env.GHOST_AI_COMPLEX_MODEL?.trim() || 'gpt-6.2-astra';
 
   const aiTimeoutMs = parsePositiveInt(
