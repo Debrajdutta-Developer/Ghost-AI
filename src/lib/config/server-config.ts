@@ -2,7 +2,7 @@
  * Server-only environment configuration for GHOST AI.
  *
  * Never import this file from client/browser code. All secret credentials
- * (GEMINI_API_KEY, FREEMODEL_API_KEY) remain strictly inside server process.env.
+ * (GEMINI_API_KEY, FREEMODEL_DEFAULT_API_KEY, FREEMODEL_ADVANCED_API_KEY) remain server-only.
  */
 
 export type AIProviderName = 'gemini' | 'freemodel';
@@ -28,6 +28,8 @@ export interface ServerConfig {
   aiTimeoutMs: number;
   geminiApiKey: string | undefined;
   freeModelApiKey: string | undefined;
+  freeModelDefaultApiKey: string | undefined;
+  freeModelAdvancedApiKey: string | undefined;
   freeModelBaseUrl: string;
   minReplicationsForDiscovery: number;
   sandboxMode: SandboxMode;
@@ -118,10 +120,20 @@ export function loadServerConfig(
     'YOUR_GEMINI_API_KEY',
     'MY_GEMINI_API_KEY',
   ]);
-  const freeModelApiKey = readSecret(env.FREEMODEL_API_KEY, [
+  const legacyFreeModelApiKey = readSecret(env.FREEMODEL_API_KEY, [
     'YOUR_FREEMODEL_API_KEY',
     'MY_FREEMODEL_API_KEY',
   ]);
+  const freeModelDefaultApiKey = readSecret(env.FREEMODEL_DEFAULT_API_KEY, [
+    'YOUR_FREEMODEL_DEFAULT_API_KEY',
+    'MY_FREEMODEL_DEFAULT_API_KEY',
+  ]) ?? legacyFreeModelApiKey;
+  const freeModelAdvancedApiKey = readSecret(env.FREEMODEL_ADVANCED_API_KEY, [
+    'YOUR_FREEMODEL_ADVANCED_API_KEY',
+    'MY_FREEMODEL_ADVANCED_API_KEY',
+  ]) ?? legacyFreeModelApiKey;
+  // Legacy alias retained for integrations/tests that still inspect the default key.
+  const freeModelApiKey = freeModelDefaultApiKey;
   const freeModelBaseUrl = parseHttpsBaseUrl(
     env.FREEMODEL_BASE_URL,
     DEFAULT_FREEMODEL_BASE_URL,
@@ -136,6 +148,8 @@ export function loadServerConfig(
     aiTimeoutMs,
     geminiApiKey,
     freeModelApiKey,
+    freeModelDefaultApiKey,
+    freeModelAdvancedApiKey,
     freeModelBaseUrl,
     minReplicationsForDiscovery,
     sandboxMode,
