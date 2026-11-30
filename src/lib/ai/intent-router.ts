@@ -54,3 +54,21 @@ export function classifyIntent(input: string): ConversationIntent {
 export function isConversationalIntent(intent: ConversationIntent): boolean {
   return intent === 'GENERAL_CONVERSATION' || intent === 'QUESTION' || intent === 'CODING';
 }
+
+
+/**
+ * Select the advanced model only for requests that show concrete complexity signals.
+ * This is deterministic, cheap, and deliberately conservative.
+ */
+export function requiresAdvancedModel(input: string, intent: ConversationIntent): boolean {
+  const text = input.trim();
+  if (!text) return false;
+
+  const explicitComplexity =
+    /\b(complex|deep[- ]dive|comprehensive|rigorous|formal proof|prove rigorously|derive|multi[- ]step|step[- ]by[- ]step|architecture|system design|root cause|optimi[sz]e|trade[- ]off|benchmark|compare and evaluate|state of the art|novel algorithm|mathematical proof|theorem)\b/i.test(text);
+  const multiPart = (text.match(/[?;\n]|\b(and then|also|additionally|furthermore)\b/gi) ?? []).length >= 3;
+  const longDetailedRequest = text.length >= 900;
+  const inherentlyStructured = intent === 'EXPERIMENT' || intent === 'EVIDENCE_ANALYSIS' || intent === 'VERIFICATION';
+
+  return explicitComplexity || multiPart || longDetailedRequest || inherentlyStructured;
+}
