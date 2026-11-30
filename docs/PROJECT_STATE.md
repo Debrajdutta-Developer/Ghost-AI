@@ -449,3 +449,38 @@ Important limitations:
 - The production repository must implement atomic state transition + audit append in one database transaction. A future action runner must couple one-time approval consumption with the action's own idempotency/transaction boundary.
 - Reviewer scope issuance, reviewer assignment, external audit retention, and independent security review remain external production gates.
 - GitHub Actions status must be checked for the latest commit. Do not claim CI green until a workflow run and successful job results are observed.
+
+
+## 20. Transactional PostgreSQL approval repository foundation (2026-11-30)
+
+Implemented directly on main:
+- Added `pg` runtime driver and TypeScript definitions.
+- Added `PostgresApprovalRepository` implementing the approval repository contract.
+- Request creation and its first audit event are committed in one transaction.
+- State transitions lock the request row, compare the expected version, update state and append the audit event in one transaction. Stale versions return a conflict without appending.
+- A transaction-scoped PostgreSQL advisory lock serializes global audit-chain appends across concurrent repository instances.
+- Audit events are hash-chained using the same canonical SHA-256 helper as the in-memory reference implementation; the PostgreSQL adapter can verify the stored chain.
+- Adapter validates event/request/tenant/version/payload binding before persistence.
+- Added SQL migration `docs/migrations/001_human_approval.sql` with request constraints, indexes, unique event/version, and a trigger rejecting audit UPDATE/DELETE.
+- Added optional server-only `GHOST_APPROVAL_DATABASE_URL` validation and a commented .env placeholder. TLS certificate verification is enforced in the adapter.
+- Added tests for transactional create, locked compare-and-swap transition, stale-version rollback, database audit-chain verification and tamper detection, and database URL validation.
+
+Relevant commits:
+- `3cce2b44` — export canonical audit hashing
+- `743722f3` — transactional PostgreSQL repository
+- `fb6bf0ac` / `ddeed03a` — schema migration and expiration constraint correction
+- `ccb5f18b` — PostgreSQL dependency and test wiring
+- `6d939fa8` — repository transaction tests
+- `2edcb634` — server-only database URL validation
+- `d4814472` — persisted audit-chain verification
+- `31a31bd2` — database URL config tests
+- `27163793` — audit event binding validation
+- `1971bde7` — persisted chain tamper test
+
+Production gates still open:
+- No real PostgreSQL/Neon credentials are configured and no database connection was attempted.
+- The SQL migration has not been applied to any database.
+- The runtime database role and restricted migration/owner role have not been created or independently verified.
+- No independent WORM/immutable external chain-head anchor, backup/restore drill, or retention/alerting integration exists.
+- Server startup does not auto-connect the database; no approval endpoints or privileged action runner are mounted.
+- CI must be checked for the latest commit before reporting success.
