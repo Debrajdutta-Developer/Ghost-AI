@@ -253,11 +253,17 @@ export class HumanApprovalEngine {
     if (current.tenantId !== requester.tenantId) throw new ApprovalError('TENANT_MISMATCH');
     if (current.requesterSubject !== requester.subject) throw new ApprovalError('REQUESTER_MISMATCH');
     if (current.status !== 'approved') throw new ApprovalError('NOT_APPROVED');
-    if (Date.parse(current.expiresAt) <= this.now()) throw new ApprovalError('REQUEST_EXPIRED');
+    const now = this.now();
+    if (Date.parse(current.expiresAt) <= now) {
+      const expired: ApprovalRequest = { ...current, version: current.version + 1, status: 'expired' };
+      const ok = await this.repository.transition(current.id, current.version, expired,
+        eventInput(expired, requester.subject, 'expired', new Date(now).toISOString()));
+      if (!ok) throw new ApprovalError('CONCURRENT_UPDATE');
+      throw new ApprovalError('REQUEST_EXPIRED');
+    }
     if (current.action !== action || current.payloadHash !== hashApprovalPayload(action, payload)) {
       throw new ApprovalError('PAYLOAD_MISMATCH');
     }
-    const now = this.now();
     const next: ApprovalRequest = { ...current, version: current.version + 1, status: 'consumed', consumedAt: new Date(now).toISOString() };
     const ok = await this.repository.transition(current.id, current.version, next,
       eventInput(next, requester.subject, 'consumed', next.consumedAt as string));
