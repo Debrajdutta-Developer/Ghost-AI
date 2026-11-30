@@ -75,3 +75,12 @@ test('ordinary tasks remain available without an institutional grant', () => {
   assert.equal(decision.allowed, true);
   assert.equal(decision.capability, 'general_ai');
 });
+
+test('cybersecurity keywords trigger the restricted capability gate even under a generic intent', () => {
+  const decision = orchestrateTask({
+    input: 'Review this network vulnerability report',
+    intent: 'QUESTION',
+  });
+  assert.equal(decision.allowed, false);
+  assert.equal(decision.capability, 'defensive_cybersecurity');
+});
