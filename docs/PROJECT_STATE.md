@@ -177,3 +177,19 @@ The user has explicitly confirmed that the **existing chat interface must remain
 - Do not implement a romantic/girlfriend persona. A warm, supportive conversational style may be used without simulating a romantic relationship.
 - Persona inference must not grant permissions. Capability/tool access remains governed by the central orchestrator's server-side authorization, least privilege, audit logging, and human approval gates. In particular, cybersecurity mode remains defensive and authorized only.
 - If intent is ambiguous, ask a concise clarifying question or stay in the ordinary conversational mode rather than silently invoking a high-impact capability.
+
+## 10. Adaptive persona and restricted cybersecurity access
+
+Architecture specification added:
+- `docs/architecture/ADAPTIVE_PERSONA_AND_CYBERSECURITY_ACCESS.md`
+- Commit: `b9a0844aa873e150b8fd5f0b85b2b587ba189c59`
+
+User confirmed the current chat interface must remain exactly unchanged. Persona selection is automatic and task-driven on the server; no visible persona selector, tabs, dropdown, or composer changes.
+
+Target personas: Conversational, Professor/Tutor, Designer, Researcher, Developer, and Cybersecurity Research. One unified intelligence core; persona routing does not grant permissions.
+
+The user states that ITU commissioned/ordered the project and that cybersecurity access should be exclusive to the institution. This is user-reported and not independently verified. Do not represent an ITU contract, endorsement, or authorization as fact until official documents are reviewed.
+
+Cybersecurity access design is deny-by-default and institution-restricted: trusted identity provider, verified organization/tenant membership, server-side authorization grants and per-tool checks, least privilege, audit logs, revocation, human approval for consequential actions, and isolated defensive research environments. Public/ordinary users must not gain access by asking for the persona or spoofing a client flag. Keep the chat UI unchanged.
+
+Implementation status: architecture specification only. The persona router, identity integration, protected endpoints, and authorization tests have NOT yet been implemented. Next implementation sequence is listed in the architecture document. Do not enable institutional access until authorization evidence and identity-provider details are independently validated.
