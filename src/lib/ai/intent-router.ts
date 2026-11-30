@@ -70,5 +70,5 @@ export function requiresAdvancedModel(input: string, intent: ConversationIntent)
   const longDetailedRequest = text.length >= 900;
   const inherentlyStructured = intent === 'EXPERIMENT' || intent === 'EVIDENCE_ANALYSIS' || intent === 'VERIFICATION';
 
-  return explicitComplexity || multiPart || longDetailedRequest || (inherentlyStructured && text.length >= 350);
+  return explicitComplexity || multiPart || longDetailedRequest || inherentlyStructured;
 }
