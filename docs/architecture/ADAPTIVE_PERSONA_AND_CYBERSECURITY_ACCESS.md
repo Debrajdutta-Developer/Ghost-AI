@@ -58,5 +58,5 @@ Before enabling an institutional allowlist, obtain and independently validate th
 - No separate NEXUS product for this scope.
 - No public cybersecurity mode.
 - No hidden UI switch as an access-control boundary.
-- No claim that ITU has commissioned, approved, or endorsed the system without verifiable documentation.
+- Do not claim institutional commissioning, approval, or endorsement without independently verified authorization evidence.
 - No uncontrolled self-modification or self-granted permissions.
