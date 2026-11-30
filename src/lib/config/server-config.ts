@@ -25,6 +25,7 @@ export interface ServerConfig {
   aiProvider: AIProviderName;
   aiModel: string;
   aiComplexModel: string;
+  aiReviewModel: string;
   aiTimeoutMs: number;
   geminiApiKey: string | undefined;
   freeModelApiKey: string | undefined;
@@ -98,6 +99,8 @@ export function loadServerConfig(
   // Preserve default Gemini model for backward compatibility when Gemini is selected.
   const aiModel = configuredModel || (aiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : '');
   const aiComplexModel = env.GHOST_AI_COMPLEX_MODEL?.trim() || 'gpt-6.2-astra';
+  // FreeModel catalogue ID for the independent second-opinion model.
+  const aiReviewModel = env.GHOST_AI_REVIEW_MODEL?.trim() || 'claude-haiku-5-5';
 
   const aiTimeoutMs = parsePositiveInt(
     env.GHOST_AI_TIMEOUT_MS,
@@ -144,6 +147,7 @@ export function loadServerConfig(
     aiProvider,
     aiModel,
     aiComplexModel,
+    aiReviewModel,
     aiTimeoutMs,
     geminiApiKey,
     freeModelApiKey,
