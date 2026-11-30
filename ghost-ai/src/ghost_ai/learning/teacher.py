@@ -1,12 +1,18 @@
 """Provider-neutral ingestion of external teacher answers."""
+
 from __future__ import annotations
+
 from dataclasses import asdict, dataclass
-import hashlib, json
 from datetime import datetime, timezone
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
+
 ALLOWED_STATUS = {"pending", "approved", "rejected"}
+REQUIRED_BOOLEAN_FIELDS = ("consent_granted", "rights_cleared", "provenance_verified")
+
 
 @dataclass(frozen=True)
 class TeacherCandidate:
@@ -25,19 +31,27 @@ class TeacherCandidate:
     human_status: str = "pending"
 
     def __post_init__(self) -> None:
-        if not self.candidate_id.strip() or not self.provider.strip():
-            raise ValueError("candidate_id and provider are required")
-        if not self.provider_model.strip() or not self.task.strip():
-            raise ValueError("provider_model and task are required")
-        if not self.prompt.strip() or not self.answer.strip():
-            raise ValueError("prompt and answer are required")
+        for field_name in ("candidate_id", "provider", "provider_model", "task", "prompt", "answer", "captured_at"):
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field_name} must be a non-empty string")
+        if self.source_uri is not None and not isinstance(self.source_uri, str):
+            raise ValueError("source_uri must be a string or null")
+        if not isinstance(self.citations, tuple) or not all(isinstance(item, str) for item in self.citations):
+            raise ValueError("citations must be a tuple of strings")
+        for field_name in REQUIRED_BOOLEAN_FIELDS:
+            if type(getattr(self, field_name)) is not bool:
+                raise ValueError(f"{field_name} must be a boolean")
         if self.human_status not in ALLOWED_STATUS:
             raise ValueError(f"Unsupported human_status: {self.human_status}")
 
     @property
     def content_sha256(self) -> str:
-        canonical = json.dumps({"prompt": self.prompt, "answer": self.answer},
-                               sort_keys=True, separators=(",", ":")).encode()
+        canonical = json.dumps(
+            {"prompt": self.prompt, "answer": self.answer},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
         return hashlib.sha256(canonical).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
@@ -48,24 +62,54 @@ class TeacherCandidate:
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "TeacherCandidate":
-        required = {"candidate_id","provider","provider_model","task","prompt","answer",
-                    "captured_at","source_uri","citations","consent_granted",
-                    "rights_cleared","provenance_verified"}
+        if not isinstance(value, dict):
+            raise ValueError("Teacher candidate must be a JSON object")
+        required = {
+            "candidate_id", "provider", "provider_model", "task", "prompt", "answer",
+            "captured_at", "source_uri", "citations", *REQUIRED_BOOLEAN_FIELDS,
+        }
         missing = required.difference(value)
         if missing:
             raise ValueError(f"Teacher candidate missing fields: {', '.join(sorted(missing))}")
         citations = value["citations"]
-        if not isinstance(citations, list) or not all(isinstance(x, str) for x in citations):
+        if not isinstance(citations, list) or not all(isinstance(item, str) for item in citations):
             raise ValueError("citations must be a list of strings")
-        return cls(candidate_id=str(value["candidate_id"]), provider=str(value["provider"]),
-            provider_model=str(value["provider_model"]), task=str(value["task"]),
-            prompt=str(value["prompt"]), answer=str(value["answer"]),
-            captured_at=str(value["captured_at"]),
-            source_uri=None if value["source_uri"] is None else str(value["source_uri"]),
-            citations=tuple(citations), consent_granted=bool(value["consent_granted"]),
-            rights_cleared=bool(value["rights_cleared"]),
-            provenance_verified=bool(value["provenance_verified"]),
-            human_status=str(value.get("human_status", "pending")))
+        for field_name in REQUIRED_BOOLEAN_FIELDS:
+            if type(value[field_name]) is not bool:
+                raise ValueError(f"{field_name} must be a boolean")
+        return cls(
+            candidate_id=value["candidate_id"],
+            provider=value["provider"],
+            provider_model=value["provider_model"],
+            task=value["task"],
+            prompt=value["prompt"],
+            answer=value["answer"],
+            captured_at=value["captured_at"],
+            source_uri=value["source_uri"],
+            citations=tuple(citations),
+            consent_granted=value["consent_granted"],
+            rights_cleared=value["rights_cleared"],
+            provenance_verified=value["provenance_verified"],
+            human_status=value.get("human_status", "pending"),
+        )
+
+
+def load_candidates(path: str | Path) -> list[TeacherCandidate]:
+    candidates: list[TeacherCandidate] = []
+    with Path(path).open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+                candidates.append(TeacherCandidate.from_dict(value))
+            except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                raise ValueError(f"Invalid teacher candidate at line {line_number}: {exc}") from exc
+    identifiers = [candidate.candidate_id for candidate in candidates]
+    if len(identifiers) != len(set(identifiers)):
+        raise ValueError("Duplicate teacher candidate_id detected")
+    return candidates
+
 
 def append_candidate(path: str | Path, candidate: TeacherCandidate) -> None:
     destination = Path(path)
@@ -73,6 +117,11 @@ def append_candidate(path: str | Path, candidate: TeacherCandidate) -> None:
     with destination.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(candidate.to_dict(), sort_keys=True) + "\n")
 
+
 def new_candidate(**kwargs: Any) -> TeacherCandidate:
-    return TeacherCandidate(captured_at=datetime.now(timezone.utc).isoformat(),
-        human_status="pending", citations=kwargs.pop("citations", ()), **kwargs)
+    return TeacherCandidate(
+        captured_at=datetime.now(timezone.utc).isoformat(),
+        human_status="pending",
+        citations=tuple(kwargs.pop("citations", ())),
+        **kwargs,
+    )
