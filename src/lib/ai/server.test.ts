@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApiApp } from '../../../server';
 import { loadServerConfig } from '../config/server-config';
-import type { AIProvider, AIResearchRequest, AIResearchResponse } from './provider';\nimport type { ApiDependencies } from '../../../server';
+import type { AIProvider, AIResearchRequest, AIResearchResponse } from './provider';
+import type { ApiDependencies } from '../../../server';
 
 function makeProvider(onAnalyze: (request: AIResearchRequest) => void): AIProvider {
   return {
