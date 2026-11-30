@@ -514,3 +514,20 @@ Remaining production gates:
 - No approval-consumption endpoint or privileged action runner exists. Approval records cannot execute actions.
 - Reviewer scope issuance and reviewer assignment must be configured and independently reviewed.
 - Check GitHub Actions for the latest commit before claiming CI success.
+
+
+## 22. CI repair and one-time approval consumption (2026-11-30)
+
+- The failed CI run `46428475859` identified an incorrect import: `PostgresApprovalRepository` lives in `postgres-approval-repository.ts`, not `human-approval.ts`.
+- Corrected the import and removed the volatile in-memory fallback from the HTTP approval router. HTTP endpoints now fail closed with 503 until a PostgreSQL pool is configured.
+- Verified the corrected commit `334a19140434c322e7b04dfbbe74e90b73987c0a` with GitHub Actions run `46438420832`: TypeScript validation, unit/API tests, production build, Python tests and learning pipeline all passed.
+- Added `POST /api/approvals/:id/consume`: it re-authenticates the original requester, binds consumption to exact action and canonical payload hash, enforces expiry and approved status, and uses the repository's atomic version transition to prevent replay.
+- Consumption is explicitly a state transition only. The response says `execution: not_performed`; no privileged action or cybersecurity tool is invoked.
+- Added fail-closed endpoint test and updated architecture documentation.
+
+Latest follow-up commits:
+- `5ed75475c4c951b7e2bb5c5083cd15559e75658e` — one-time consume endpoint
+- `cb944ea7cb4b5a819913b9f04216a93e466a5dc7` — consume endpoint fail-closed test
+- `cbaa250f3b5a2caa0ae8c026c9dd74ba19188976` — architecture documentation
+
+The latest follow-up commits still require their own CI run. Live database configuration, migration, external audit anchoring and execution integration remain unconfigured/not implemented.
