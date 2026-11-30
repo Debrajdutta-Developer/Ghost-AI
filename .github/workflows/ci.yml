@@ -134,3 +134,16 @@ jobs:
 
       - name: Run live PostgreSQL repository integration test
         run: npx tsx --test src/lib/security/postgres-approval-repository.integration.test.ts
+
+      - name: Create a PostgreSQL custom-format backup
+        run: pg_dump --format=custom --file=/tmp/ghost-approval-ci.dump "$GHOST_APPROVAL_DATABASE_URL"
+
+      - name: Restore the backup into a clean database
+        run: |
+          PGPASSWORD=postgres createdb -h localhost -U postgres ghost_approval_restore
+          pg_restore --exit-on-error --no-owner --dbname="postgresql://postgres:postgres@localhost:5432/ghost_approval_restore" /tmp/ghost-approval-ci.dump
+
+      - name: Verify restored data using the restricted runtime role
+        env:
+          GHOST_APPROVAL_TEST_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_restore
+        run: npx tsx --test src/lib/security/postgres-approval-repository.integration.test.ts
