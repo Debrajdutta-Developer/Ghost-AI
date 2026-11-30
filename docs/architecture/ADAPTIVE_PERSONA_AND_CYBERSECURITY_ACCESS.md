@@ -1,6 +1,6 @@
 # GHOST AI — Adaptive Persona & Restricted Cybersecurity Access
 
-Status: partial implementation on main; institutional identity integration and security review remain incomplete.
+Status: partial implementation on main; real identity-provider onboarding, durable audit storage, human approval workflow, and independent security review remain incomplete.
 Date: 2026-11-30
 
 ## Product/UI invariant
@@ -9,7 +9,7 @@ The existing chat interface is frozen. Do not add persona selectors, mode tabs, 
 
 ## Adaptive persona routing
 
-GHOST AI remains one unified intelligence core. A server-side task router selects an operating style from the user's natural-language request and relevant conversation context.
+GHOST AI remains one unified intelligence core. A server-side task router selects an operating style from the user's natural-language request and task context.
 
 | Detected task | Operating persona |
 | --- | --- |
@@ -20,43 +20,65 @@ GHOST AI remains one unified intelligence core. A server-side task router select
 | Programming and software engineering | Developer |
 | Authorized defensive security work | Cybersecurity Research |
 
-Routing is an aid to response style and capability selection, not an authorization mechanism. Ambiguous requests remain in ordinary conversational mode or receive a concise clarification. Users do not need to select a mode.
+Routing affects response style and capability selection. It is not an authorization mechanism. Cybersecurity-related keywords take precedence over ordinary task routing. Users do not select a persona in the UI.
 
 ## Restricted cybersecurity access
 
-The user requires cybersecurity capabilities to be restricted to a designated institutional audience, not ordinary public users. The project is governed by confidential institutional requirements. Do not publish the institution's name, the names of its personnel, identifying documents, contact details, or other identifying metadata in public repository content. The institution's identity and mandate are not independently verified by this repository.
+The user requires cybersecurity capabilities to be restricted to a designated institutional audience, not ordinary public users. The project is governed by confidential institutional requirements. Do not publish the institution's name, personnel names, identifying documents, contact details, or identifying metadata in public repository content. The institution's identity and mandate are not independently verified by this repository.
 
-Required design:
+### Implemented server-side controls
 
-1. Deny access by default. A persona classification, prompt, email-domain match, or client-side flag must never grant access.
-2. Authenticate users through a trusted identity provider and verify membership in an explicitly configured organization/tenant allowlist.
-3. Require a server-validated authorization grant with subject, organization, permitted capability scopes, issue/expiry times, and revocation status.
-4. Enforce authorization on every protected API/tool invocation, not only when the chat request begins.
-5. Use least-privilege scopes. Separate read-only defensive analysis, lab simulation, and any other approved functions.
-6. Keep security work limited to authorized defensive research, detection, hardening, incident analysis, and isolated lab validation. No unauthorized access, malware deployment, or autonomous attacks.
-7. Require human approval for consequential actions. Run permitted experiments in isolated, disposable environments.
-8. Record tamper-resistant audit events for identity, authorization decision, requested capability, target/lab identifier, approval, execution outcome, and timestamp. Never log secrets.
-9. Provide immediate revocation and short-lived credentials. Fail closed if identity, policy, or authorization services are unavailable.
-10. Keep the ordinary chat UI unchanged. Unauthorized users receive a plain access-denied response without exposing restricted capability details.
+1. Cybersecurity requests are denied by default.
+2. The API accepts no client-supplied authorization reference, tenant ID, or boolean as proof of access.
+3. An optional OAuth 2.0 RFC 7662 token-introspection adapter is wired into the protected AI analysis route.
+4. The server validates an active token, exact issuer, configured audience, subject, issue time, expiry, maximum one-hour lifetime, tenant ID, and required scope.
+5. Tenant membership is checked against a server-only environment allowlist.
+6. Introspection occurs on every protected request. No access-token cache is used, so the identity provider's active/revocation decision is rechecked each time.
+7. Introspection failures, malformed claims, missing credentials, disallowed tenants, missing scopes, and audit-sink failures deny access.
+8. Audit events are structured and pseudonymize subject and tenant identifiers with SHA-256. The current default sink writes to process stdout; it is not a durable or tamper-resistant audit ledger.
+9. The current protected capability is read-only defensive research with the scope `ghost:cybersecurity:read`. There are no privileged execution tools enabled by this adapter.
 
-## Required institutional onboarding evidence
+### Required server environment
 
-Before enabling an institutional allowlist, obtain and independently validate the required authorization evidence and designated organization identity details through an appropriate authorized channel. Do not hardcode personal emails, guessed organization domains, or organization membership in source code. Keep identifying evidence out of the public repository. Store approved tenant IDs and policy configuration only in protected server-side configuration.
+The following variables are optional as a group. If any is configured, all are required. Real values must be stored only in the hosting provider's server-side environment settings, never in source control or browser variables.
+
+- `GHOST_INSTITUTIONAL_INTROSPECTION_URL` — HTTPS RFC 7662 introspection endpoint
+- `GHOST_INSTITUTIONAL_CLIENT_ID` — confidential server client ID
+- `GHOST_INSTITUTIONAL_CLIENT_SECRET` — confidential server client secret
+- `GHOST_INSTITUTIONAL_ISSUER` — exact expected issuer
+- `GHOST_INSTITUTIONAL_AUDIENCE` — exact expected API audience
+- `GHOST_INSTITUTIONAL_TENANT_ALLOWLIST` — comma-separated approved tenant IDs
+
+The introspection response must provide `active`, `sub`, `iss`, `aud`, `exp`, `iat`, `tenant_id`, and `scope`. The required scope is `ghost:cybersecurity:read`. Tokens must expire within one hour. These are integration requirements, not claims that any real identity provider has already been connected.
+
+## Remaining security requirements
+
+1. Configure and independently validate the actual institutional identity provider and tenant identifiers through an authorized channel. Do not put confidential identity details in this repository.
+2. Replace stdout audit logging with durable, access-controlled, append-only storage and operational alerting. Production access must remain disabled until this exists.
+3. Apply the same authorization guard to every future protected tool or route. A request-level check on the current analysis route does not automatically secure future endpoints.
+4. Add explicit human approval workflows before any consequential operation. The current implementation exposes no such operation and must not be extended to one without an approval gate.
+5. Add an operational revocation procedure with tested provider-side token deactivation and emergency tenant disablement.
+6. Complete independent security review and integration testing before enabling real institutional access.
 
 ## Implementation sequence
 
-- [x] Add deterministic persona classification as a separate server-side module, with unit tests.
+- [x] Add deterministic persona classification and unit tests.
 - [x] Pass persona metadata through the provider boundary without changing the chat UI.
-- [x] Add a deny-by-default cybersecurity capability gate in the server orchestrator. This is not yet a complete institutional authorization service.
-- [ ] Add trusted identity-provider integration and organization/tenant membership validation.
-- [ ] Add per-tool authorization checks, audit events, revocation, and approval gates.
-- [x] Add tests proving unauthenticated requests and client-supplied authorization-looking fields cannot access the restricted API.
-- [ ] Perform security review before enabling any institutional access.
+- [x] Add a deny-by-default cybersecurity capability gate.
+- [x] Add a generic RFC 7662 introspection adapter and server-side tenant allowlist.
+- [x] Add issuer, audience, scope, expiry, active-token, and fail-closed tests.
+- [x] Add API tests proving disallowed tenants cannot reach the AI provider.
+- [x] Add structured pseudonymous access-decision events.
+- [ ] Configure and validate the real institutional identity provider.
+- [ ] Add durable tamper-resistant audit storage and operational alerting.
+- [ ] Apply authorization to every future privileged tool and route.
+- [ ] Add human approval workflows for consequential actions.
+- [ ] Complete independent security review before enabling institutional access.
 
-## Current implementation boundary\n\nThe server now infers conversational, tutor, designer, researcher, developer, and cybersecurity-research personas without adding UI controls. Persona metadata is passed through the provider request boundary. Cybersecurity-related prompts and the cybersecurity research domain are denied by default because no trusted institutional identity middleware or verified tenant grant is wired into this server yet. Client-supplied authorization references, flags, and tenant claims are ignored. A typed internal grant contract exists for future integration, but it is not an identity provider and must not be treated as proof of institutional access.\n\nThe ordinary AI path remains available. No cybersecurity request reaches the model provider until a separately reviewed trusted identity integration is implemented.\n\n## Non-goals
+## Non-goals
 
-- No separate NEXUS product for this scope.
-- No public cybersecurity mode.
-- No hidden UI switch as an access-control boundary.
-- Do not claim institutional commissioning, approval, or endorsement without independently verified authorization evidence.
-- No uncontrolled self-modification or self-granted permissions.
+- No separate product or public cybersecurity mode.
+- No client-side switch as an access-control boundary.
+- No hardcoded personal email, guessed organization domain, or public tenant identifier.
+- No claim of institutional commissioning, approval, or endorsement without independently verified evidence.
+- No uncontrolled self-modification, self-granted permissions, unauthorized access, or autonomous offensive actions.
