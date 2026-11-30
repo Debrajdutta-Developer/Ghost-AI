@@ -227,7 +227,7 @@ test('institutional identity introspection permits only a verified tenant and fo
       scope: 'ghost:cybersecurity:read',
       jti: 'test-token-id',
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-    auditSink: (event) => auditEvents.push({ outcome: event.outcome, reasonCode: event.reasonCode }),
+    auditSink: (event) => { auditEvents.push({ outcome: event.outcome, reasonCode: event.reasonCode }); },
   };
 
   await withServer(provider, async (baseUrl) => {
