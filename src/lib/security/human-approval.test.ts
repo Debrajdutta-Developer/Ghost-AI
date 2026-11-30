@@ -134,3 +134,22 @@ test('does not trust client-side review flags because only server principal type
   }, request.id, 'approve', 'spoofed approved=true'),
   (error: unknown) => error instanceof ApprovalError && error.code === 'REVIEW_SCOPE_REQUIRED');
 });
+
+test('marks an approved request expired when consumption happens after its deadline', async () => {
+  let clock = now;
+  const repository = new InMemoryApprovalRepository();
+  const engine = new HumanApprovalEngine(repository, () => clock);
+  const request = await engine.request(requester, {
+    action: 'review:release-candidate',
+    justification: 'Short-lived approval',
+    payload: { reportId: 'R-exp' },
+    ttlMs: 60_000,
+  });
+  await engine.decide(reviewer, request.id, 'approve', 'Reviewed');
+  clock += 60_001;
+  await assert.rejects(
+    () => engine.consume(requester, request.id, 'review:release-candidate', { reportId: 'R-exp' }),
+    (error: unknown) => error instanceof ApprovalError && error.code === 'REQUEST_EXPIRED',
+  );
+  assert.equal((await repository.get(request.id))?.status, 'expired');
+});
