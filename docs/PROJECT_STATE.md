@@ -164,3 +164,16 @@ After every completed task:
 4. If a task is incomplete or tests fail, record it as incomplete; never mark it done.
 
 Keep this file concise but accurate. This is the source of continuity for project work, not a substitute for inspecting the actual repository.
+
+## 9. Adaptive persona behavior (newly clarified)
+
+The user has explicitly confirmed that the **existing chat interface must remain exactly as it is**. Do not redesign or add visible persona controls.
+
+- Keep the current chat screen, composer, attachment control, voice control, and send control unchanged.
+- Persona selection is automatic and task-driven in the backend/orchestrator. The user simply writes or speaks naturally; GHOST AI infers the appropriate working style and capability route.
+- Examples: ordinary conversation -> conversational mode; learning/explanations -> professor/tutor mode; visual/product work -> designer mode; scientific inquiry -> researcher mode; programming -> developer mode; authorized defensive security -> cybersecurity research mode.
+- This is one unified intelligence core with adaptive operating modes, not separate chatbots.
+- No persona dropdown, tabs, selector, mode buttons, or extra UI elements unless the user later explicitly requests them.
+- Do not implement a romantic/girlfriend persona. A warm, supportive conversational style may be used without simulating a romantic relationship.
+- Persona inference must not grant permissions. Capability/tool access remains governed by the central orchestrator's server-side authorization, least privilege, audit logging, and human approval gates. In particular, cybersecurity mode remains defensive and authorized only.
+- If intent is ambiguous, ask a concise clarifying question or stay in the ordinary conversational mode rather than silently invoking a high-impact capability.
