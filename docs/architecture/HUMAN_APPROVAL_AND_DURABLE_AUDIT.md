@@ -62,6 +62,12 @@ The approval-consumption HTTP endpoint re-authenticates the requester and perfor
 This endpoint only consumes the approval record and returns `execution: not_performed`. It does not invoke a tool, execute code, change infrastructure, or perform a cybersecurity operation. A future execution integration would need a separate allowlisted action registry, strict input schemas, isolated execution, explicit authorization, independent review, idempotency keys, and its own audit events.
 
 
+## Approval database preflight
+
+The repository now includes `npm run db:preflight:approval`, a read-only operational check for the approval database. It verifies the required schema exists, checks the runtime identity's request/audit table privileges, and verifies the complete persisted audit chain before reporting the database ready. It never changes schema or data. TLS certificate verification is required except for the explicitly opt-in loopback CI test database.
+
+Run this before enabling approval HTTP routes against a provisioned database. A successful preflight is not a substitute for external anchor durability, backup retention, or disaster-recovery testing.
+
 ## PostgreSQL transaction and privilege test coverage
 
 Repository tests exercise request/audit atomicity, stale-version rollback, mismatched event rejection before transaction start, rollback when audit insertion fails during creation, rollback when audit insertion fails after a state update, and persisted-chain tamper detection using deterministic database-client doubles. These tests do not replace a live PostgreSQL integration run.
