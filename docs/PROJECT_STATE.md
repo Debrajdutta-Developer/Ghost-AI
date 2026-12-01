@@ -612,3 +612,13 @@ This is CI validation against an ephemeral database, not production provisioning
 - No production database was contacted and no real credentials were added.
 
 Next production gates remain external anchor durability, backup retention/off-site policy, PITR/RTO/RPO validation, monitoring and independent security review.
+
+## 31. Recovery and monitoring runbook (2026-12-01)
+
+- Added `docs/operations/APPROVAL_RECOVERY_AND_MONITORING.md`.
+- Documented production RPO/RTO ownership, backup retention, off-site backup, encryption/key separation, restore verification, PITR drills, external anchor monitoring, audit-chain integrity alerts, privilege/DDL monitoring, operational credential separation, incident-response boundaries and a pre-production acceptance checklist.
+- Production RPO/RTO and retention values are intentionally not invented in repository documentation; they must be approved against the real infrastructure.
+- The runbook explicitly distinguishes CI logical backup/restore evidence from production disaster-recovery certification.
+
+Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
+
