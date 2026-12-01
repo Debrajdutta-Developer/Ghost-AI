@@ -144,8 +144,12 @@ export async function publishAuditChainHead(
   const fetchImpl = config.fetchImpl ?? fetch;
   // PostgreSQL sequence values may contain gaps after rolled-back transactions.
   // Continuity is defined by the previous persisted event, not arithmetic adjacency.
-  if (!Number.isSafeInteger(previous.sequence) || previous.sequence < 0 || previous.sequence >= head.sequence ||
-      (previous.sequence === 0 ? previous.headHash !== 'GENESIS' : !HASH_PATTERN.test(previous.headHash))) {
+  const invalidPrevious = !Number.isSafeInteger(previous.sequence) || previous.sequence < 0 ||
+    (head.sequence === 0
+      ? previous.sequence !== 0 || previous.headHash !== 'GENESIS'
+      : previous.sequence >= head.sequence ||
+        (previous.sequence === 0 ? previous.headHash !== 'GENESIS' : !HASH_PATTERN.test(previous.headHash)));
+  if (invalidPrevious) {
     throw new Error('invalid_audit_chain_previous_head');
   }
   const body = {
