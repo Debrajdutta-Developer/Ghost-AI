@@ -138,3 +138,61 @@ This subsystem only records and gates approvals. It does not execute cybersecuri
 - [ ] Privilege/DDL monitoring enabled.
 - [ ] Independent security review completed.
 - [ ] No production credentials committed to the repository.
+
+
+## Backup artifact integrity (CI evidence)
+
+The disposable PostgreSQL CI job performs these checks before restore:
+
+1. The custom-format dump exists and is non-empty.
+2. PostgreSQL 16 `pg_restore --list` can parse the archive table of contents.
+3. A SHA-256 checksum is recorded for the exact dump artifact.
+4. The checksum is re-verified immediately before restore.
+5. Restore runs with `--exit-on-error` into a newly created empty database.
+6. The restricted runtime-role preflight and repository integration tests run against the restored database.
+
+These checks detect missing, unreadable or changed backup artifacts within the CI job. The checksum is not an independent signature or off-site backup, and the job does not test production encryption, retention, WAL archiving, PITR, RPO or RTO.
+
+## Independent security review checklist
+
+A reviewer who did not implement this subsystem should record evidence, findings, severity, owner and disposition for each item.
+
+### Identity and authorization
+- [ ] Verify issuer, audience, tenant, subject, scopes, token lifetime and fail-closed behavior against a test IdP.
+- [ ] Verify reviewer/requester separation and tenant isolation.
+- [ ] Verify revocation and IdP/audit-service outage behavior.
+- [ ] Confirm no client-controlled field can grant a security scope.
+
+### Approval state machine
+- [ ] Verify expiry, one-time consumption, replay rejection and exact payload-hash binding.
+- [ ] Verify concurrent decisions cannot both succeed.
+- [ ] Verify requester cannot approve their own request.
+- [ ] Verify consume returns a decision only and does not execute a tool or command.
+
+### Database and audit integrity
+- [ ] Re-run migrations from an empty database using a separate migration identity.
+- [ ] Inspect effective table, sequence, schema and role-membership privileges.
+- [ ] Verify append-only enforcement including UPDATE, DELETE, TRUNCATE and ownership-level bypass paths.
+- [ ] Independently recompute the full audit hash chain and compare the trusted head.
+- [ ] Verify backup archive parsing, checksum validation, clean restore and post-restore least-privilege preflight.
+
+### External anchor
+- [ ] Verify Ed25519 receipt signature using a public key obtained out-of-band.
+- [ ] Verify key ID pinning, rotation/revocation process and canonical payload interoperability with the actual provider.
+- [ ] Verify remote monotonic sequence enforcement, idempotency and conflicting-history rejection.
+- [ ] Verify retention, independent durability and evidence export directly with the provider; a valid signature alone does not prove WORM retention.
+
+### Operations and recovery
+- [ ] Approve production RPO, RTO, retention and restore ownership.
+- [ ] Perform an isolated production-like restore drill.
+- [ ] If PITR is enabled, restore to a documented timestamp and compare the expected chain head.
+- [ ] Verify backup encryption, off-site access, key separation and restore-key availability.
+- [ ] Test alerts for chain mismatch, anchor lag/failure, receipt verification failure and privilege/DDL changes.
+- [ ] Confirm incident evidence preservation and rollback procedures.
+
+### Review outcome
+- [ ] No unresolved critical/high findings.
+- [ ] All accepted residual risks have a named owner and expiry/review date.
+- [ ] Reviewer sign-off and evidence references are stored in the approved internal system, not public repository metadata.
+
+This checklist is a review template, not evidence that the controls have already been independently tested or certified.
