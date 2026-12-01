@@ -9,17 +9,13 @@ async function main(): Promise<void> {
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
     throw new Error('approval_database_url_must_be_postgresql');
   }
-  if (process.env.NODE_ENV !== 'test' || process.env.GHOST_APPROVAL_ALLOW_LOCAL_PLAINTEXT !== 'true') {
-    if (parsed.protocol === 'postgres:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1' && parsed.hostname !== '::1') {
-      // The Pool below always verifies TLS for non-test/non-loopback connections.
-    }
-  }
+  const localPlaintextAllowed = process.env.NODE_ENV === 'test' &&
+    process.env.GHOST_APPROVAL_ALLOW_LOCAL_PLAINTEXT === 'true' &&
+    ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
 
   const pool = new Pool({
     connectionString: databaseUrl,
-    ssl: {
-      rejectUnauthorized: true,
-    },
+    ssl: localPlaintextAllowed ? false : { rejectUnauthorized: true },
     max: 1,
     connectionTimeoutMillis: 5000,
     application_name: 'ghost-ai-approval-preflight',
