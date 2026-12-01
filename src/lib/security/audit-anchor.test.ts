@@ -1,6 +1,7 @@
 import test from 'node:test';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { publishAuditChainHead, readVerifiedAuditChainContext, readVerifiedAuditChainHead } from './audit-anchor.ts';
+import { publishAuditChainHead, readVerifiedAuditChainContext, readVerifiedAuditChainHead, verifyAuditAnchorReceipt } from './audit-anchor.ts';
 import { hashApprovalAuditEvent } from './human-approval.ts';
 
 const head = { sequence: 7, headHash: 'a'.repeat(64) };
@@ -165,4 +166,23 @@ test('rejects oversized, malformed and unsuccessful acknowledgements', async () 
     new Response('not-json', { status: 200 }))), /audit_anchor_ack_invalid_json/);
   await assert.rejects(publishAuditChainHead(head, config(async () =>
     new Response('unavailable', { status: 503 }))), /audit_anchor_http_503/);
+});
+
+
+test('verifies an Ed25519-signed anchor receipt against a pinned key ID', () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const receipt = {
+    sequence: 7, headHash: 'a'.repeat(64), previousSequence: 4,
+    previousHeadHash: 'c'.repeat(64), receiptId: 'signed-receipt',
+    anchoredAt: '2026-12-01T12:00:00.000Z', keyId: 'anchor-key-2026', signature: '',
+  };
+  const payload = JSON.stringify([
+    'ghost-approval-chain-head/v1', receipt.sequence, receipt.headHash,
+    receipt.previousSequence, receipt.previousHeadHash, receipt.receiptId, receipt.anchoredAt,
+  ]);
+  receipt.signature = sign(null, Buffer.from(payload, 'utf8'), privateKey).toString('base64');
+  const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  assert.equal(verifyAuditAnchorReceipt(receipt, pem, 'anchor-key-2026'), true);
+  assert.equal(verifyAuditAnchorReceipt(receipt, pem, 'unexpected-key'), false);
+  assert.equal(verifyAuditAnchorReceipt({ ...receipt, headHash: 'b'.repeat(64) }, pem, 'anchor-key-2026'), false);
 });
