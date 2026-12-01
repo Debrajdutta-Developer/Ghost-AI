@@ -142,8 +142,9 @@ export async function publishAuditChainHead(
     throw new Error('invalid_audit_chain_head');
   }
   const fetchImpl = config.fetchImpl ?? fetch;
-  const expectedPreviousSequence = head.sequence === 0 ? 0 : head.sequence - 1;
-  if (!Number.isSafeInteger(previous.sequence) || previous.sequence < 0 || previous.sequence !== expectedPreviousSequence ||
+  // PostgreSQL sequence values may contain gaps after rolled-back transactions.
+  // Continuity is defined by the previous persisted event, not arithmetic adjacency.
+  if (!Number.isSafeInteger(previous.sequence) || previous.sequence < 0 || previous.sequence >= head.sequence ||
       (previous.sequence === 0 ? previous.headHash !== 'GENESIS' : !HASH_PATTERN.test(previous.headHash))) {
     throw new Error('invalid_audit_chain_previous_head');
   }
