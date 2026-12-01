@@ -40,6 +40,7 @@ Review these files at the exact commit being assessed:
 | Anchor monitoring and tests | `src/lib/security/audit-anchor-monitor.ts`, `src/lib/security/audit-anchor.test.ts` |
 | CI integration and backup/restore | `.github/workflows/ci.yml`, `src/lib/security/postgres-approval-repository.integration.test.ts` |
 | Recovery and monitoring procedures | `docs/operations/APPROVAL_RECOVERY_AND_MONITORING.md` |
+| Exact-commit reviewer reproduction steps | `docs/security/REVIEWER_REPRODUCTION_GUIDE.md` |
 
 ## Verified CI evidence
 
