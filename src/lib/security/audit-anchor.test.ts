@@ -177,7 +177,6 @@ test('verifies an Ed25519-signed anchor receipt against a pinned key ID', () => 
   const receipt = {
     sequence: 7, headHash: 'a'.repeat(64), previousSequence: 4,
     previousHeadHash: 'c'.repeat(64), receiptId: 'signed-receipt',
-    keyId: 'test-anchor-key', signature: 'c2lnbmF0dXJl',
     anchoredAt: '2026-12-01T12:00:00.000Z', keyId: 'anchor-key-2026', signature: '',
   };
   const payload = JSON.stringify([
