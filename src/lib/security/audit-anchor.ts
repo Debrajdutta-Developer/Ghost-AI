@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { verify as verifySignature, createPublicKey } from 'node:crypto';
 import { hashApprovalAuditEvent, type ApprovalAuditEvent } from './human-approval.ts';
 
 export interface AuditChainHead {
@@ -11,6 +12,8 @@ export interface AuditAnchorReceipt extends AuditChainHead {
   anchoredAt: string;
   previousSequence: number;
   previousHeadHash: string;
+  keyId: string;
+  signature: string;
 }
 
 export interface AuditAnchorContext {
@@ -194,7 +197,9 @@ export async function publishAuditChainHead(
     ack.previousSequence !== previous.sequence ||
     ack.previousHeadHash !== previous.headHash ||
     typeof ack.anchoredAt !== 'string' ||
-    !Number.isFinite(Date.parse(ack.anchoredAt))
+    !Number.isFinite(Date.parse(ack.anchoredAt)) ||
+    typeof ack.keyId !== 'string' || !/^[a-zA-Z0-9._:-]{1,128}$/.test(ack.keyId) ||
+    typeof ack.signature !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(ack.signature) || ack.signature.length > 1024
   ) throw new Error('audit_anchor_ack_mismatch');
   return {
     sequence: head.sequence,
@@ -203,5 +208,27 @@ export async function publishAuditChainHead(
     anchoredAt: new Date(ack.anchoredAt).toISOString(),
     previousSequence: previous.sequence,
     previousHeadHash: previous.headHash,
+    keyId: ack.keyId,
+    signature: ack.signature,
   };
+}
+
+/** Verifies an Ed25519-signed receipt using an independently pinned public key. */
+export function verifyAuditAnchorReceipt(
+  receipt: AuditAnchorReceipt,
+  publicKeyPem: string,
+  expectedKeyId: string,
+): boolean {
+  if (!publicKeyPem.trim() || !expectedKeyId.trim() || receipt.keyId !== expectedKeyId) return false;
+  try {
+    const publicKey = createPublicKey(publicKeyPem);
+    if (publicKey.asymmetricKeyType !== 'ed25519') return false;
+    const signedPayload = JSON.stringify([
+      'ghost-approval-chain-head/v1', receipt.sequence, receipt.headHash,
+      receipt.previousSequence, receipt.previousHeadHash, receipt.receiptId, receipt.anchoredAt,
+    ]);
+    return verifySignature(null, Buffer.from(signedPayload, 'utf8'), publicKey, Buffer.from(receipt.signature, 'base64'));
+  } catch {
+    return false;
+  }
 }
