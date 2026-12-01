@@ -652,3 +652,11 @@ Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 - Expanded the recovery runbook with explicit evidence boundaries: archive/checksum checks do not establish independent signatures, off-site durability, encryption, retention, PITR, RPO or RTO.
 - Added an independent security-review checklist covering identity, authorization, approval state machine, least privilege, audit integrity, external anchor, recovery, monitoring and reviewer sign-off.
 - No production database, backup provider, PITR service or credentials were contacted/configured. No claim of independent review or production recovery certification is made.
+
+
+## 35. CI failure corrections after receipt-signature work (2026-12-01)
+
+- Inspected failed GitHub Actions logs rather than treating the earlier run as a generic CI outage.
+- Corrected audit-anchor test fixtures: predecessor hashes must be valid lowercase hexadecimal hashes; placeholder p characters were invalid under the production validator.
+- Corrected the PostgreSQL CI preflight to connect using the restricted runtime login rather than the migration/superuser identity. The prior setup correctly exposed that a superuser necessarily fails least-privilege assertions.
+- Re-ran CI automatically through pushes. The latest workflow must be checked before claiming green.
