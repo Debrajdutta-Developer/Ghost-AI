@@ -672,3 +672,14 @@ Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 - The new documentation commits still require their own CI result. Do not reuse run #329 as evidence for those later commits.
 - Production identity provider, production database, external anchor provider/signing key, WORM retention, production backups/PITR and approved RPO/RTO remain unconfigured/unverified. No independent review or certification has been performed.
 - No privileged cybersecurity execution tools are enabled; approval consumption still records `execution: not_performed`.
+
+
+## 2026-12-01 — Independent reviewer reproduction guide
+
+- Added `docs/security/REVIEWER_REPRODUCTION_GUIDE.md` with exact-commit checkout instructions, required tool versions, TypeScript/unit/API/build commands, Python learning-pipeline commands, and a clearly bounded PostgreSQL 16 disposable-database reproduction path.
+- The guide distinguishes ordinary unit tests from live PostgreSQL integration evidence; it directs reviewers to the dedicated CI job as the canonical ephemeral-database setup.
+- Documented test-only loopback plaintext constraints, signed-anchor test limitations, evidence-retention expectations and explicit production-readiness exclusions.
+- Linked the guide from the independent security review packet evidence map.
+- Commits: `cc19bb9b7646454d9e59c7c0eb3047e3ea0ce11c` (guide), `2385f8fa54367743090649cd5f20cece9a74ac34` (review packet link).
+- These documentation commits require their own CI validation. Do not reuse an earlier green run as evidence for these commits.
+- No production database, identity provider, external anchor provider, signing key or credentials were used or configured. No independent review has been performed and no privileged cybersecurity execution is enabled.
