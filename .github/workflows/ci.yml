@@ -143,8 +143,18 @@ jobs:
           docker run --rm --network host -e PGPASSWORD=postgres postgres:16 \
             pg_dump --format=custom "$GHOST_APPROVAL_DATABASE_URL" > /tmp/ghost-approval-ci.dump
 
+      - name: Verify backup archive and record checksum
+        run: |
+          test -s /tmp/ghost-approval-ci.dump
+          docker run --rm --network host \
+            -v /tmp/ghost-approval-ci.dump:/backup.dump:ro postgres:16 \
+            pg_restore --list /backup.dump > /tmp/ghost-approval-ci.toc
+          test -s /tmp/ghost-approval-ci.toc
+          sha256sum /tmp/ghost-approval-ci.dump | tee /tmp/ghost-approval-ci.dump.sha256
+
       - name: Restore the backup into a clean database
         run: |
+          sha256sum --check /tmp/ghost-approval-ci.dump.sha256
           PGPASSWORD=postgres createdb -h localhost -U postgres ghost_approval_restore
           docker run --rm --network host -e PGPASSWORD=postgres \
             -v /tmp/ghost-approval-ci.dump:/backup.dump:ro postgres:16 \
