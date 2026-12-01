@@ -69,14 +69,15 @@ Alert on:
 - anchor publication failure;
 - non-2xx response;
 - malformed or oversized acknowledgement;
-- acknowledgement sequence/head mismatch;
+- acknowledgement sequence/head/predecessor mismatch;
+- acknowledgement timestamp missing or invalid;
 - repeated anchor attempts for a conflicting sequence;
 - anchor lag beyond the approved maximum;
 - loss of access to the anchor endpoint;
 - receipt verification failure;
 - any reported immutable-retention or integrity violation.
 
-The remote anchor service must enforce monotonic sequence progression and reject a conflicting hash at an already anchored sequence. The GHOST AI client intentionally does not pretend to provide WORM storage itself.
+The remote anchor service must enforce monotonic sequence progression, verify the submitted `previousSequence`/`previousHeadHash` against its latest accepted anchor, and reject a conflicting hash at an already anchored sequence. The client sends the verified predecessor together with each head so the remote service has an explicit continuity boundary. A repeated identical sequence/head must be handled idempotently using the supplied idempotency key. The GHOST AI client intentionally does not pretend to provide WORM storage itself.
 
 ## Audit-chain monitoring
 
