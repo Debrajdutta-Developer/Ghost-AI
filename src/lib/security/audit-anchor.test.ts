@@ -95,12 +95,22 @@ test('publishes a chain head and validates the exact acknowledgement', async () 
   assert.equal((sent?.headers as Record<string, string>)['idempotency-key'], `7:${head.headHash}`);
 });
 
-test('rejects a non-adjacent predecessor', async () => {
-  await assert.rejects(publishAuditChainHead(head, {
+test('allows sequence gaps when the predecessor is the prior persisted event', async () => {
+  const previous = { sequence: 4, headHash: 'c'.repeat(64) };
+  const receipt = await publishAuditChainHead(head, {
     url: 'https://anchor.example.test/v1/heads',
     token: 'token',
-    fetchImpl: async () => new Response('{}'),
-  }, { sequence: 4, headHash: 'c'.repeat(64) }), /invalid_audit_chain_previous_head/);
+    fetchImpl: async () => new Response(JSON.stringify({
+      accepted: true,
+      sequence: head.sequence,
+      headHash: head.headHash,
+      previousSequence: previous.sequence,
+      previousHeadHash: previous.headHash,
+      receiptId: 'gap-safe-receipt',
+      anchoredAt: '2026-12-01T12:00:00.000Z',
+    }), { status: 201 }),
+  }, previous);
+  assert.equal(receipt.previousSequence, 4);
 });
 
 test('rejects acknowledgement for a different chain head', async () => {
