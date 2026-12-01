@@ -95,6 +95,14 @@ test('publishes a chain head and validates the exact acknowledgement', async () 
   assert.equal((sent?.headers as Record<string, string>)['idempotency-key'], `7:${head.headHash}`);
 });
 
+test('rejects a non-adjacent predecessor', async () => {
+  await assert.rejects(publishAuditChainHead(head, {
+    url: 'https://anchor.example.test/v1/heads',
+    token: 'token',
+    fetchImpl: async () => new Response('{}'),
+  }, { sequence: 4, headHash: 'c'.repeat(64) }), /invalid_audit_chain_previous_head/);
+});
+
 test('rejects acknowledgement for a different chain head', async () => {
   await assert.rejects(publishAuditChainHead(head, {
     url: 'https://anchor.example.test/v1/heads',
