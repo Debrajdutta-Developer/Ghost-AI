@@ -600,3 +600,15 @@ This is CI validation against an ephemeral database, not production provisioning
 - Verified GitHub Actions run `46446097422` for commit `c42a8f3402a0ddd6557c35176ef0bb98089d99f0`: TypeScript validation, full unit/API suite, production build, Python learning suite, PostgreSQL 16 migration, runtime least-privilege checks, persistence, concurrent transition, audit-chain verification, custom-format backup, clean restore and post-restore integration tests all passed.
 - External anchoring remains a manual operator command and requires a separately operated HTTPS anchor service. No real endpoint/token is configured, no real anchor was published, and no production database was contacted.
 - The successful backup/restore test is limited to a disposable logical PostgreSQL restore; it is not a production PITR or disaster-recovery certification.
+
+
+## 30. Approval database operational preflight (2026-12-01)
+
+- Added `scripts/verify-approval-db.ts` and `npm run db:preflight:approval`.
+- The preflight is read-only: it verifies both approval tables exist, checks the connected runtime identity's exact table privileges, and verifies the full persisted audit chain before reporting readiness.
+- Runtime permissions required: request SELECT/INSERT/UPDATE with no DELETE; audit SELECT/INSERT with no UPDATE/DELETE/TRUNCATE.
+- TLS certificate verification remains mandatory for non-test/non-loopback connections. Plaintext is available only to the explicitly marked ephemeral CI database.
+- CI now runs the preflight before integration tests and again against the restored database.
+- No production database was contacted and no real credentials were added.
+
+Next production gates remain external anchor durability, backup retention/off-site policy, PITR/RTO/RPO validation, monitoring and independent security review.
