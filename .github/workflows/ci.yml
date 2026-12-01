@@ -132,7 +132,9 @@ jobs:
       - name: Apply approval schema with migration identity
         run: npm run db:migrate:approval
 
-      - name: Run approval database preflight
+      - name: Run approval database preflight with restricted runtime role
+        env:
+          GHOST_APPROVAL_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_test
         run: npm run db:preflight:approval
 
       - name: Run live PostgreSQL repository integration test
