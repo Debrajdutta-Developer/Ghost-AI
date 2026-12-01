@@ -634,3 +634,12 @@ Next production gates remain external anchor durability, backup retention/off-si
 
 Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 
+
+## 32. Cryptographic external anchor receipt verification (2026-12-01)
+
+- External anchor acknowledgements now carry a key ID and Ed25519 signature.
+- The anchoring CLI requires an independently pinned public key and exact key ID, then verifies a canonical payload covering protocol version, sequence/head, predecessor, receipt ID and canonical UTC timestamp.
+- Added a generated-key regression test for valid signatures, wrong key IDs and tampered payloads.
+- Receipt signatures establish possession of the pinned signing key only; they do not prove WORM retention or operational trustworthiness.
+- No real provider, signing key, or production credentials are configured. Provider interoperability, key custody/rotation and retention guarantees remain production acceptance requirements.
+- CI status for this commit has not yet been confirmed.
