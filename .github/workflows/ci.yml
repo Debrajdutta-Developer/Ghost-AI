@@ -152,6 +152,8 @@ jobs:
             --dbname="postgresql://postgres:postgres@localhost:5432/ghost_approval_restore" /backup.dump
 
       - name: Verify restored database with the restricted runtime role
+        env:
+          GHOST_APPROVAL_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_restore
         run: npm run db:preflight:approval
 
       - name: Verify restored data using the restricted runtime role
