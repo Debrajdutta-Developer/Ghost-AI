@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
 import { publishAuditChainHead, readVerifiedAuditChainContext } from '../src/lib/security/audit-anchor.ts';
+import { classifyAuditAnchorFailure } from '../src/lib/security/audit-anchor-monitor.ts';
 
 async function main(): Promise<void> {
   const databaseUrl = process.env.GHOST_APPROVAL_DATABASE_URL?.trim();
@@ -37,7 +38,11 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && process.argv[1].endsWith('anchor-approval-audit.ts')) {
   main().catch((error) => {
-    process.stderr.write(`Audit anchor failed: ${error instanceof Error ? error.message : 'unknown error'}\n`);
+    process.stderr.write(JSON.stringify({
+      event: 'audit_anchor_failure',
+      failureCode: classifyAuditAnchorFailure(error),
+      occurredAt: new Date().toISOString(),
+    }) + '\n');
     process.exitCode = 1;
   });
 }
