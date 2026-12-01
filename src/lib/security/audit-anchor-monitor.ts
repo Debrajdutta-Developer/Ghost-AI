@@ -21,9 +21,11 @@ export function classifyAuditAnchorFailure(error: unknown): AuditAnchorFailureCo
   if (message === 'audit_anchor_timeout' || (error instanceof Error && error.name === 'TimeoutError')) {
     return 'audit_anchor_timeout';
   }
-  if (/^audit_anchor_http_\\d{3}$/.test(message)) return 'audit_anchor_http_error';
+  if (/^audit_anchor_http_\d{3}$/.test(message)) return 'audit_anchor_http_error';
   if (message.startsWith('audit_anchor_url_') || message.startsWith('audit_anchor_requires_') ||
-      message.startsWith('audit_anchor_token_') || message.startsWith('invalid_audit_chain_')) {
+      message.startsWith('audit_anchor_token_') || message.startsWith('invalid_audit_chain_') ||
+      message === 'approval_database_url_must_be_postgresql' ||
+      message.startsWith('GHOST_APPROVAL_DATABASE_URL')) {
     return 'audit_anchor_configuration_error';
   }
   if (error instanceof TypeError) return 'audit_anchor_network_error';
