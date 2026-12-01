@@ -66,7 +66,7 @@ The anchor service is an independent durability control, not a source of truth f
 
 Alert on:
 
-- anchor publication failure;
+- anchor publication failure (consume the script's structured `audit_anchor_failure` JSON event);
 - non-2xx response;
 - malformed or oversized acknowledgement;
 - acknowledgement sequence/head/predecessor mismatch;
@@ -77,7 +77,7 @@ Alert on:
 - receipt verification failure;
 - any reported immutable-retention or integrity violation.
 
-The remote anchor service must enforce monotonic sequence progression, verify the submitted `previousSequence`/`previousHeadHash` against its latest accepted anchor, and reject a conflicting hash at an already anchored sequence. The client sends the verified predecessor together with each head so the remote service has an explicit continuity boundary. A repeated identical sequence/head must be handled idempotently using the supplied idempotency key. The GHOST AI client intentionally does not pretend to provide WORM storage itself.
+The remote anchor service must enforce monotonic sequence progression, verify the submitted `previousSequence`/`previousHeadHash` against its latest accepted anchor, and reject a conflicting hash at an already anchored sequence. PostgreSQL sequence values can legitimately contain gaps after rolled-back transactions; continuity means the prior persisted audit event, not necessarily `currentSequence - 1`. The client sends the verified predecessor together with each head so the remote service has an explicit continuity boundary. The CLI emits a bounded, secret-free failure code and timestamp on stderr for log-based alerting; it never emits tokens, URLs, response bodies or raw exception messages. A receipt ID and echoed fields are protocol acknowledgement only, not cryptographic proof of provider identity or immutable retention. Production must independently verify provider authentication, receipt authenticity and retention guarantees. A repeated identical sequence/head must be handled idempotently using the supplied idempotency key. The GHOST AI client intentionally does not pretend to provide WORM storage itself.
 
 ## Audit-chain monitoring
 
