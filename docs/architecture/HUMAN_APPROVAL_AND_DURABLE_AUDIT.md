@@ -17,13 +17,13 @@ Self-approval, cross-tenant review, untrusted/expired principals, missing review
 Audit events include event ID, timestamp, request ID, tenant, actor, event type, request version, payload hash, previous-event hash and current-event hash. The chain detects modification, deletion, reordering and insertion when its trusted head hash is anchored outside the database.
 
 A PostgreSQL repository adapter and migration are now implemented. The adapter uses transactions, row-level locking, optimistic version checks, a transaction-scoped advisory lock for global audit-chain ordering, and appends the event in the same transaction as each state transition. The included in-memory adapter remains test-only and loses all state on restart. Production use is still gated on provisioning a real database, applying the migration with a restricted owner role, configuring a least-privilege runtime role, and running integration/recovery tests. The adapter implements `verifyAuditChain()` for persisted event verification. Before production use:
-1. Store approval requests with a unique ID, tenant, version, status, expiry and payload hash.
-2. Store audit events in a separate append-only table with unique event ID and sequence.
-3. In one transaction, lock or compare-and-swap the request version, apply the state transition, and append the hash-chained audit event.
-4. Use a separate NOLOGIN runtime group role with only the table and sequence grants in the migration; do not grant runtime DELETE, TRUNCATE, ownership or DDL.
-5. Periodically anchor the audit-chain head hash to an independently controlled immutable/WORM destination.
-6. Configure backups, retention, access monitoring, alerting, clock synchronization and recovery tests.
-7. Keep raw credentials and full sensitive payloads out of audit events. Store only hashes and minimal pseudonymous identifiers.
+1. Provision production PostgreSQL and separately controlled migration, runtime, backup/recovery and reviewer identities.
+2. Apply the migration manually with the approved migration identity; run the read-only preflight with the least-privilege runtime identity.
+3. Configure and independently verify the external anchor provider, monotonic predecessor enforcement, signing-key custody, pinned-key distribution/rotation and immutable retention.
+4. Configure backups, off-site copies, encryption, retention, alerting, clock synchronization and approved recovery objectives.
+5. Complete production restore and PITR drills where supported, and record measured RPO/RTO.
+6. Keep raw credentials and full sensitive payloads out of audit events. Store only hashes and minimal pseudonymous identifiers.
+7. Obtain an independent security review before enabling any production privileged workflow.
 
 ## PostgreSQL migration and configuration
 
@@ -33,7 +33,7 @@ A PostgreSQL repository adapter and migration are now implemented. The adapter u
 - Pre-create `ghost_approval_runtime` as a NOLOGIN group role through controlled DBA role management. The migration revokes PUBLIC access and grants only request SELECT/INSERT/UPDATE plus audit SELECT/INSERT and sequence usage.
 - The migration's row triggers reject audit UPDATE/DELETE and a statement trigger rejects TRUNCATE. Owners/superusers can still bypass or alter triggers; use separate owner/runtime identities and monitor privileged DDL.
 - Server startup selects the PostgreSQL repository only when the server-side database URL is configured. Without it, approval HTTP routes fail closed with HTTP 503.
-- The chain is serialized within this database, but a database administrator could rewrite the entire chain. Periodically anchor the chain head to independently controlled immutable/WORM storage; that external anchor integration is not yet implemented.
+- The chain is serialized within this database, but a database administrator could rewrite the entire chain. The repository now includes an external HTTPS chain-head publisher and signed-receipt verifier. No external provider, signing key or production anchor has been configured; independent retention and provider controls remain to be verified.
 
 ## Integration boundary
 
@@ -72,7 +72,7 @@ Run this before enabling approval HTTP routes against a provisioned database. A 
 
 Repository tests exercise request/audit atomicity, stale-version rollback, mismatched event rejection before transaction start, rollback when audit insertion fails during creation, rollback when audit insertion fails after a state update, and persisted-chain tamper detection using deterministic database-client doubles. These tests do not replace a live PostgreSQL integration run.
 
-The migration now also blocks TRUNCATE through a statement-level trigger and applies explicit least-privilege grants to a pre-provisioned NOLOGIN runtime group role. No live database has been contacted and no migration has been applied. External chain-head anchoring, backup/restore and recovery tests remain open.
+The migration now blocks TRUNCATE through a statement-level trigger and applies least-privilege grants to a pre-provisioned NOLOGIN runtime group role. GitHub Actions runs a disposable PostgreSQL 16 integration test, restricted-role preflight, and logical backup/restore verification. These are CI-only checks: no production database has been provisioned or migrated, no real external anchor has been configured, and production recovery/PITR drills remain open.
 
 
 ## Live PostgreSQL CI integration
