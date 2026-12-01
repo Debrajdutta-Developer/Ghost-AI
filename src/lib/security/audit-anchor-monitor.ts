@@ -6,6 +6,7 @@ export type AuditAnchorFailureCode =
   | 'audit_anchor_ack_too_large'
   | 'audit_anchor_ack_invalid'
   | 'audit_anchor_ack_mismatch'
+  | 'audit_anchor_receipt_signature_invalid'
   | 'audit_anchor_network_error'
   | 'audit_anchor_unknown_error';
 
@@ -18,6 +19,7 @@ export function classifyAuditAnchorFailure(error: unknown): AuditAnchorFailureCo
     return 'audit_anchor_ack_invalid';
   }
   if (message === 'audit_anchor_ack_mismatch') return message;
+  if (message === 'audit_anchor_receipt_signature_invalid') return message;
   if (message === 'audit_anchor_timeout' || (error instanceof Error && error.name === 'TimeoutError')) {
     return 'audit_anchor_timeout';
   }
