@@ -613,6 +613,12 @@ This is CI validation against an ephemeral database, not production provisioning
 
 Next production gates remain external anchor durability, backup retention/off-site policy, PITR/RTO/RPO validation, monitoring and independent security review.
 
+## 33. Audit-anchor monitoring and sequence-gap correction (2026-12-01)
+- Corrected predecessor validation to allow legitimate PostgreSQL sequence gaps while still requiring the actual previous persisted event.
+- Added a bounded failure classifier and structured, secret-free CLI failure events for log-based monitoring.
+- Added regression coverage and included monitoring tests in the main test command.
+- Documented that protocol acknowledgement is not cryptographic receipt authenticity or proof of immutable retention; production provider verification remains an external acceptance gate.
+
 ## 32. External audit-anchor continuity hardening (2026-12-01)
 - Added verified predecessor context to the audit-anchor publication contract.
 - Anchor requests now carry previousSequence and previousHeadHash so the remote service can enforce monotonic continuity and reject conflicting history.
