@@ -95,6 +95,24 @@ test('publishes a chain head and validates the exact acknowledgement', async () 
   assert.equal((sent?.headers as Record<string, string>)['idempotency-key'], `7:${head.headHash}`);
 });
 
+test('allows anchoring the empty GENESIS chain', async () => {
+  const receipt = await publishAuditChainHead({ sequence: 0, headHash: 'GENESIS' }, {
+    url: 'https://anchor.example.test/v1/heads',
+    token: 'token',
+    fetchImpl: async () => new Response(JSON.stringify({
+      accepted: true,
+      sequence: 0,
+      headHash: 'GENESIS',
+      previousSequence: 0,
+      previousHeadHash: 'GENESIS',
+      receiptId: 'genesis-receipt',
+      anchoredAt: '2026-12-01T12:00:00.000Z',
+    }), { status: 201 }),
+  }, { sequence: 0, headHash: 'GENESIS' });
+  assert.equal(receipt.sequence, 0);
+  assert.equal(receipt.headHash, 'GENESIS');
+});
+
 test('allows sequence gaps when the predecessor is the prior persisted event', async () => {
   const previous = { sequence: 4, headHash: 'c'.repeat(64) };
   const receipt = await publishAuditChainHead(head, {
