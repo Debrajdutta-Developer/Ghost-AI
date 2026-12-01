@@ -613,6 +613,12 @@ This is CI validation against an ephemeral database, not production provisioning
 
 Next production gates remain external anchor durability, backup retention/off-site policy, PITR/RTO/RPO validation, monitoring and independent security review.
 
+## 32. External audit-anchor continuity hardening (2026-12-01)
+- Added verified predecessor context to the audit-anchor publication contract.
+- Anchor requests now carry previousSequence and previousHeadHash so the remote service can enforce monotonic continuity and reject conflicting history.
+- Anchor acknowledgements now validate the exact predecessor and a server-provided ISO timestamp in addition to sequence/head/receipt identity.
+- Updated the anchoring script, tests and recovery/monitoring runbook; no real provider or credentials were added.
+
 ## 31. Recovery and monitoring runbook (2026-12-01)
 
 - Added `docs/operations/APPROVAL_RECOVERY_AND_MONITORING.md`.
