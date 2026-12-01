@@ -163,12 +163,13 @@ test('rejects oversized, malformed and unsuccessful acknowledgements', async () 
   const config = (fetchImpl: typeof fetch) => ({
     url: 'https://anchor.example.test/heads', token: 'token', fetchImpl,
   });
+  const previous = { sequence: 6, headHash: 'c'.repeat(64) };
   await assert.rejects(publishAuditChainHead(head, config(async () =>
-    new Response('x'.repeat(4097), { status: 200 }))), /audit_anchor_ack_too_large/);
+    new Response('x'.repeat(4097), { status: 200 })), previous), /audit_anchor_ack_too_large/);
   await assert.rejects(publishAuditChainHead(head, config(async () =>
-    new Response('not-json', { status: 200 }))), /audit_anchor_ack_invalid_json/);
+    new Response('not-json', { status: 200 })), previous), /audit_anchor_ack_invalid_json/);
   await assert.rejects(publishAuditChainHead(head, config(async () =>
-    new Response('unavailable', { status: 503 }))), /audit_anchor_http_503/);
+    new Response('unavailable', { status: 503 })), previous), /audit_anchor_http_503/);
 });
 
 
