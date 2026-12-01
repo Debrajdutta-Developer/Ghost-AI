@@ -198,6 +198,7 @@ export async function publishAuditChainHead(
     ack.previousHeadHash !== previous.headHash ||
     typeof ack.anchoredAt !== 'string' ||
     !Number.isFinite(Date.parse(ack.anchoredAt)) ||
+    new Date(ack.anchoredAt).toISOString() !== ack.anchoredAt ||
     typeof ack.keyId !== 'string' || !/^[a-zA-Z0-9._:-]{1,128}$/.test(ack.keyId) ||
     typeof ack.signature !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(ack.signature) || ack.signature.length > 1024
   ) throw new Error('audit_anchor_ack_mismatch');
