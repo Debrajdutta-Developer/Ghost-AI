@@ -132,6 +132,9 @@ jobs:
       - name: Apply approval schema with migration identity
         run: npm run db:migrate:approval
 
+      - name: Run approval database preflight
+        run: npm run db:preflight:approval
+
       - name: Run live PostgreSQL repository integration test
         run: npx tsx --test src/lib/security/postgres-approval-repository.integration.test.ts
 
@@ -147,6 +150,9 @@ jobs:
             -v /tmp/ghost-approval-ci.dump:/backup.dump:ro postgres:16 \
             pg_restore --exit-on-error --no-owner \
             --dbname="postgresql://postgres:postgres@localhost:5432/ghost_approval_restore" /backup.dump
+
+      - name: Verify restored database with the restricted runtime role
+        run: npm run db:preflight:approval
 
       - name: Verify restored data using the restricted runtime role
         env:
