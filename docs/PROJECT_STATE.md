@@ -660,3 +660,15 @@ Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 - Corrected audit-anchor test fixtures: predecessor hashes must be valid lowercase hexadecimal hashes; placeholder p characters were invalid under the production validator.
 - Corrected the PostgreSQL CI preflight to connect using the restricted runtime login rather than the migration/superuser identity. The prior setup correctly exposed that a superuser necessarily fails least-privilege assertions.
 - Re-ran CI automatically through pushes. The latest workflow must be checked before claiming green.
+
+
+## 2026-12-01 — CI green and independent-review preparation
+
+- Latest verified CI run before the documentation-only review-packet commits: run #329, commit `bd634388401be81e9a536a4ede61fd776fa6d438`, all three jobs succeeded.
+- Verified jobs: TypeScript validation + unit/API tests + production build; Python learning pipeline; PostgreSQL 16 restricted-role integration + logical backup/restore verification.
+- Updated `docs/architecture/HUMAN_APPROVAL_AND_DURABLE_AUDIT.md` to remove stale statements that contradicted the implemented signed-anchor client and CI PostgreSQL backup/restore checks.
+- Added `docs/security/INDEPENDENT_SECURITY_REVIEW_PACKET.md` with an evidence map, reviewer checklist, scope exclusions and explicit production-readiness limits.
+- Documentation commits: `ff59cde0ad3fe015da6489fa9a65501c446fa131` (architecture status correction) and `2d82c6349070f944702bf1cda1077f594698ccf7` (review packet).
+- The new documentation commits still require their own CI result. Do not reuse run #329 as evidence for those later commits.
+- Production identity provider, production database, external anchor provider/signing key, WORM retention, production backups/PITR and approved RPO/RTO remain unconfigured/unverified. No independent review or certification has been performed.
+- No privileged cybersecurity execution tools are enabled; approval consumption still records `execution: not_performed`.
