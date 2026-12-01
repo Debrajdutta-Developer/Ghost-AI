@@ -643,3 +643,12 @@ Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 - Receipt signatures establish possession of the pinned signing key only; they do not prove WORM retention or operational trustworthiness.
 - No real provider, signing key, or production credentials are configured. Provider interoperability, key custody/rotation and retention guarantees remain production acceptance requirements.
 - CI status for this commit has not yet been confirmed.
+
+
+## 34. Backup artifact integrity and independent security review checklist (2026-12-01)
+
+- Extended the disposable PostgreSQL CI backup/restore job to require a non-empty custom-format archive, parse its PostgreSQL 16 table of contents, record a SHA-256 checksum and verify the checksum immediately before restore.
+- Restore continues into a fresh database with fail-on-error semantics, followed by restricted-role preflight and repository integration tests.
+- Expanded the recovery runbook with explicit evidence boundaries: archive/checksum checks do not establish independent signatures, off-site durability, encryption, retention, PITR, RPO or RTO.
+- Added an independent security-review checklist covering identity, authorization, approval state machine, least privilege, audit integrity, external anchor, recovery, monitoring and reviewer sign-off.
+- No production database, backup provider, PITR service or credentials were contacted/configured. No claim of independent review or production recovery certification is made.
