@@ -82,6 +82,7 @@ test('publishes a chain head and validates the exact acknowledgement', async () 
         previousSequence: 6,
         previousHeadHash: 'p'.repeat(64),
         receiptId: 'receipt-123',
+        keyId: 'test-anchor-key', signature: 'c2lnbmF0dXJl',
         anchoredAt: '2026-12-01T12:00:00.000Z',
       }), { status: 201 });
     },
@@ -107,6 +108,7 @@ test('allows anchoring the empty GENESIS chain', async () => {
       previousSequence: 0,
       previousHeadHash: 'GENESIS',
       receiptId: 'genesis-receipt',
+      keyId: 'test-anchor-key', signature: 'c2lnbmF0dXJl',
       anchoredAt: '2026-12-01T12:00:00.000Z',
     }), { status: 201 }),
   }, { sequence: 0, headHash: 'GENESIS' });
@@ -126,6 +128,7 @@ test('allows sequence gaps when the predecessor is the prior persisted event', a
       previousSequence: previous.sequence,
       previousHeadHash: previous.headHash,
       receiptId: 'gap-safe-receipt',
+      keyId: 'test-anchor-key', signature: 'c2lnbmF0dXJl',
       anchoredAt: '2026-12-01T12:00:00.000Z',
     }), { status: 201 }),
   }, previous);
@@ -138,7 +141,7 @@ test('rejects acknowledgement for a different chain head', async () => {
     token: 'test-anchor-token',
     fetchImpl: async () => new Response(JSON.stringify({
       accepted: true, sequence: 6, headHash: 'b'.repeat(64), previousSequence: 5,
-      previousHeadHash: 'c'.repeat(64), receiptId: 'wrong', anchoredAt: '2026-12-01T12:00:00.000Z',
+      previousHeadHash: 'c'.repeat(64), receiptId: 'wrong', keyId: 'test-anchor-key', signature: 'c2lnbmF0dXJl', anchoredAt: '2026-12-01T12:00:00.000Z',
     }), { status: 200 }),
   }, { sequence: 6, headHash: 'p'.repeat(64) }), /audit_anchor_ack_mismatch/);
 });
@@ -174,6 +177,7 @@ test('verifies an Ed25519-signed anchor receipt against a pinned key ID', () => 
   const receipt = {
     sequence: 7, headHash: 'a'.repeat(64), previousSequence: 4,
     previousHeadHash: 'c'.repeat(64), receiptId: 'signed-receipt',
+    keyId: 'test-anchor-key', signature: 'c2lnbmF0dXJl',
     anchoredAt: '2026-12-01T12:00:00.000Z', keyId: 'anchor-key-2026', signature: '',
   };
   const payload = JSON.stringify([
