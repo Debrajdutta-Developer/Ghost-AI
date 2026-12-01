@@ -142,7 +142,8 @@ export async function publishAuditChainHead(
     throw new Error('invalid_audit_chain_head');
   }
   const fetchImpl = config.fetchImpl ?? fetch;
-  if (!Number.isSafeInteger(previous.sequence) || previous.sequence < 0 || previous.sequence >= head.sequence ||
+  const expectedPreviousSequence = head.sequence === 0 ? 0 : head.sequence - 1;
+  if (!Number.isSafeInteger(previous.sequence) || previous.sequence < 0 || previous.sequence !== expectedPreviousSequence ||
       (previous.sequence === 0 ? previous.headHash !== 'GENESIS' : !HASH_PATTERN.test(previous.headHash))) {
     throw new Error('invalid_audit_chain_previous_head');
   }
