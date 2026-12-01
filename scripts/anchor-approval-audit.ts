@@ -1,14 +1,16 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
-import { publishAuditChainHead, readVerifiedAuditChainContext } from '../src/lib/security/audit-anchor.ts';
+import { publishAuditChainHead, readVerifiedAuditChainContext, verifyAuditAnchorReceipt } from '../src/lib/security/audit-anchor.ts';
 import { classifyAuditAnchorFailure } from '../src/lib/security/audit-anchor-monitor.ts';
 
 async function main(): Promise<void> {
   const databaseUrl = process.env.GHOST_APPROVAL_DATABASE_URL?.trim();
   const anchorUrl = process.env.GHOST_APPROVAL_ANCHOR_URL?.trim();
   const anchorToken = process.env.GHOST_APPROVAL_ANCHOR_TOKEN?.trim();
-  if (!databaseUrl || !anchorUrl || !anchorToken) {
-    throw new Error('GHOST_APPROVAL_DATABASE_URL, GHOST_APPROVAL_ANCHOR_URL and GHOST_APPROVAL_ANCHOR_TOKEN are required');
+  const receiptPublicKey = process.env.GHOST_APPROVAL_ANCHOR_RECEIPT_PUBLIC_KEY?.replace(/\\n/g, '\n');
+  const receiptKeyId = process.env.GHOST_APPROVAL_ANCHOR_RECEIPT_KEY_ID?.trim();
+  if (!databaseUrl || !anchorUrl || !anchorToken || !receiptPublicKey || !receiptKeyId) {
+    throw new Error('approval database, anchor URL/token, and pinned receipt public key/key ID are required');
   }
   const parsedDatabaseUrl = new URL(databaseUrl);
   if (!['postgres:', 'postgresql:'].includes(parsedDatabaseUrl.protocol)) {
@@ -24,6 +26,9 @@ async function main(): Promise<void> {
   try {
     const context = await readVerifiedAuditChainContext(pool);
     const receipt = await publishAuditChainHead(context.head, { url: anchorUrl, token: anchorToken }, context.previous);
+    if (!verifyAuditAnchorReceipt(receipt, receiptPublicKey, receiptKeyId)) {
+      throw new Error('audit_anchor_receipt_signature_invalid');
+    }
     process.stdout.write(JSON.stringify({
       status: 'anchored',
       sequence: receipt.sequence,
