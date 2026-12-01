@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publishAuditChainHead, readVerifiedAuditChainHead } from './audit-anchor.ts';
+import { publishAuditChainHead, readVerifiedAuditChainContext, readVerifiedAuditChainHead } from './audit-anchor.ts';
 import { hashApprovalAuditEvent } from './human-approval.ts';
 
 const head = { sequence: 7, headHash: 'a'.repeat(64) };
@@ -31,6 +31,10 @@ test('verifies the complete persisted chain before returning its head', async ()
     event_hash: hashApprovalAuditEvent(event),
   };
   const pool = { async query() { return { rows: [row] }; } };
+  assert.deepEqual(await readVerifiedAuditChainContext(pool as never), {
+    head: { sequence: 7, headHash: row.event_hash },
+    previous: { sequence: 0, headHash: 'GENESIS' },
+  });
   assert.deepEqual(await readVerifiedAuditChainHead(pool as never), {
     sequence: 7,
     headHash: row.event_hash,
@@ -74,13 +78,19 @@ test('publishes a chain head and validates the exact acknowledgement', async () 
         accepted: true,
         sequence: head.sequence,
         headHash: head.headHash,
+        previousSequence: 6,
+        previousHeadHash: 'p'.repeat(64),
         receiptId: 'receipt-123',
+        anchoredAt: '2026-12-01T12:00:00.000Z',
       }), { status: 201 });
     },
-  });
+  }, { sequence: 6, headHash: 'p'.repeat(64) });
   assert.equal(receipt.sequence, 7);
   assert.equal(receipt.headHash, head.headHash);
   assert.equal(receipt.receiptId, 'receipt-123');
+  assert.equal(receipt.previousSequence, 6);
+  assert.equal(receipt.previousHeadHash, 'p'.repeat(64));
+  assert.equal(receipt.anchoredAt, '2026-12-01T12:00:00.000Z');
   assert.equal(sent?.redirect, 'error');
   assert.equal((sent?.headers as Record<string, string>)['idempotency-key'], `7:${head.headHash}`);
 });
@@ -90,9 +100,10 @@ test('rejects acknowledgement for a different chain head', async () => {
     url: 'https://anchor.example.test/v1/heads',
     token: 'test-anchor-token',
     fetchImpl: async () => new Response(JSON.stringify({
-      accepted: true, sequence: 6, headHash: 'b'.repeat(64), receiptId: 'wrong',
+      accepted: true, sequence: 6, headHash: 'b'.repeat(64), previousSequence: 5,
+      previousHeadHash: 'c'.repeat(64), receiptId: 'wrong', anchoredAt: '2026-12-01T12:00:00.000Z',
     }), { status: 200 }),
-  }), /audit_anchor_ack_mismatch/);
+  }, { sequence: 6, headHash: 'p'.repeat(64) }), /audit_anchor_ack_mismatch/);
 });
 
 test('rejects non-HTTPS URLs and placeholder domains', async () => {
