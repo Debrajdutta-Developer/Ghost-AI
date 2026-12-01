@@ -9,6 +9,13 @@ export interface AuditChainHead {
 export interface AuditAnchorReceipt extends AuditChainHead {
   receiptId: string;
   anchoredAt: string;
+  previousSequence: number;
+  previousHeadHash: string;
+}
+
+export interface AuditAnchorContext {
+  head: AuditChainHead;
+  previous: AuditChainHead;
 }
 
 export interface AuditAnchorConfig {
@@ -21,7 +28,7 @@ export interface AuditAnchorConfig {
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_ACK_BYTES = 4096;
 
-export async function readVerifiedAuditChainHead(pool: Pick<Pool, 'query'>): Promise<AuditChainHead> {
+export async function readVerifiedAuditChainContext(pool: Pick<Pool, 'query'>): Promise<AuditAnchorContext> {
   const result = await pool.query<{
     sequence: string;
     event_id: string;
@@ -43,6 +50,8 @@ export async function readVerifiedAuditChainHead(pool: Pick<Pool, 'query'>): Pro
   `);
   let previousHash = 'GENESIS';
   let lastSequence = 0;
+  let priorSequence = 0;
+  let priorHeadHash = 'GENESIS';
   for (const row of result.rows) {
     const sequence = Number(row.sequence);
     if (!Number.isSafeInteger(sequence) || sequence <= lastSequence || row.previous_hash !== previousHash) {
@@ -60,12 +69,22 @@ export async function readVerifiedAuditChainHead(pool: Pick<Pool, 'query'>): Pro
       previousHash,
     });
     if (expected !== row.event_hash) throw new Error('audit_chain_verification_failed');
+    priorSequence = lastSequence;
+    priorHeadHash = previousHash;
     previousHash = row.event_hash;
     lastSequence = sequence;
   }
-  return lastSequence === 0
+  const head = lastSequence === 0
     ? { sequence: 0, headHash: 'GENESIS' }
     : { sequence: lastSequence, headHash: previousHash };
+  return {
+    head,
+    previous: { sequence: priorSequence, headHash: priorHeadHash },
+  };
+}
+
+export async function readVerifiedAuditChainHead(pool: Pick<Pool, 'query'>): Promise<AuditChainHead> {
+  return (await readVerifiedAuditChainContext(pool)).head;
 }
 
 async function readBoundedBody(response: Response): Promise<string> {
@@ -115,6 +134,7 @@ function validateConfig(config: AuditAnchorConfig): URL {
 export async function publishAuditChainHead(
   head: AuditChainHead,
   config: AuditAnchorConfig,
+  previous: AuditChainHead = { sequence: Math.max(0, head.sequence - 1), headHash: head.sequence === 0 ? 'GENESIS' : '' },
 ): Promise<AuditAnchorReceipt> {
   const url = validateConfig(config);
   if (!Number.isSafeInteger(head.sequence) || head.sequence < 0 ||
@@ -122,10 +142,16 @@ export async function publishAuditChainHead(
     throw new Error('invalid_audit_chain_head');
   }
   const fetchImpl = config.fetchImpl ?? fetch;
+  if (!Number.isSafeInteger(previous.sequence) || previous.sequence < 0 || previous.sequence >= head.sequence ||
+      (previous.sequence === 0 ? previous.headHash !== 'GENESIS' : !HASH_PATTERN.test(previous.headHash))) {
+    throw new Error('invalid_audit_chain_previous_head');
+  }
   const body = {
     schema: 'ghost-approval-chain-head/v1',
     sequence: head.sequence,
     headHash: head.headHash,
+    previousSequence: previous.sequence,
+    previousHeadHash: previous.headHash,
     anchoredAt: new Date().toISOString(),
     idempotencyKey: `${head.sequence}:${head.headHash}`,
   };
@@ -158,12 +184,18 @@ export async function publishAuditChainHead(
     ack.headHash !== head.headHash ||
     typeof ack.receiptId !== 'string' ||
     !ack.receiptId.trim() ||
-    ack.receiptId.length > 256
+    ack.receiptId.length > 256 ||
+    ack.previousSequence !== previous.sequence ||
+    ack.previousHeadHash !== previous.headHash ||
+    typeof ack.anchoredAt !== 'string' ||
+    !Number.isFinite(Date.parse(ack.anchoredAt))
   ) throw new Error('audit_anchor_ack_mismatch');
   return {
     sequence: head.sequence,
     headHash: head.headHash,
     receiptId: ack.receiptId,
-    anchoredAt: body.anchoredAt,
+    anchoredAt: new Date(ack.anchoredAt).toISOString(),
+    previousSequence: previous.sequence,
+    previousHeadHash: previous.headHash,
   };
 }
