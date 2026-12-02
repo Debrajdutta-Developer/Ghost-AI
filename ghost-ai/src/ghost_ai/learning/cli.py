@@ -93,7 +93,12 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
     corpus = load_corpus(corpus_path)
     config = GPTConfig()
     model, metrics = train_gpt(corpus, config=config, steps=steps)
-    save_gpt_checkpoint(model, output_path)
+    save_gpt_checkpoint(model, output_path, metadata={
+        "model_id": "ghost-tiny-gpt",
+        "training_steps": steps,
+        "seed": 7,
+        "corpus_sha256": hashlib.sha256(Path(corpus_path).read_bytes()).hexdigest(),
+    })
     artifact = Path(output_path)
     manifest = {
         "format_version": 1,
@@ -109,8 +114,6 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
             "parameters": sum(parameter.numel() for parameter in model.parameters()),
         },
         "training": {
-            "steps": steps,
-            "seed": 7,
             "corpus": Path(corpus_path).name,
             "corpus_sha256": hashlib.sha256(Path(corpus_path).read_bytes()).hexdigest(),
             **metrics,
@@ -134,6 +137,7 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "parameters": manifest["architecture"]["parameters"],
         "training_loss": round(metrics["training_loss"], 4),
         "validation_loss": round(metrics["validation_loss"], 4),
+        "test_loss": round(metrics["test_loss"], 4),
         "release_status": "candidate_only",
     }, indent=2))
     return 0
