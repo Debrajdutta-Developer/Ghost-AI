@@ -12,7 +12,7 @@ This roadmap is milestone-based, not a promise of delivery dates. Each phase mus
 **Exit:** reviewed architecture, selected base, reproducible development environment.
 
 ## Phase 1 — Safe user-space prototype
-- [ ] Build a read-only system inspector (OS, kernel, architecture, memory, storage and available package managers).
+- [x] Add a dependency-free, read-only system inspector prototype (`os/prototype/ghostctl.py`); runtime validation on a real Linux host is still pending.
 - [ ] Create a GHOST service supervisor/health endpoint without replacing systemd.
 - [ ] Define versioned local IPC API and capability manifest.
 - [ ] Implement permission-broker prototype with deny-by-default behavior.
