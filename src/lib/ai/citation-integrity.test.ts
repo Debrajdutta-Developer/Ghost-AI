@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { validateCitationIntegrity, verifySourceContent, type KnowledgeSourceRecord } from './citation-integrity.ts';
+import { createKnowledgeSourceSnapshot, validateCitationIntegrity, verifySourceContent, type KnowledgeSourceRecord } from './citation-integrity.ts';
 
 const source: KnowledgeSourceRecord = {
   id: 'nist-ai-rmf',
@@ -63,4 +63,39 @@ test('re-hashes the exact UTF-8 snapshot and detects content changes', () => {
   const snapshot = { ...source, contentSha256: hash };
   assert.equal(verifySourceContent(snapshot, content).valid, true);
   assert.equal(verifySourceContent(snapshot, content + ' changed').valid, false);
+});
+
+
+test('creates a source snapshot with a hash of the exact captured content', () => {
+  const snapshot = createKnowledgeSourceSnapshot({
+    id: 'source-1',
+    title: 'Example source',
+    locator: 'https://example.org/report',
+    publisher: 'Example Publisher',
+    retrievedAt: '2026-12-02T00:00:00.000Z',
+    rightsBasis: 'Licensed for research use',
+    content: 'Captured source text',
+  });
+  assert.equal(snapshot.content, 'Captured source text');
+  assert.equal(verifySourceContent(snapshot.record, snapshot.content).valid, true);
+  assert.equal(snapshot.record.id, 'source-1');
+});
+
+test('rejects source snapshots without a rights basis or with unsafe locators', () => {
+  assert.throws(() => createKnowledgeSourceSnapshot({
+    id: 'source-2',
+    title: 'Example',
+    locator: 'http://example.org/report',
+    retrievedAt: '2026-12-02T00:00:00.000Z',
+    rightsBasis: 'Research permission',
+    content: 'Captured text',
+  }), /HTTPS/);
+  assert.throws(() => createKnowledgeSourceSnapshot({
+    id: 'source-3',
+    title: 'Example',
+    locator: 'https://example.org/report',
+    retrievedAt: '2026-12-02T00:00:00.000Z',
+    rightsBasis: ' ',
+    content: 'Captured text',
+  }), /rightsBasis/);
 });
