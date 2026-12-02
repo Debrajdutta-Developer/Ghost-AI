@@ -113,9 +113,18 @@ export async function runSourceRetrievalWorkflow(
   for (const locator of uniqueLocators) {
     const approvedUrl = validateApprovedLocator(locator, allowedHosts);
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    let timeout: ReturnType<typeof setTimeout>;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort();
+        reject(new Error('Source retrieval timed out.'));
+      }, timeoutMs);
+    });
     try {
-      const retrieved = await options.adapter.retrieve(approvedUrl.toString(), controller.signal);
+      const retrieved = await Promise.race([
+        options.adapter.retrieve(approvedUrl.toString(), controller.signal),
+        timeoutPromise,
+      ]);
       if (retrieved.locator !== approvedUrl.toString()) {
         throw new Error('Retrieval adapter returned a locator that does not match the approved request.');
       }
