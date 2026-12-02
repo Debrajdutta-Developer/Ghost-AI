@@ -26,7 +26,6 @@ from ghost_ai.learning.registry import (
 from ghost_ai.learning.review import export_review_queue
 from ghost_ai.learning.export import export_approved_records
 from ghost_ai.learning.teacher import load_candidates
-from ghost_ai.learning.tiny_gpt import GPTConfig, load_corpus, save_gpt_checkpoint, train_gpt
 
 
 def train_command(dataset_path: str, output_path: str) -> int:
@@ -88,6 +87,9 @@ def train_neural_command(dataset_path: str, output_path: str) -> int:
 
 
 def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
+    # Keep PyTorch optional for users of the non-generative learning tools.
+    from ghost_ai.learning.tiny_gpt import GPTConfig, load_corpus, save_gpt_checkpoint, train_gpt
+
     corpus = load_corpus(corpus_path)
     config = GPTConfig()
     model, metrics = train_gpt(corpus, config=config, steps=steps)
