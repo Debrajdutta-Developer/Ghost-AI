@@ -31,6 +31,27 @@ python -m ghost_ai.learning.cli train \
   --output artifacts/tiny-student-candidate.json
 ```
 
+
+### Train the neural student and produce its weight manifest
+
+```bash
+python -m ghost_ai.learning.cli train-neural \
+  --dataset data/synthetic_learning.jsonl \
+  --output artifacts/neural-student-candidate.json
+```
+
+The end-to-end `pipeline` command also writes
+`neural-student-candidate.json` and
+`neural-student-manifest.json`. The manifest records the exact architecture,
+dataset-manifest hash, train/validation/test counts, held-out metrics, and
+SHA-256 of the weight artifact. CI publishes both files in the
+`ghost-ai-learning-candidate-reports` artifact.
+
+These weights are a small hashed-bag-of-words classifier with a ReLU hidden
+layer and softmax output. They are genuine trained parameters, but they do
+**not** constitute a generative language model or an independently capable
+assistant. They remain candidate-only and are not connected to production.
+
 ### Run tests
 
 ```bash
