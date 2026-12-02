@@ -237,3 +237,35 @@ test('requires a complete HTTPS external audit anchor configuration', () => {
   assert.equal(cfg.approvalAuditAnchorUrl, 'https://anchor.example.test/v1/heads');
   assert.equal(cfg.approvalAuditAnchorToken, 'anchor-token');
 });
+
+
+test('source retrieval is disabled by default and requires an operator rights-basis statement', () => {
+  const disabled = loadServerConfig({});
+  assert.deepEqual(disabled.sourceAllowedHosts, []);
+  assert.equal(disabled.sourceRightsBasis, '');
+
+  assert.throws(() => loadServerConfig({
+    GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
+  }), ConfigurationError);
+
+  const enabled = loadServerConfig({
+    GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov, data.example.org, www.nist.gov',
+    GHOST_SOURCE_RIGHTS_BASIS: 'Public access reviewed by the operator; redistribution not permitted.',
+  });
+  assert.deepEqual(enabled.sourceAllowedHosts, ['www.nist.gov', 'data.example.org']);
+  assert.match(enabled.sourceRightsBasis, /reviewed/);
+});
+
+test('source retrieval configuration rejects wildcards, URLs, invalid hostnames and excessive hosts', () => {
+  const rights = 'Reviewed public access; no redistribution.';
+  for (const invalid of ['*.example.org', 'https://example.org', 'localhost', '127.0.0.1', 'example.org:443']) {
+    assert.throws(() => loadServerConfig({
+      GHOST_SOURCE_ALLOWED_HOSTS: invalid,
+      GHOST_SOURCE_RIGHTS_BASIS: rights,
+    }), ConfigurationError);
+  }
+  assert.throws(() => loadServerConfig({
+    GHOST_SOURCE_ALLOWED_HOSTS: Array.from({ length: 21 }, (_, i) => `host${i}.example.org`).join(','),
+    GHOST_SOURCE_RIGHTS_BASIS: rights,
+  }), ConfigurationError);
+});
