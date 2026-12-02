@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCitationIntegrity, type KnowledgeSourceRecord } from './citation-integrity.ts';
+import { createHash } from 'node:crypto';
+import { validateCitationIntegrity, verifySourceContent, type KnowledgeSourceRecord } from './citation-integrity.ts';
 
 const source: KnowledgeSourceRecord = {
   id: 'nist-ai-rmf',
@@ -53,4 +54,13 @@ test('detects malformed markers and duplicate source IDs', () => {
 test('does not treat reference integrity as proof of claim support', () => {
   const report = validateCitationIntegrity('Claim [[source:nist-ai-rmf]].', [source]);
   assert.ok(report.limitations.some((item) => item.includes('claim-level support')));
+});
+
+
+test('re-hashes the exact UTF-8 snapshot and detects content changes', () => {
+  const content = 'GHOST AI verified source snapshot';
+  const hash = createHash('sha256').update(content, 'utf8').digest('hex');
+  const snapshot = { ...source, contentSha256: hash };
+  assert.equal(verifySourceContent(snapshot, content).valid, true);
+  assert.equal(verifySourceContent(snapshot, content + ' changed').valid, false);
 });
