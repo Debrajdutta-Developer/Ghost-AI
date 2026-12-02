@@ -104,7 +104,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install optional PyTorch training dependency
-        run: python -m pip install -e ".[ml]" pytest
+        run: python -m pip install -e ".[ml]" pytest --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
 
       - name: Test byte tokenizer and Transformer training
         run: pytest tests/test_tiny_gpt.py
