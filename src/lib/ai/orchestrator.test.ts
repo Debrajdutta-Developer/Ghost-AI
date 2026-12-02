@@ -84,3 +84,17 @@ test('cybersecurity keywords trigger the restricted capability gate even under a
   assert.equal(decision.allowed, false);
   assert.equal(decision.capability, 'defensive_cybersecurity');
 });
+
+
+test('automatically selects personas for Bengali tasks without weakening security gates', () => {
+  assert.equal(resolveTaskPersona('আমাকে ধাপে ধাপে বুঝিয়ে দাও', 'QUESTION'), 'professor_tutor');
+  assert.equal(resolveTaskPersona('একটি UI নকশা তৈরি করো', 'QUESTION'), 'designer');
+  assert.equal(resolveTaskPersona('এই Python কোডের বাগ ঠিক করো', 'CODING'), 'developer');
+  assert.equal(resolveTaskPersona('এই বিষয়ে গবেষণা করো', 'RESEARCH'), 'researcher');
+  const restricted = orchestrateTask({
+    input: 'সাইবার নিরাপত্তা নিরীক্ষা করো',
+    intent: 'CYBERSECURITY_DEFENSE',
+  });
+  assert.equal(restricted.allowed, false);
+  assert.equal(restricted.capability, 'defensive_cybersecurity');
+});
