@@ -52,7 +52,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python package and test dependencies
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev,ml]"
 
       - name: Run Python test suite
         run: pytest
@@ -62,6 +62,13 @@ jobs:
           python -m ghost_ai.learning.cli train \
             --dataset data/synthetic_learning.jsonl \
             --output /tmp/ghost-ai-student-candidate.json
+
+      - name: Train tiny decoder-only Transformer candidate
+        run: |
+          python -m ghost_ai.learning.cli train-gpt \
+            --corpus data/synthetic_gpt_corpus.txt \
+            --output /tmp/ghost-ai-tiny-gpt.pt \
+            --steps 120
 
       - name: Build curated dataset manifest
         run: |
@@ -86,6 +93,8 @@ jobs:
             /tmp/ghost-ai-learning-pipeline/student-candidate.json
             /tmp/ghost-ai-learning-pipeline/neural-student-candidate.json
             /tmp/ghost-ai-learning-pipeline/neural-student-manifest.json
+            /tmp/ghost-ai-tiny-gpt.pt
+            /tmp/ghost-ai-tiny-gpt.pt.manifest.json
 
 
   postgres-approval-integration:
