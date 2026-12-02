@@ -151,3 +151,68 @@ export function verifySourceContent(
     actualSha256,
   };
 }
+
+
+export interface KnowledgeSourceSnapshotInput {
+  id: string;
+  title: string;
+  locator: string;
+  publisher?: string;
+  publishedAt?: string;
+  retrievedAt: string;
+  rightsBasis: string;
+  content: string;
+}
+
+export interface KnowledgeSourceSnapshot {
+  record: KnowledgeSourceRecord;
+  content: string;
+}
+
+/**
+ * Creates provenance metadata from the exact content captured by a trusted
+ * retrieval adapter. This function does not fetch URLs or determine copyright
+ * status; the adapter must establish lawful access and provide the rights basis.
+ */
+export function createKnowledgeSourceSnapshot(
+  input: KnowledgeSourceSnapshotInput,
+): KnowledgeSourceSnapshot {
+  const required = [
+    ['id', input.id],
+    ['title', input.title],
+    ['locator', input.locator],
+    ['retrievedAt', input.retrievedAt],
+    ['rightsBasis', input.rightsBasis],
+  ] as const;
+  const missing = required.filter(([, value]) => !value.trim()).map(([name]) => name);
+  if (missing.length > 0) {
+    throw new Error(`Knowledge source is missing required fields: ${missing.join(', ')}`);
+  }
+  if (!isValidLocator(input.locator)) {
+    throw new Error('Knowledge source locator must use HTTPS or the internal ghost: scheme.');
+  }
+  if (!isValidTimestamp(input.retrievedAt)) {
+    throw new Error('Knowledge source retrievedAt must be a valid timestamp.');
+  }
+  if (input.publishedAt && !isValidTimestamp(input.publishedAt)) {
+    throw new Error('Knowledge source publishedAt must be a valid timestamp when supplied.');
+  }
+  if (input.content.length === 0) {
+    throw new Error('Knowledge source content must not be empty.');
+  }
+  if (input.content.length > 2_000_000) {
+    throw new Error('Knowledge source content exceeds the 2 MB character limit.');
+  }
+
+  const record: KnowledgeSourceRecord = {
+    id: input.id.trim(),
+    title: input.title.trim(),
+    locator: input.locator.trim(),
+    publisher: input.publisher?.trim() || undefined,
+    publishedAt: input.publishedAt,
+    retrievedAt: input.retrievedAt,
+    contentSha256: createHash('sha256').update(input.content, 'utf8').digest('hex'),
+    rightsBasis: input.rightsBasis.trim(),
+  };
+  return { record, content: input.content };
+}
