@@ -243,6 +243,7 @@ def save_gpt_checkpoint(
         "architecture": asdict(model.config),
         "state_dict": model.state_dict(),
         "release_status": "candidate_only",
+        "metadata": metadata or {},
     }, destination)
 
 
