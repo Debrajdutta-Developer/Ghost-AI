@@ -113,7 +113,7 @@ export async function runSourceRetrievalWorkflow(
   for (const locator of uniqueLocators) {
     const approvedUrl = validateApprovedLocator(locator, allowedHosts);
     const controller = new AbortController();
-    let timeout: ReturnType<typeof setTimeout>;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timeout = setTimeout(() => {
         controller.abort();
@@ -133,7 +133,7 @@ export async function runSourceRetrievalWorkflow(
       }
       snapshots.push(createKnowledgeSourceSnapshot(retrieved));
     } finally {
-      clearTimeout(timeout);
+      if (timeout !== undefined) clearTimeout(timeout);
     }
   }
 
