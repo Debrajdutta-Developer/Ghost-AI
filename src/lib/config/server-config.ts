@@ -46,6 +46,8 @@ export interface ServerConfig {
   approvalDatabaseUrl?: string;
   approvalAuditAnchorUrl?: string;
   approvalAuditAnchorToken?: string;
+  sourceAllowedHosts: readonly string[];
+  sourceRightsBasis: string;
 }
 
 function parsePositiveInt(
@@ -153,6 +155,25 @@ export function loadServerConfig(
     DEFAULT_FREEMODEL_BASE_URL,
   );
 
+  const sourceAllowedHosts = [...new Set(
+    (env.GHOST_SOURCE_ALLOWED_HOSTS || '')
+      .split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
+  )];
+  if (sourceAllowedHosts.length > 20 || sourceAllowedHosts.some((host) =>
+    host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(host),
+  )) {
+    throw new ConfigurationError('GHOST_SOURCE_ALLOWED_HOSTS must contain up to 20 exact public DNS hostnames.');
+  }
+  const sourceRightsBasis = env.GHOST_SOURCE_RIGHTS_BASIS?.trim() || '';
+  if (sourceAllowedHosts.length > 0 && sourceRightsBasis.length < 12) {
+    throw new ConfigurationError('GHOST_SOURCE_RIGHTS_BASIS must explain the reviewed access/reuse basis when source hosts are enabled.');
+  }
+  if (sourceRightsBasis.length > 500) {
+    throw new ConfigurationError('GHOST_SOURCE_RIGHTS_BASIS must not exceed 500 characters.');
+  }
+
   const approvalDatabaseUrl = env.GHOST_APPROVAL_DATABASE_URL?.trim() || undefined;
   const approvalAuditAnchorUrl = env.GHOST_APPROVAL_ANCHOR_URL?.trim() || undefined;
   const approvalAuditAnchorToken = readSecret(env.GHOST_APPROVAL_ANCHOR_TOKEN, ['YOUR_APPROVAL_AUDIT_ANCHOR_TOKEN']);
@@ -238,5 +259,7 @@ export function loadServerConfig(
     approvalDatabaseUrl,
     approvalAuditAnchorUrl,
     approvalAuditAnchorToken,
+    sourceAllowedHosts,
+    sourceRightsBasis,
   };
 }
