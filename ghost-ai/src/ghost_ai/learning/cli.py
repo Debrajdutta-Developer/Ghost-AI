@@ -197,7 +197,7 @@ def pipeline_command(dataset_path: str, output_dir: str) -> int:
         ],
     }
     neural_manifest_path.write_text(
-        json.dumps(neural_manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(neural_manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
