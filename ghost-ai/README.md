@@ -58,3 +58,8 @@ model, or promote a model. See
 [the ingestion and review guide](docs/teacher-answer-ingestion.md).
 
 Run the complete test suite with `pytest` from this directory.
+
+
+## Federated-learning research simulation
+
+A reproducible, synthetic FedAvg experiment now compares centralized and federated logistic-regression baselines under label-skewed client shards. It reports held-out accuracy and approximate communication volume. It is explicitly a plaintext simulation, **not MPC, secure aggregation, differential privacy, or a privacy guarantee**. See [the experiment method and limits](docs/federated-learning-simulation.md).
