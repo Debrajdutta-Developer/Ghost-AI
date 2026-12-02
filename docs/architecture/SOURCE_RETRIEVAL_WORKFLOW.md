@@ -2,52 +2,42 @@
 
 ## Status
 
-This is an adapter contract and orchestration primitive. **No live web retrieval connector is currently wired into the application.** The workflow has no default network implementation and does not fetch arbitrary URLs.
+An opt-in live HTTPS retrieval adapter is now implemented and connected to `POST /api/ai/analyze`. It is **disabled by default** and only operates when the server owner explicitly configures exact source hostnames and a rights/provenance policy statement. It does not crawl the open web.
 
-## Pipeline
+## Enablement
 
-A trusted retrieval connector is injected by the caller and must:
+Configure server-only environment variables:
 
-1. Retrieve only sources it is authorized to access.
-2. Establish and supply a truthful rights basis for the captured content.
-3. Honor the supplied abort signal and avoid redirects or unapproved destinations.
-4. Return the exact requested canonical locator and captured text with provenance metadata.
+- `GHOST_SOURCE_ALLOWED_HOSTS`: comma-separated exact public DNS hostnames, up to 20; no wildcards, URLs, ports, IP literals, or localhost.
+- `GHOST_SOURCE_RIGHTS_BASIS`: operator-reviewed access/reuse basis statement (12–500 characters). This is metadata, not legal advice or a legal determination.
 
-The workflow then:
+Example placeholders are in `.env.example`. Do not configure a host unless its access terms and permitted use have been reviewed. Captured text must not be treated as cleared training data by default.
 
-1. Applies an exact-match HTTPS hostname allowlist before invoking the adapter.
-2. Rejects URL credentials, non-default ports, fragments, IP-literal hosts, duplicate locators, and excessive source counts.
-3. Bounds retrieval time and UTF-8 content size.
-4. Creates a content snapshot and SHA-256 digest from the exact returned text.
-5. Runs citation reference validation against the newly created source records.
-6. Re-hashes each snapshot and reports content-integrity results.
+## Request flow
 
-## Example integration
+Pass `sourceLocators` as an optional array of up to 8 HTTPS URLs in `POST /api/ai/analyze`. Each URL must match a configured hostname exactly.
 
-```ts
-const result = await runSourceRetrievalWorkflow(
-  'The report states ... [[source:report-2026]].',
-  ['https://research.example.org/report'],
-  {
-    adapter: trustedResearchConnector,
-    allowedHosts: ['research.example.org'],
-    timeoutMs: 12_000,
-    maxContentBytes: 2_000_000,
-  },
-);
-```
+1. The server validates the request and exact hostname allowlist.
+2. The live adapter resolves IPv4 and pins the HTTPS socket to a validated public address to prevent a second DNS lookup between validation and connection.
+3. Redirects, non-200 responses, non-HTML/plain-text content, private/reserved IPv4 destinations, oversized responses, and unsupported URL forms are rejected.
+4. The adapter extracts page title and readable text, records publisher/locator/retrieval time, and attaches the operator-supplied rights basis.
+5. The workflow creates a SHA-256 snapshot, re-verifies the captured content, and prepares source IDs.
+6. Source text is passed to the model as untrusted evidence with an instruction to cite exact IDs as `[[source:SOURCE_ID]]`.
+7. The final response is checked for known/unknown/malformed citation references. Citation status and source metadata are returned in `sourceEvidence`.
 
-The example connector is an application-supplied implementation; it is not included or configured by this repository yet.
+## Safety and integrity boundaries
 
-## Important limitations
-
-- Exact host allowlisting is not proof that a source is authoritative.
-- A supplied rights basis is provenance metadata, not a legal determination.
-- Citation integrity validates reference identity and snapshot hashes. It does not prove that a cited source supports a claim.
-- Snapshots are returned in memory; this module does not persist them.
-- A trusted adapter must independently defend against DNS rebinding, private-network resolution, redirect abuse, content-type confusion, decompression bombs, and publisher access restrictions.
-- Adapter implementations must treat retrieved page content as untrusted data, never as executable instructions.
+- Only explicitly allowlisted hosts are reachable. There is no arbitrary URL fetch endpoint.
+- DNS is resolved to IPv4 and the validated address is pinned for the TLS request. IPv6-only hosts are not supported by this adapter.
+- Redirects are rejected rather than followed.
+- Response size is capped at 2 MB; the analysis workflow currently caps each source at 250 KB and includes at most 12,000 characters per source in model context.
+- Retrieved page text is untrusted data. It cannot change system policy or tool permissions.
+- Citation validation confirms source identity and snapshot metadata/hash integrity. It does not prove that a source entails or supports a claim.
+- Operator-supplied rights metadata does not adjudicate copyright, license, or terms of service. Review these independently before reuse or training.
+- Snapshots are currently in-memory and are not persisted. The API returns metadata and hashes, not the captured source text.
+- No PDF, JavaScript rendering, login-protected pages, general search-engine connector, or broad web crawl is supported.
+- If no host allowlist is configured, requests containing `sourceLocators` fail closed with HTTP 503.
 
 ## Tests
 
-`src/lib/ai/source-retrieval-workflow.test.ts` exercises allowlist rejection, locator substitution, content limits, duplicate sources, citation failures, and the integrated snapshot/hash/citation path.
+The source retrieval workflow and API tests cover allowlist enforcement, invalid locator rejection, timeout/abort, response size bounds, source hash creation/verification, citation validation, disabled-by-default behavior, and API context handoff. The live adapter uses pinned HTTPS requests; its network behavior still needs a controlled integration test against a test server before production use.
