@@ -13,6 +13,17 @@ GHOST AI is a modular research intelligence platform built with React, TypeScrip
 - **Defensive Security Guardrails (`src/lib/security/policy.ts`)**: Rejects hardcoded secrets, prohibits offensive cybersecurity/malware intents, requires explicit authorization references for defensive cybersecurity research, enforces timeouts and sanitized error responses, and redacts sensitive fields in logs.
 - **Preserved Python Foundation (`ghost-ai/`)**: Retains the Milestone 1 Python 3.12+ Pydantic models and pytest test suite as a standalone subproject for future scientific compute integration.
 
+## GHOST OS (Linux-based platform track)
+
+GHOST OS is being developed as a Linux-based computing ecosystem, not a Linux replacement. The initial strategy preserves upstream Linux kernel, drivers, systemd, desktop protocols and existing application ecosystems while adding optional GHOST-native platform services.
+
+- [OS overview](os/README.md)
+- [System architecture](os/ARCHITECTURE.md)
+- [Compatibility contract](os/COMPATIBILITY.md)
+- [Engineering roadmap](os/ROADMAP.md)
+
+Current status: architecture baseline only; no bootable image or installer exists yet. The first implementation milestone is a safe, read-only user-space prototype.
+
 ## Quick Start
 
 1. **Configure environment variables** (copy `.env.example` to `.env` for local development; never commit `.env`):
