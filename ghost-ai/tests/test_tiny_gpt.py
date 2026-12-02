@@ -31,7 +31,9 @@ def test_training_checkpoint_and_generation(tmp_path: Path) -> None:
     model, metrics = train_gpt(corpus, config=config, steps=2, batch_size=2)
     assert metrics["training_loss"] > 0
     path = tmp_path / "tiny-gpt.pt"
-    save_gpt_checkpoint(model, path)
+    save_gpt_checkpoint(model, path, metadata={"test_provenance": "unit-test"})
+    payload = torch.load(path, map_location="cpu", weights_only=True)
+    assert payload["metadata"]["test_provenance"] == "unit-test"
     restored = load_gpt_checkpoint(path)
     output = restored.generate("GHOST", max_new_tokens=8, top_k=8)
     assert output.startswith("GHOST")
