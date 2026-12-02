@@ -233,7 +233,9 @@ def train_gpt(
     }
 
 
-def save_gpt_checkpoint(\n    model: GhostTinyGPT, path: str | Path, *, metadata: dict[str, object] | None = None\n) -> None:
+def save_gpt_checkpoint(
+    model: GhostTinyGPT, path: str | Path, *, metadata: dict[str, object] | None = None
+) -> None:
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
