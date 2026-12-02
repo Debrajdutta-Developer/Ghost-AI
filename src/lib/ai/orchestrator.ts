@@ -30,15 +30,15 @@ export interface OrchestrationDecision {
   reason: string;
 }
 
-const DESIGN_PATTERN = /\b(design|visual design|ui|ux|wireframe|mockup|layout|branding|logo|prototype)\b/i;
-const TUTOR_PATTERN = /\b(teach|explain|lesson|learn|study|tutor|professor|step by step|what is|how does)\b/i;
-const CODING_PATTERN = /\b(code|debug|bug|refactor|typescript|javascript|python|sql|api|implement|compile|function|class)\b/i;
+const DESIGN_PATTERN = /\b(design|visual design|ui|ux|wireframe|mockup|layout|branding|logo|prototype)\b|নকশা তৈরি|ইউআই ডিজাইন|ইউএক্স ডিজাইন|লোগো তৈরি/i;
+const TUTOR_PATTERN = /\b(teach|explain|lesson|learn|study|tutor|professor|step by step|what is|how does)\b|শেখাও|শেখাও আমাকে|বুঝিয়ে দাও|ব্যাখ্যা কর|পড়াও|ধাপে ধাপে|কীভাবে কাজ করে/i;
+const CODING_PATTERN = /\b(code|debug|bug|refactor|typescript|javascript|python|sql|api|implement|compile|function|class)\b|কোড|বাগ|ডিবাগ|প্রোগ্রাম|ফাংশন তৈরি/i;
 const CYBER_DOMAIN: ResearchDomain = 'cybersecurity_defense';
-const CYBER_RELATED = /\b(cybersecurity|cyber security|penetration test|pentest|vulnerability|exploit|intrusion detection|network security|endpoint security|threat hunting|incident response|malware|ransomware|credential attack|security audit|security assessment)\b/i;
+const CYBER_RELATED = /\b(cybersecurity|cyber security|penetration test|pentest|vulnerability|exploit|intrusion detection|network security|endpoint security|threat hunting|incident response|malware|ransomware|credential attack|security audit|security assessment)\b|সাইবার নিরাপত্তা|নিরাপত্তা নিরীক্ষা|দুর্বলতা মূল্যায়ন|অনুপ্রবেশ শনাক্ত|ঘটনা প্রতিক্রিয়া|নেটওয়ার্ক নিরাপত্তা/i;
 
 export function resolveTaskPersona(input: string, intent: ConversationIntent): TaskPersona {
   if (intent === 'CYBERSECURITY_DEFENSE' || CYBER_RELATED.test(input)) return 'cybersecurity_research';
-  if (intent === 'CODING') return 'developer';
+  if (intent === 'CODING' || CODING_PATTERN.test(input)) return 'developer';
   if (DESIGN_PATTERN.test(input)) return 'designer';
   if (TUTOR_PATTERN.test(input)) return 'professor_tutor';
   if (
