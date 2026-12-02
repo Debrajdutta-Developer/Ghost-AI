@@ -1,0 +1,29 @@
+GHOST AI is an experimental research system.
+Reliable research begins with a clear question and measurable objectives.
+A hypothesis should be falsifiable and should identify what evidence could reject it.
+Evidence must be separated from assumptions, opinions, and unsupported claims.
+Every source needs provenance, a publication date, and a record of its limitations.
+A citation must point to a real source that supports the statement.
+If a source cannot be verified, the system must say so.
+Scientific experiments require controls, repeatable procedures, and recorded measurements.
+A result is not proof merely because several language models agree.
+Independent verification helps detect mistakes and hidden assumptions.
+A good researcher searches for counterexamples and competing explanations.
+Uncertainty should be reported honestly rather than hidden behind confident wording.
+Software engineering depends on tests, code review, clear interfaces, and reproducible builds.
+A secure system uses least privilege and denies access by default.
+Sensitive information must not be copied into public training datasets.
+Training examples require permission, rights clearance, and documented provenance.
+A model checkpoint stores learned numerical parameters and architecture metadata.
+A tokenizer converts text into a sequence of tokens that a model can process.
+A decoder-only transformer predicts the next token from earlier tokens.
+Causal attention prevents a token from reading future tokens during training.
+The training objective compares predicted next-token probabilities with known targets.
+Validation data measures progress without updating the model parameters.
+A held-out test set estimates performance on unseen examples.
+Small experimental models have limited knowledge and can produce incorrect text.
+A model should communicate uncertainty and request verification when evidence is weak.
+GHOST AI treats external model answers as candidates, not as ground truth.
+Human reviewers must approve datasets and production model releases.
+Reproducibility requires recording code versions, data hashes, settings, and metrics.
+A safe research assistant helps people learn, investigate, and build responsibly.
