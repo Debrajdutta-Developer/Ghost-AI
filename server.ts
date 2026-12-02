@@ -243,6 +243,7 @@ export function createApiApp(
     try {
       let researchContext = contextSummary;
       let sourceSnapshots: Awaited<ReturnType<typeof runSourceRetrievalWorkflow>>['snapshots'] = [];
+      let sourceContentIntegrity: Array<{ sourceId: string; valid: boolean }> = [];
       if (sourceLocators.length > 0) {
         if (!dependencies.retrievalAdapter) {
           res.status(503).json({ error: 'Live source retrieval is not configured for this server.' });
@@ -255,6 +256,7 @@ export function createApiApp(
           maxContentBytes: 250_000,
         });
         sourceSnapshots = retrieval.snapshots;
+        sourceContentIntegrity = retrieval.contentIntegrity;
         const evidenceContext = retrieval.snapshots.map((snapshot) =>
           [
             `SOURCE ID: ${snapshot.record.id}`,
@@ -310,16 +312,12 @@ export function createApiApp(
           ...(result.counterarguments ?? []),
         ].join('\\n');
         const citationIntegrity = validateCitationIntegrity(answerText, sourceSnapshots.map((snapshot) => snapshot.record));
-        const contentIntegrity = sourceSnapshots.map((snapshot) => ({
-          sourceId: snapshot.record.id,
-          valid: true,
-        }));
         res.json({
           ...result,
           sourceEvidence: {
             sources: sourceSnapshots.map((snapshot) => snapshot.record),
             citationIntegrity,
-            contentIntegrity,
+            contentIntegrity: sourceContentIntegrity,
             limitations: [
               'Citation validation checks reference identity and snapshot hashes, not claim-level entailment.',
               'The configured rights basis is operator-supplied metadata, not a legal determination.',
