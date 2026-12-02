@@ -143,6 +143,25 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
     return 0
 
 
+
+def generate_gpt_command(
+    checkpoint_path: str, prompt: str, max_new_tokens: int,
+    temperature: float, top_k: int, seed: int,
+) -> int:
+    # Keep PyTorch optional unless this command is selected.
+    from ghost_ai.learning.tiny_gpt import load_gpt_checkpoint
+
+    model = load_gpt_checkpoint(checkpoint_path)
+    print(model.generate(
+        prompt,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        top_k=top_k,
+        seed=seed,
+    ))
+    return 0
+
+
 def manifest_command(dataset_path: str, output_path: str) -> int:
     report = build_manifest(dataset_path, output_path)
     print(json.dumps(report, indent=2))
@@ -327,6 +346,14 @@ def main() -> int:
     gpt_parser.add_argument("--output", required=True, help="Candidate checkpoint path")
     gpt_parser.add_argument("--steps", type=int, default=120, help="Training steps (default: 120)")
 
+    generate_parser = subparsers.add_parser("generate-gpt", help="Generate text from a saved GHOST Tiny GPT checkpoint")
+    generate_parser.add_argument("--checkpoint", required=True, help="Trained candidate checkpoint")
+    generate_parser.add_argument("--prompt", required=True, help="Text prompt")
+    generate_parser.add_argument("--max-new-tokens", type=int, default=80)
+    generate_parser.add_argument("--temperature", type=float, default=0.8)
+    generate_parser.add_argument("--top-k", type=int, default=40)
+    generate_parser.add_argument("--seed", type=int, default=7)
+
     manifest_parser = subparsers.add_parser("manifest", help="Create a curated dataset manifest")
     manifest_parser.add_argument("--dataset", required=True, help="Path to approved JSONL dataset")
     manifest_parser.add_argument("--output", required=True, help="Path for manifest JSON")
@@ -356,6 +383,11 @@ def main() -> int:
         return train_neural_command(args.dataset, args.output)
     if args.command == "train-gpt":
         return train_gpt_command(args.corpus, args.output, args.steps)
+    if args.command == "generate-gpt":
+        return generate_gpt_command(
+            args.checkpoint, args.prompt, args.max_new_tokens,
+            args.temperature, args.top_k, args.seed,
+        )
     if args.command == "manifest":
         return manifest_command(args.dataset, args.output)
     if args.command == "pipeline":
