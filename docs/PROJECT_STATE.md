@@ -683,3 +683,8 @@ Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 - Commits: `cc19bb9b7646454d9e59c7c0eb3047e3ea0ce11c` (guide), `2385f8fa54367743090649cd5f20cece9a74ac34` (review packet link).
 - These documentation commits require their own CI validation. Do not reuse an earlier green run as evidence for these commits.
 - No production database, identity provider, external anchor provider, signing key or credentials were used or configured. No independent review has been performed and no privileged cybersecurity execution is enabled.
+
+
+## 2026-12-02 — First federated-learning experiment
+
+Added a deterministic, dependency-free FedAvg simulation over synthetic non-IID client shards, a centralized baseline, held-out evaluation, approximate update/raw-data byte accounting, and tests. The experiment explicitly reports `cryptographic_privacy: false` and `research_simulation_only`; it is not an MPC/SMC implementation and makes no privacy guarantee. Method, limitations, and research gates are documented in `ghost-ai/docs/federated-learning-simulation.md`. CI validation is pending for the new commits.
