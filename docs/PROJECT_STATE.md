@@ -688,3 +688,13 @@ Commit: `741ab171daec9e2d92e8fcec53da6c04d664d5ea`.
 ## 2026-12-02 — First federated-learning experiment
 
 Added a deterministic, dependency-free FedAvg simulation over synthetic non-IID client shards, a centralized baseline, held-out evaluation, approximate update/raw-data byte accounting, and tests. The experiment explicitly reports `cryptographic_privacy: false` and `research_simulation_only`; it is not an MPC/SMC implementation and makes no privacy guarantee. Method, limitations, and research gates are documented in `ghost-ai/docs/federated-learning-simulation.md`. CI validation is pending for the new commits.
+
+## GHOST OS track (started 2026-12-02)
+
+GHOST OS is a Linux-based ecosystem track, not a Linux replacement. The first phase keeps the upstream Linux kernel and standard user-space interfaces, then adds optional GHOST platform services. Architecture baseline files:
+- `os/README.md`
+- `os/ARCHITECTURE.md`
+- `os/COMPATIBILITY.md`
+- `os/ROADMAP.md`
+
+Status: design baseline only. No bootable image, installer, custom kernel, desktop shell or platform daemon has been implemented. Next engineering milestone: choose a base distribution and desktop shell through a documented comparison, then implement a read-only system inspector and a deny-by-default capability API. Initial prototype must not modify bootloader, partitions, kernel or user data. The OS must remain usable offline and without GHOST AI. Do not claim universal Linux compatibility; compatibility must be tested and published per release.
