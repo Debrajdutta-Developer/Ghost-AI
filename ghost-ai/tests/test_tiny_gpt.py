@@ -36,3 +36,29 @@ def test_training_checkpoint_and_generation(tmp_path: Path) -> None:
     output = restored.generate("GHOST", max_new_tokens=8, top_k=8)
     assert output.startswith("GHOST")
     assert path.stat().st_size > 0
+
+
+
+def test_causal_attention_does_not_read_future_tokens() -> None:
+    model = GhostTinyGPT(GPTConfig(context_length=16, d_model=16, n_heads=4, n_layers=1))
+    model.eval()
+    first = torch.randint(0, 256, (1, 12))
+    changed = first.clone()
+    changed[:, 7:] = (changed[:, 7:] + 37) % 256
+    first_logits, _ = model(first)
+    changed_logits, _ = model(changed)
+    assert torch.allclose(first_logits[:, :7], changed_logits[:, :7], atol=1e-6)
+
+
+def test_training_reports_separate_held_out_test_metrics() -> None:
+    corpus = torch.tensor(ByteTokenizer().encode(
+        ("Evidence requires provenance. Experiments need controls. " * 100)
+    ))
+    config = GPTConfig(context_length=16, d_model=16, n_heads=4, n_layers=1)
+    _, metrics = train_gpt(corpus, config=config, steps=2, batch_size=2, seed=19)
+    assert metrics["training_bytes"] > metrics["validation_bytes"] > 0
+    assert metrics["test_bytes"] == metrics["validation_bytes"]
+    assert metrics["training_loss"] > 0
+    assert metrics["validation_loss"] > 0
+    assert metrics["test_loss"] > 0
+    assert metrics["seed"] == 19
