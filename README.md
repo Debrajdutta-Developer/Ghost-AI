@@ -24,6 +24,10 @@ GHOST OS is being developed as a Linux-based computing ecosystem, not a Linux re
 
 Current status: architecture baseline only; no bootable image or installer exists yet. The first implementation milestone is a safe, read-only user-space prototype.
 
+## Frontier Research Roadmap
+
+- [GHOST AI Frontier Research Intelligence roadmap](docs/architecture/GHOST_AI_FRONTIER_RESEARCH_ROADMAP.md) — product vision, research lifecycle, teacher–student learning, federated learning, evaluation and security boundaries.
+
 ## Quick Start
 
 1. **Configure environment variables** (copy `.env.example` to `.env` for local development; never commit `.env`):
