@@ -118,3 +118,28 @@ test('surfaces missing and malformed citations instead of silently accepting the
   assert.deepEqual(result.citationReport.unknownCitationIds, ['unknown']);
   assert.equal(result.citationReport.malformedCitationCount, 1);
 });
+
+
+test('aborts and rejects adapters that exceed the configured timeout', async () => {
+  let observedAbort = false;
+  const slowAdapter: KnowledgeRetrievalAdapter = {
+    async retrieve(_requestedLocator, signal) {
+      await new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => {
+          observedAbort = true;
+          resolve();
+        }, { once: true });
+      });
+      throw new Error('adapter aborted');
+    },
+  };
+  await assert.rejects(
+    runSourceRetrievalWorkflow('Claim.', [locator], {
+      adapter: slowAdapter,
+      allowedHosts: ['www.nist.gov'],
+      timeoutMs: 500,
+    }),
+    /timed out/,
+  );
+  assert.equal(observedAbort, true);
+});
