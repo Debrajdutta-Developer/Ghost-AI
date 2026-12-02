@@ -84,10 +84,23 @@ python -m ghost_ai.learning.cli train-gpt \
 ```
 
 The command writes a PyTorch checkpoint and a JSON manifest containing the
-architecture, parameter count, corpus SHA-256, training/validation losses,
-and checkpoint SHA-256. The CI workflow runs the same bounded experiment and
-publishes both candidate files. All model artifacts remain
-`candidate_only`; no automatic production promotion occurs.
+architecture, parameter count, corpus SHA-256, separate training/validation/
+test losses and bits-per-byte metrics, and checkpoint SHA-256. The CI workflow
+runs the bounded experiment and publishes both candidate files. All model
+artifacts remain `candidate_only`; no automatic production promotion occurs.
+
+Generate a short sample from a trained checkpoint:
+
+```bash
+python -m ghost_ai.learning.cli generate-gpt \
+  --checkpoint artifacts/ghost-tiny-gpt.pt \
+  --prompt "Reliable research requires" \
+  --max-new-tokens 80
+```
+
+The model repeats the prompt and continues it. Its synthetic-corpus training
+means generated text is only a demonstration and must not be treated as
+reliable factual output.
 
 ## Teacher-answer intake and review
 
