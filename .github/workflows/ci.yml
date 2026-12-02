@@ -116,6 +116,13 @@ jobs:
             --output /tmp/ghost-ai-tiny-gpt.pt \
             --steps 120
 
+      - name: Smoke-test local text generation from checkpoint
+        run: |
+          python -m ghost_ai.learning.cli generate-gpt \
+            --checkpoint /tmp/ghost-ai-tiny-gpt.pt \
+            --prompt "Reliable research requires" \
+            --max-new-tokens 16
+
       - name: Upload generative model candidate
         uses: actions/upload-artifact@v4
         with:
