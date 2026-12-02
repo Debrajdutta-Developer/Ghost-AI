@@ -92,9 +92,14 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         BytePairTokenizer, GPTConfig, save_gpt_checkpoint, train_gpt,
     )
 
+    import torch
+
     raw_corpus = Path(corpus_path).read_text(encoding="utf-8")
-    tokenizer = BytePairTokenizer.train(raw_corpus, vocab_size=320)
-    corpus = __import__("torch").tensor(tokenizer.encode(raw_corpus), dtype=__import__("torch").long)
+    # Fit tokenizer merges on the training prefix only; held-out text must not
+    # influence vocabulary construction.
+    tokenizer_training_text = raw_corpus[:int(len(raw_corpus) * 0.8)]
+    tokenizer = BytePairTokenizer.train(tokenizer_training_text, vocab_size=320)
+    corpus = torch.tensor(tokenizer.encode(raw_corpus), dtype=torch.long)
     config = GPTConfig(vocab_size=tokenizer.vocab_size)
     model, metrics = train_gpt(corpus, config=config, steps=steps, tokenizer=tokenizer)
     save_gpt_checkpoint(model, output_path, metadata={
