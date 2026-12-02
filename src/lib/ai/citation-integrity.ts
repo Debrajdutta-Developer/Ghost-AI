@@ -188,6 +188,13 @@ export function createKnowledgeSourceSnapshot(
   if (missing.length > 0) {
     throw new Error(`Knowledge source is missing required fields: ${missing.join(', ')}`);
   }
+  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(input.id.trim())) {
+    throw new Error('Knowledge source id must use 1–120 citation-safe characters.');
+  }
+  if (input.title.trim().length > 240 || (input.publisher?.trim().length ?? 0) > 160 ||
+      input.locator.trim().length > 2048 || input.rightsBasis.trim().length > 500) {
+    throw new Error('Knowledge source metadata exceeds an allowed field length.');
+  }
   if (!isValidLocator(input.locator)) {
     throw new Error('Knowledge source locator must use HTTPS or the internal ghost: scheme.');
   }
@@ -200,8 +207,8 @@ export function createKnowledgeSourceSnapshot(
   if (input.content.length === 0) {
     throw new Error('Knowledge source content must not be empty.');
   }
-  if (input.content.length > 2_000_000) {
-    throw new Error('Knowledge source content exceeds the 2 MB character limit.');
+  if (Buffer.byteLength(input.content, 'utf8') > 2_000_000) {
+    throw new Error('Knowledge source content exceeds the 2 MB UTF-8 byte limit.');
   }
 
   const record: KnowledgeSourceRecord = {
