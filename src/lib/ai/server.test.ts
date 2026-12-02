@@ -5,6 +5,7 @@ import { createApiApp } from '../../../server';
 import { loadServerConfig } from '../config/server-config';
 import type { AIProvider, AIResearchRequest, AIResearchResponse } from './provider';
 import type { ApiDependencies } from '../../../server';
+import type { KnowledgeRetrievalAdapter } from './source-retrieval-workflow.ts';
 
 function makeProvider(onAnalyze: (request: AIResearchRequest) => void): AIProvider {
   return {
@@ -280,4 +281,89 @@ test('institutional identity rejects a tenant outside the server allowlist befor
     assert.equal(response.status, 403);
     assert.equal(providerCalls, 0);
   }, institutionalEnv, dependencies);
+});
+
+
+test('research analysis can retrieve allowlisted sources, pass snapshots to the model and validate citations', async () => {
+  let receivedContext = '';
+  const provider = makeProvider((request) => { receivedContext = request.contextSummary; });
+  const retrievalAdapter: KnowledgeRetrievalAdapter = {
+    async retrieve(locator) {
+      return {
+        id: 'source-nist-1',
+        title: 'NIST Research Note',
+        locator,
+        publisher: 'NIST',
+        retrievedAt: new Date().toISOString(),
+        rightsBasis: 'Test-only reviewed source policy; no redistribution.',
+        content: 'A captured research passage for the model context.',
+      };
+    },
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Summarize this research source',
+        domain: 'ai_ml',
+        mode: 'critique_evidence',
+        contextSummary: 'Existing research notes.',
+        sourceLocators: ['https://www.nist.gov/ai/rmf'],
+      }),
+    });
+    const payload = await response.json() as {
+      sourceEvidence?: {
+        sources: Array<{ id: string; contentSha256: string }>;
+        citationIntegrity: { status: string; unknownCitationIds: string[] };
+        contentIntegrity: Array<{ sourceId: string; valid: boolean }>;
+      };
+    };
+    assert.equal(response.status, 200);
+    assert.match(receivedContext, /A captured research passage/);
+    assert.match(receivedContext, /\[\[source:source-nist-1\]\]/);
+    assert.equal(payload.sourceEvidence?.sources[0]?.id, 'source-nist-1');
+    assert.match(payload.sourceEvidence?.sources[0]?.contentSha256 ?? '', /^[a-f0-9]{64}$/);
+    assert.equal(payload.sourceEvidence?.citationIntegrity.status, 'ungrounded');
+    assert.deepEqual(payload.sourceEvidence?.contentIntegrity, [{ sourceId: 'source-nist-1', valid: true }]);
+  }, {}, { retrievalAdapter });
+});
+
+test('source retrieval request fails closed when no live adapter is configured', async () => {
+  const provider = makeProvider(() => undefined);
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Research this source',
+        domain: 'ai_ml',
+        mode: 'critique_evidence',
+        sourceLocators: ['https://www.nist.gov/ai/rmf'],
+      }),
+    });
+    assert.equal(response.status, 503);
+  });
+});
+
+test('source retrieval rejects malformed and excessive locator lists before provider execution', async () => {
+  let providerCalls = 0;
+  const provider = makeProvider(() => { providerCalls += 1; });
+  await withServer(provider, async (baseUrl) => {
+    for (const sourceLocators of ['https://www.nist.gov', Array.from({ length: 9 }, (_, i) => `https://www.nist.gov/${i}`)]) {
+      const response = await fetch(baseUrl + '/api/ai/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          taskQuestion: 'Research this source',
+          domain: 'ai_ml',
+          mode: 'critique_evidence',
+          sourceLocators,
+        }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(providerCalls, 0);
+  });
 });
