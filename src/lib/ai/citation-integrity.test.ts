@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateCitationIntegrity, type KnowledgeSourceRecord } from './citation-integrity.ts';
+
+const source: KnowledgeSourceRecord = {
+  id: 'nist-ai-rmf',
+  title: 'AI Risk Management Framework',
+  locator: 'https://www.nist.gov/itl/ai-risk-management-framework',
+  publisher: 'NIST',
+  retrievedAt: '2026-12-02T00:00:00.000Z',
+  contentSha256: 'a'.repeat(64),
+  rightsBasis: 'Public government publication; reuse subject to source terms.',
+};
+
+test('accepts a citation whose source identity and provenance metadata are complete', () => {
+  const report = validateCitationIntegrity(
+    'The framework describes risk management practices [[source:nist-ai-rmf]].',
+    [source],
+  );
+  assert.equal(report.status, 'grounded');
+  assert.deepEqual(report.validatedSourceIds, ['nist-ai-rmf']);
+  assert.deepEqual(report.unknownCitationIds, []);
+});
+
+test('rejects citations that refer to unknown source IDs', () => {
+  const report = validateCitationIntegrity('Claim [[source:missing-paper]].', [source]);
+  assert.equal(report.status, 'invalid');
+  assert.deepEqual(report.unknownCitationIds, ['missing-paper']);
+});
+
+test('marks answers without citations as ungrounded', () => {
+  const report = validateCitationIntegrity('A factual answer without references.', [source]);
+  assert.equal(report.status, 'ungrounded');
+});
+
+test('marks incomplete provenance as partial rather than verified', () => {
+  const incomplete = { ...source, rightsBasis: '', contentSha256: 'not-a-hash' };
+  const report = validateCitationIntegrity('Claim [[source:nist-ai-rmf]].', [incomplete]);
+  assert.equal(report.status, 'partial');
+  assert.deepEqual(report.missingMetadata[0].fields, ['contentSha256', 'rightsBasis']);
+});
+
+test('detects malformed markers and duplicate source IDs', () => {
+  const report = validateCitationIntegrity(
+    'Claim [[source:nist-ai-rmf]] and malformed [[source:',
+    [source, source],
+  );
+  assert.equal(report.status, 'invalid');
+  assert.equal(report.malformedCitationCount, 1);
+  assert.ok(report.missingMetadata[0].fields.includes('uniqueSourceId'));
+});
+
+test('does not treat reference integrity as proof of claim support', () => {
+  const report = validateCitationIntegrity('Claim [[source:nist-ai-rmf]].', [source]);
+  assert.ok(report.limitations.some((item) => item.includes('claim-level support')));
+});
