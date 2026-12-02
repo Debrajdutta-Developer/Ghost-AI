@@ -1,0 +1,225 @@
+"""Tiny byte-level decoder-only Transformer for GHOST AI research.
+
+A real autoregressive language-model experiment. It is intentionally small,
+CPU-friendly, and candidate-only; it is not a capable general assistant.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+
+@dataclass(frozen=True)
+class GPTConfig:
+    vocab_size: int = 256
+    context_length: int = 96
+    d_model: int = 64
+    n_heads: int = 4
+    n_layers: int = 2
+    dropout: float = 0.0
+
+    def validate(self) -> None:
+        if self.vocab_size != 256:
+            raise ValueError("Byte tokenizer requires vocab_size=256")
+        if self.context_length < 8 or self.d_model < 8:
+            raise ValueError("context_length and d_model are too small")
+        if self.n_heads < 1 or self.d_model % self.n_heads:
+            raise ValueError("d_model must be divisible by n_heads")
+        if self.n_layers < 1 or not 0.0 <= self.dropout < 1.0:
+            raise ValueError("Invalid transformer depth or dropout")
+
+
+class ByteTokenizer:
+    """Lossless UTF-8 byte tokenizer with a fixed 256-token vocabulary."""
+
+    vocab_size = 256
+
+    def encode(self, text: str) -> list[int]:
+        return list(text.encode("utf-8"))
+
+    def decode(self, tokens: Iterable[int]) -> str:
+        values = [int(token) for token in tokens]
+        if any(token < 0 or token > 255 for token in values):
+            raise ValueError("Token outside byte vocabulary")
+        return bytes(values).decode("utf-8", errors="replace")
+
+
+class CausalSelfAttentionBlock(nn.Module):
+    def __init__(self, config: GPTConfig) -> None:
+        super().__init__()
+        self.norm1 = nn.LayerNorm(config.d_model)
+        self.attention = nn.MultiheadAttention(
+            config.d_model, config.n_heads, dropout=config.dropout, batch_first=True
+        )
+        self.norm2 = nn.LayerNorm(config.d_model)
+        self.mlp = nn.Sequential(
+            nn.Linear(config.d_model, 4 * config.d_model),
+            nn.GELU(),
+            nn.Linear(4 * config.d_model, config.d_model),
+            nn.Dropout(config.dropout),
+        )
+
+    def forward(self, x: torch.Tensor, causal_mask: torch.Tensor) -> torch.Tensor:
+        normalized = self.norm1(x)
+        attended, _ = self.attention(
+            normalized, normalized, normalized, attn_mask=causal_mask,
+            need_weights=False,
+        )
+        x = x + attended
+        return x + self.mlp(self.norm2(x))
+
+
+class GhostTinyGPT(nn.Module):
+    """Decoder-only Transformer trained by next-byte prediction."""
+
+    FORMAT_VERSION = 1
+
+    def __init__(self, config: GPTConfig | None = None) -> None:
+        super().__init__()
+        self.config = config or GPTConfig()
+        self.config.validate()
+        self.token_embedding = nn.Embedding(self.config.vocab_size, self.config.d_model)
+        self.position_embedding = nn.Embedding(self.config.context_length, self.config.d_model)
+        self.blocks = nn.ModuleList(
+            CausalSelfAttentionBlock(self.config) for _ in range(self.config.n_layers)
+        )
+        self.final_norm = nn.LayerNorm(self.config.d_model)
+        self.language_head = nn.Linear(self.config.d_model, self.config.vocab_size, bias=False)
+        self.language_head.weight = self.token_embedding.weight
+
+    def forward(
+        self, token_ids: torch.Tensor, targets: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if token_ids.ndim != 2 or token_ids.shape[1] > self.config.context_length:
+            raise ValueError("Expected [batch, sequence] within configured context length")
+        _, length = token_ids.shape
+        positions = torch.arange(length, device=token_ids.device)
+        x = self.token_embedding(token_ids) + self.position_embedding(positions)[None, :, :]
+        causal_mask = torch.triu(
+            torch.ones(length, length, dtype=torch.bool, device=token_ids.device), diagonal=1
+        )
+        for block in self.blocks:
+            x = block(x, causal_mask)
+        logits = self.language_head(self.final_norm(x))
+        loss = None
+        if targets is not None:
+            if targets.shape != token_ids.shape:
+                raise ValueError("Targets must match input token shape")
+            loss = F.cross_entropy(logits.reshape(-1, self.config.vocab_size), targets.reshape(-1))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(
+        self, prompt: str, *, max_new_tokens: int = 80, temperature: float = 0.8,
+        top_k: int = 40, seed: int = 7,
+    ) -> str:
+        if max_new_tokens < 0 or max_new_tokens > 512:
+            raise ValueError("max_new_tokens must be between 0 and 512")
+        if temperature <= 0 or top_k < 1:
+            raise ValueError("temperature and top_k must be positive")
+        tokenizer = ByteTokenizer()
+        encoded = tokenizer.encode(prompt)
+        if not encoded:
+            encoded = [32]
+        device = next(self.parameters()).device
+        ids = torch.tensor([encoded], dtype=torch.long, device=device)
+        generator = torch.Generator(device=device).manual_seed(seed)
+        self.eval()
+        for _ in range(max_new_tokens):
+            context = ids[:, -self.config.context_length:]
+            logits, _ = self(context)
+            next_logits = logits[:, -1, :] / temperature
+            count = min(top_k, next_logits.shape[-1])
+            values, indices = torch.topk(next_logits, count)
+            filtered = torch.full_like(next_logits, float("-inf"))
+            filtered.scatter_(1, indices, values)
+            probabilities = F.softmax(filtered, dim=-1)
+            next_token = torch.multinomial(probabilities, 1, generator=generator)
+            ids = torch.cat((ids, next_token), dim=1)
+        return tokenizer.decode(ids[0].tolist())
+
+
+def load_corpus(path: str | Path) -> torch.Tensor:
+    text = Path(path).read_text(encoding="utf-8")
+    encoded = ByteTokenizer().encode(text)
+    if len(encoded) < 64:
+        raise ValueError("Training corpus must contain at least 64 UTF-8 bytes")
+    return torch.tensor(encoded, dtype=torch.long)
+
+
+def train_gpt(
+    corpus: torch.Tensor, *, config: GPTConfig | None = None, steps: int = 120,
+    batch_size: int = 8, learning_rate: float = 3e-4, seed: int = 7,
+) -> tuple[GhostTinyGPT, dict[str, float]]:
+    cfg = config or GPTConfig()
+    cfg.validate()
+    if steps < 1 or batch_size < 1 or learning_rate <= 0:
+        raise ValueError("Invalid training configuration")
+    if corpus.ndim != 1 or corpus.numel() < cfg.context_length * 2:
+        raise ValueError("Corpus must be 1D and at least twice the context length")
+    torch.manual_seed(seed)
+    split = int(corpus.numel() * 0.9)
+    train_data, validation_data = corpus[:split], corpus[split:]
+    if validation_data.numel() <= cfg.context_length:
+        raise ValueError("Corpus validation split is too small")
+    model = GhostTinyGPT(cfg)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
+    generator = torch.Generator().manual_seed(seed)
+
+    def batch(source: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        starts = torch.randint(
+            0, source.numel() - cfg.context_length - 1, (batch_size,), generator=generator
+        )
+        x = torch.stack([source[i:i + cfg.context_length] for i in starts])
+        y = torch.stack([source[i + 1:i + cfg.context_length + 1] for i in starts])
+        return x, y
+
+    model.train()
+    for _ in range(steps):
+        x, y = batch(train_data)
+        _, loss = model(x, y)
+        assert loss is not None
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+
+    model.eval()
+    with torch.no_grad():
+        vx, vy = batch(validation_data)
+        _, validation_loss = model(vx, vy)
+        tx, ty = batch(train_data)
+        _, training_loss = model(tx, ty)
+    return model, {
+        "training_loss": float(training_loss.item()),
+        "validation_loss": float(validation_loss.item()),
+        "training_bytes": float(train_data.numel()),
+        "validation_bytes": float(validation_data.numel()),
+    }
+
+
+def save_gpt_checkpoint(model: GhostTinyGPT, path: str | Path) -> None:
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({
+        "format_version": GhostTinyGPT.FORMAT_VERSION,
+        "architecture": asdict(model.config),
+        "state_dict": model.state_dict(),
+        "release_status": "candidate_only",
+    }, destination)
+
+
+def load_gpt_checkpoint(path: str | Path) -> GhostTinyGPT:
+    payload = torch.load(Path(path), map_location="cpu", weights_only=True)
+    if not isinstance(payload, dict) or payload.get("format_version") != GhostTinyGPT.FORMAT_VERSION:
+        raise ValueError("Unsupported GHOST GPT checkpoint")
+    config = GPTConfig(**payload["architecture"])
+    model = GhostTinyGPT(config)
+    model.load_state_dict(payload["state_dict"], strict=True)
+    model.eval()
+    return model
