@@ -16,6 +16,9 @@ dependencies = [
 dev = [
     "pytest>=8.3,<9.0",
 ]
+ml = [
+    "torch>=2.5,<3.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
