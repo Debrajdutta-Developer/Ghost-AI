@@ -17,7 +17,7 @@ from torch.nn import functional as F
 @dataclass(frozen=True)
 class GPTConfig:
     vocab_size: int = 256
-    context_length: int = 96
+    context_length: int = 128
     d_model: int = 64
     n_heads: int = 4
     n_layers: int = 2
