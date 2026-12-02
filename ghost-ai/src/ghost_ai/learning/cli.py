@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -98,6 +99,7 @@ def pipeline_command(dataset_path: str, output_dir: str) -> int:
     manifest_path = root / "dataset-manifest.json"
     model_path = root / "student-candidate.json"
     neural_path = root / "neural-student-candidate.json"
+    neural_manifest_path = root / "neural-student-manifest.json"
     benchmark_path = root / "benchmark-report.json"
     registry_path = root / "model-candidate.json"
 
@@ -156,6 +158,48 @@ def pipeline_command(dataset_path: str, output_dir: str) -> int:
     neural_validation = neural.evaluate(validation_records)
     neural_test = neural.evaluate(test_records)
     save_neural_model(neural, neural_path)
+    neural_manifest = {
+        "format_version": 1,
+        "model_id": "ghost-neural-student",
+        "version": "0.1.0",
+        "algorithm": "hashed-bow-relu-softmax",
+        "architecture": {
+            "feature_count": neural.feature_count,
+            "hidden_size": neural.hidden_size,
+            "labels": neural.labels,
+            "epochs": neural.epochs,
+            "learning_rate": neural.learning_rate,
+        },
+        "dataset_manifest_sha256": manifest["manifest_sha256"],
+        "dataset_split_counts": {
+            "train": len(train_records),
+            "validation": len(validation_records),
+            "test": len(test_records),
+        },
+        "artifact": neural_path.name,
+        "artifact_sha256": hashlib.sha256(neural_path.read_bytes()).hexdigest(),
+        "validation": {
+            "total": neural_validation.total,
+            "correct": neural_validation.correct,
+            "accuracy": round(neural_validation.accuracy, 6),
+        },
+        "test": {
+            "total": neural_test.total,
+            "correct": neural_test.correct,
+            "accuracy": round(neural_test.accuracy, 6),
+        },
+        "release_status": "candidate_only",
+        "human_release_required": True,
+        "limitations": [
+            "Small text classifier, not a generative language model.",
+            "Synthetic demonstration dataset; not evidence of general language capability.",
+            "No production promotion or runtime integration.",
+        ],
+    }
+    neural_manifest_path.write_text(
+        json.dumps(neural_manifest, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
 
     report = {
         "pipeline": "local-student-candidate",
@@ -166,6 +210,8 @@ def pipeline_command(dataset_path: str, output_dir: str) -> int:
         "benchmark_report": str(benchmark_path),
         "registry_record": str(registry_path),
         "neural_student_artifact": str(neural_path),
+        "neural_student_manifest": str(neural_manifest_path),
+        "neural_student_sha256": neural_manifest["artifact_sha256"],
         "neural_validation_accuracy": round(neural_validation.accuracy, 4),
         "neural_test_accuracy": round(neural_test.accuracy, 4),
         "release_status": "candidate_only",
