@@ -1,10 +1,12 @@
-"""Tiny byte-level decoder-only Transformer for GHOST AI research.
+"""Tiny decoder-only Transformer and lossless UTF-8 tokenizers for GHOST AI.
 
-A real autoregressive language-model experiment. It is intentionally small,
-CPU-friendly, and candidate-only; it is not a capable general assistant.
+The byte tokenizer is retained as a baseline. BytePairTokenizer is a small,
+deterministic corpus-trained BPE prototype with byte fallback. Both remain
+research-only; this tiny model is not a capable general assistant.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
@@ -24,8 +26,8 @@ class GPTConfig:
     dropout: float = 0.0
 
     def validate(self) -> None:
-        if self.vocab_size != 256:
-            raise ValueError("Byte tokenizer requires vocab_size=256")
+        if self.vocab_size < 256:
+            raise ValueError("Tokenizer vocabulary must include all 256 byte fallback tokens")
         if self.context_length < 8 or self.d_model < 8:
             raise ValueError("context_length and d_model are too small")
         if self.n_heads < 1 or self.d_model % self.n_heads:
@@ -38,6 +40,7 @@ class ByteTokenizer:
     """Lossless UTF-8 byte tokenizer with a fixed 256-token vocabulary."""
 
     vocab_size = 256
+    tokenizer_type = "utf8-byte-256"
 
     def encode(self, text: str) -> list[int]:
         return list(text.encode("utf-8"))
@@ -47,6 +50,119 @@ class ByteTokenizer:
         if any(token < 0 or token > 255 for token in values):
             raise ValueError("Token outside byte vocabulary")
         return bytes(values).decode("utf-8", errors="replace")
+
+    def to_dict(self) -> dict[str, object]:
+        return {"type": self.tokenizer_type, "vocab_size": self.vocab_size}
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, object]) -> "ByteTokenizer":
+        if payload.get("type") != cls.tokenizer_type or payload.get("vocab_size") != 256:
+            raise ValueError("Invalid byte-tokenizer metadata")
+        return cls()
+
+
+class BytePairTokenizer:
+    """Deterministic byte-level BPE with a complete UTF-8 byte fallback."""
+
+    tokenizer_type = "utf8-byte-bpe"
+
+    def __init__(self, merges: list[tuple[int, int]] | None = None) -> None:
+        self.merges = list(merges or [])
+        self._token_bytes: list[bytes] = [bytes([value]) for value in range(256)]
+        for left, right in self.merges:
+            if left < 0 or right < 0 or left >= len(self._token_bytes) or right >= len(self._token_bytes):
+                raise ValueError("BPE merge references an unknown token")
+            self._token_bytes.append(self._token_bytes[left] + self._token_bytes[right])
+        self.vocab_size = len(self._token_bytes)
+
+    @classmethod
+    def train(cls, text: str, *, vocab_size: int = 320, min_pair_frequency: int = 2) -> "BytePairTokenizer":
+        if vocab_size < 256 or vocab_size > 4096 or min_pair_frequency < 2:
+            raise ValueError("Invalid BPE vocabulary size or minimum pair frequency")
+        tokens = list(text.encode("utf-8"))
+        if len(tokens) < 2:
+            raise ValueError("BPE training text must contain at least two UTF-8 bytes")
+        merges: list[tuple[int, int]] = []
+        while 256 + len(merges) < vocab_size:
+            counts = Counter(zip(tokens, tokens[1:]))
+            if not counts:
+                break
+            best_pair, frequency = min(
+                counts.items(), key=lambda item: (-item[1], item[0][0], item[0][1])
+            )
+            if frequency < min_pair_frequency:
+                break
+            new_id = 256 + len(merges)
+            merged: list[int] = []
+            index = 0
+            while index < len(tokens):
+                if index + 1 < len(tokens) and (tokens[index], tokens[index + 1]) == best_pair:
+                    merged.append(new_id)
+                    index += 2
+                else:
+                    merged.append(tokens[index])
+                    index += 1
+            tokens = merged
+            merges.append(best_pair)
+        return cls(merges)
+
+    def encode(self, text: str) -> list[int]:
+        tokens = list(text.encode("utf-8"))
+        for merge_index, pair in enumerate(self.merges):
+            new_id = 256 + merge_index
+            merged: list[int] = []
+            index = 0
+            while index < len(tokens):
+                if index + 1 < len(tokens) and (tokens[index], tokens[index + 1]) == pair:
+                    merged.append(new_id)
+                    index += 2
+                else:
+                    merged.append(tokens[index])
+                    index += 1
+            tokens = merged
+        return tokens
+
+    def decode(self, tokens: Iterable[int]) -> str:
+        output = bytearray()
+        for token in tokens:
+            token_id = int(token)
+            if token_id < 0 or token_id >= self.vocab_size:
+                raise ValueError("Token outside BPE vocabulary")
+            output.extend(self._token_bytes[token_id])
+        return bytes(output).decode("utf-8", errors="replace")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "type": self.tokenizer_type,
+            "vocab_size": self.vocab_size,
+            "merges": [[left, right] for left, right in self.merges],
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, object]) -> "BytePairTokenizer":
+        if payload.get("type") != cls.tokenizer_type:
+            raise ValueError("Unknown tokenizer type")
+        raw_merges = payload.get("merges")
+        if not isinstance(raw_merges, list):
+            raise ValueError("BPE merge table is missing")
+        merges: list[tuple[int, int]] = []
+        for pair in raw_merges:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError("Malformed BPE merge")
+            merges.append((int(pair[0]), int(pair[1])))
+        tokenizer = cls(merges)
+        if payload.get("vocab_size") != tokenizer.vocab_size:
+            raise ValueError("BPE vocabulary size does not match merge table")
+        return tokenizer
+
+
+def tokenizer_from_dict(payload: dict[str, object]) -> ByteTokenizer | BytePairTokenizer:
+    tokenizer_type = payload.get("type")
+    if tokenizer_type == ByteTokenizer.tokenizer_type:
+        return ByteTokenizer.from_dict(payload)
+    if tokenizer_type == BytePairTokenizer.tokenizer_type:
+        return BytePairTokenizer.from_dict(payload)
+    raise ValueError("Unsupported GHOST GPT tokenizer")
 
 
 class CausalSelfAttentionBlock(nn.Module):
@@ -75,14 +191,20 @@ class CausalSelfAttentionBlock(nn.Module):
 
 
 class GhostTinyGPT(nn.Module):
-    """Decoder-only Transformer trained by next-byte prediction."""
+    """Decoder-only Transformer trained by next-token prediction."""
 
-    FORMAT_VERSION = 1
+    FORMAT_VERSION = 2
 
-    def __init__(self, config: GPTConfig | None = None) -> None:
+    def __init__(
+        self, config: GPTConfig | None = None,
+        tokenizer: ByteTokenizer | BytePairTokenizer | None = None,
+    ) -> None:
         super().__init__()
         self.config = config or GPTConfig()
         self.config.validate()
+        self.tokenizer = tokenizer or ByteTokenizer()
+        if self.config.vocab_size != self.tokenizer.vocab_size:
+            raise ValueError("Model vocabulary size must match tokenizer vocabulary")
         self.token_embedding = nn.Embedding(self.config.vocab_size, self.config.d_model)
         self.position_embedding = nn.Embedding(self.config.context_length, self.config.d_model)
         self.blocks = nn.ModuleList(
@@ -97,6 +219,10 @@ class GhostTinyGPT(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         if token_ids.ndim != 2 or token_ids.shape[1] > self.config.context_length:
             raise ValueError("Expected [batch, sequence] within configured context length")
+        if token_ids.numel() and (
+            token_ids.min().item() < 0 or token_ids.max().item() >= self.config.vocab_size
+        ):
+            raise ValueError("Input token outside model vocabulary")
         _, length = token_ids.shape
         positions = torch.arange(length, device=token_ids.device)
         x = self.token_embedding(token_ids) + self.position_embedding(positions)[None, :, :]
@@ -122,8 +248,7 @@ class GhostTinyGPT(nn.Module):
             raise ValueError("max_new_tokens must be between 0 and 512")
         if temperature <= 0 or top_k < 1:
             raise ValueError("temperature and top_k must be positive")
-        tokenizer = ByteTokenizer()
-        encoded = tokenizer.encode(prompt)
+        encoded = self.tokenizer.encode(prompt)
         if not encoded:
             encoded = [32]
         device = next(self.parameters()).device
@@ -141,24 +266,30 @@ class GhostTinyGPT(nn.Module):
             probabilities = F.softmax(filtered, dim=-1)
             next_token = torch.multinomial(probabilities, 1, generator=generator)
             ids = torch.cat((ids, next_token), dim=1)
-        return tokenizer.decode(ids[0].tolist())
+        return self.tokenizer.decode(ids[0].tolist())
 
 
-def load_corpus(path: str | Path) -> torch.Tensor:
+def load_corpus(
+    path: str | Path, tokenizer: ByteTokenizer | BytePairTokenizer | None = None
+) -> torch.Tensor:
     text = Path(path).read_text(encoding="utf-8")
-    encoded = ByteTokenizer().encode(text)
+    encoded = (tokenizer or ByteTokenizer()).encode(text)
     if len(encoded) < 64:
-        raise ValueError("Training corpus must contain at least 64 UTF-8 bytes")
+        raise ValueError("Training corpus must contain at least 64 tokens")
     return torch.tensor(encoded, dtype=torch.long)
 
 
 def train_gpt(
     corpus: torch.Tensor, *, config: GPTConfig | None = None, steps: int = 120,
     batch_size: int = 8, learning_rate: float = 3e-4, seed: int = 7,
+    tokenizer: ByteTokenizer | BytePairTokenizer | None = None,
 ) -> tuple[GhostTinyGPT, dict[str, float]]:
     """Train with strict contiguous 80/10/10 splits and deterministic evaluation."""
-    cfg = config or GPTConfig()
+    tok = tokenizer or ByteTokenizer()
+    cfg = config or GPTConfig(vocab_size=tok.vocab_size)
     cfg.validate()
+    if cfg.vocab_size != tok.vocab_size:
+        raise ValueError("Model vocabulary size must match tokenizer vocabulary")
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
         raise ValueError("Invalid training configuration")
     if corpus.ndim != 1 or corpus.numel() < cfg.context_length * 10:
@@ -175,7 +306,7 @@ def train_gpt(
     if min(train_data.numel(), validation_data.numel(), test_data.numel()) <= cfg.context_length + 1:
         raise ValueError("Each corpus split must exceed the context length")
 
-    model = GhostTinyGPT(cfg)
+    model = GhostTinyGPT(cfg, tok)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
     generator = torch.Generator().manual_seed(seed)
 
@@ -190,7 +321,6 @@ def train_gpt(
     @torch.no_grad()
     def evaluate(source: torch.Tensor) -> float:
         model.eval()
-        # Fixed windows make validation/test metrics repeatable across runs.
         last_start = source.numel() - cfg.context_length - 1
         starts = torch.linspace(
             0, last_start, steps=min(16, last_start + 1), dtype=torch.long
@@ -222,12 +352,12 @@ def train_gpt(
         "training_loss": training_loss,
         "validation_loss": validation_loss,
         "test_loss": test_loss,
-        "training_bits_per_byte": training_loss / 0.6931471805599453,
-        "validation_bits_per_byte": validation_loss / 0.6931471805599453,
-        "test_bits_per_byte": test_loss / 0.6931471805599453,
-        "training_bytes": float(train_data.numel()),
-        "validation_bytes": float(validation_data.numel()),
-        "test_bytes": float(test_data.numel()),
+        "training_bits_per_token": training_loss / 0.6931471805599453,
+        "validation_bits_per_token": validation_loss / 0.6931471805599453,
+        "test_bits_per_token": test_loss / 0.6931471805599453,
+        "training_tokens": float(train_data.numel()),
+        "validation_tokens": float(validation_data.numel()),
+        "test_tokens": float(test_data.numel()),
         "steps": float(steps),
         "seed": float(seed),
     }
@@ -241,6 +371,7 @@ def save_gpt_checkpoint(
     torch.save({
         "format_version": GhostTinyGPT.FORMAT_VERSION,
         "architecture": asdict(model.config),
+        "tokenizer": model.tokenizer.to_dict(),
         "state_dict": model.state_dict(),
         "release_status": "candidate_only",
         "metadata": metadata or {},
@@ -249,10 +380,16 @@ def save_gpt_checkpoint(
 
 def load_gpt_checkpoint(path: str | Path) -> GhostTinyGPT:
     payload = torch.load(Path(path), map_location="cpu", weights_only=True)
-    if not isinstance(payload, dict) or payload.get("format_version") != GhostTinyGPT.FORMAT_VERSION:
+    if not isinstance(payload, dict) or payload.get("format_version") not in (1, GhostTinyGPT.FORMAT_VERSION):
         raise ValueError("Unsupported GHOST GPT checkpoint")
     config = GPTConfig(**payload["architecture"])
-    model = GhostTinyGPT(config)
+    tokenizer_payload = payload.get("tokenizer")
+    tokenizer = (
+        tokenizer_from_dict(tokenizer_payload)
+        if isinstance(tokenizer_payload, dict)
+        else ByteTokenizer()
+    )
+    model = GhostTinyGPT(config, tokenizer)
     model.load_state_dict(payload["state_dict"], strict=True)
     model.eval()
     return model
