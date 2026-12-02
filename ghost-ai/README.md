@@ -63,6 +63,32 @@ The sample corpus is synthetic and authored for this prototype. Do not add user 
 This prototype is a first engineering milestone only. It is not connected to the public chat UI, does not consult teacher models, does not enroll distributed workers, and does not provide independent generative inference.
 
 
+
+## First generative model experiment: GHOST Tiny GPT
+
+GHOST Tiny GPT is a separate, optional PyTorch experiment: a byte-level,
+decoder-only Transformer trained with next-byte prediction on an authored
+synthetic corpus. It has trainable attention, feed-forward, token-embedding,
+and positional-embedding weights. It is a genuine autoregressive language
+model, but its tiny scale and tiny corpus make its outputs limited and often
+incorrect. It is not a general-purpose assistant or production model.
+
+Install the optional training dependency and train locally:
+
+```bash
+pip install -e ".[dev,ml]"
+python -m ghost_ai.learning.cli train-gpt \
+  --corpus data/synthetic_gpt_corpus.txt \
+  --output artifacts/ghost-tiny-gpt.pt \
+  --steps 120
+```
+
+The command writes a PyTorch checkpoint and a JSON manifest containing the
+architecture, parameter count, corpus SHA-256, training/validation losses,
+and checkpoint SHA-256. The CI workflow runs the same bounded experiment and
+publishes both candidate files. All model artifacts remain
+`candidate_only`; no automatic production promotion occurs.
+
 ## Teacher-answer intake and review
 
 The provider-neutral intake boundary is implemented in
