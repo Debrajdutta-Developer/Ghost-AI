@@ -67,8 +67,8 @@ This prototype is a first engineering milestone only. It is not connected to the
 ## First generative model experiment: GHOST Tiny GPT
 
 GHOST Tiny GPT is a separate, optional PyTorch experiment: a byte-level,
-decoder-only Transformer trained with next-byte prediction on an authored
-synthetic corpus. It has trainable attention, feed-forward, token-embedding,
+decoder-only Transformer trained with next-byte prediction on an original,
+synthetic Bengali-English corpus. It has trainable attention, feed-forward, token-embedding,
 and positional-embedding weights. It is a genuine autoregressive language
 model, but its tiny scale and tiny corpus make its outputs limited and often
 incorrect. It is not a general-purpose assistant or production model.
@@ -100,7 +100,10 @@ python -m ghost_ai.learning.cli generate-gpt \
 
 The model repeats the prompt and continues it. Its synthetic-corpus training
 means generated text is only a demonstration and must not be treated as
-reliable factual output.
+reliable factual output. The byte tokenizer is lossless for UTF-8, but Bengali
+characters consume multiple byte tokens; the 128-byte context is therefore
+shorter in Bengali characters than in English words. This corpus is a small
+engineering fixture, not a representative language dataset.
 
 ## Teacher-answer intake and review
 
