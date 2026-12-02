@@ -50,6 +50,12 @@ export interface AIResearchResponse {
   proposedStatements: string[];
   falsificationCriteria: string;
   identifiedLimitations: string[];
+  /** Ordered research workflow; proposals only, never proof of execution. */
+  researchPlan?: string[];
+  /** Missing evidence needed before confidence can increase. */
+  evidenceGaps?: string[];
+  /** Strong alternative explanations or counterarguments to test. */
+  counterarguments?: string[];
   generatedAt: string;
   responseKind?: 'conversation' | 'research';
   intent?: ConversationIntent;
