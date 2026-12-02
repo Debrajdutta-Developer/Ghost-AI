@@ -327,7 +327,10 @@ test('research analysis can retrieve allowlisted sources, pass snapshots to the 
     assert.match(payload.sourceEvidence?.sources[0]?.contentSha256 ?? '', /^[a-f0-9]{64}$/);
     assert.equal(payload.sourceEvidence?.citationIntegrity.status, 'ungrounded');
     assert.deepEqual(payload.sourceEvidence?.contentIntegrity, [{ sourceId: 'source-nist-1', valid: true }]);
-  }, {}, { retrievalAdapter });
+  }, {
+    GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
+    GHOST_SOURCE_RIGHTS_BASIS: 'Test-only reviewed source policy; no redistribution.',
+  }, { retrievalAdapter });
 });
 
 test('source retrieval request fails closed when no live adapter is configured', async () => {
