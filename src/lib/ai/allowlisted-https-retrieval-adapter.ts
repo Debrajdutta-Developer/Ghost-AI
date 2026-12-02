@@ -82,6 +82,12 @@ function requestPinnedHttps(
         reject(new Error(`Source server returned HTTP ${status}.`));
         return;
       }
+      const contentEncoding = String(response.headers['content-encoding'] ?? 'identity').toLowerCase();
+      if (contentEncoding !== 'identity') {
+        response.resume();
+        reject(new Error('Compressed source responses are not supported.'));
+        return;
+      }
       const contentType = String(response.headers['content-type'] ?? '').toLowerCase();
       const declaredLength = Number(response.headers['content-length'] ?? 0);
       if (declaredLength > MAX_BYTES) {
