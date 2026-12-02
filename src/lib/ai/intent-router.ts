@@ -24,28 +24,28 @@ export function classifyIntent(input: string): ConversationIntent {
   if (GREETING.test(normalized)) return 'GREETING';
   if (GENERAL.test(normalized)) return 'GENERAL_CONVERSATION';
 
-  if (/\b(defensive cybersecurity|cybersecurity defense|secure my|secure our|security audit|vulnerability assessment|authorized security|hardening|threat detection|incident response)\b/i.test(text)) {
+  if (/\b(defensive cybersecurity|cybersecurity defense|secure my|secure our|security audit|vulnerability assessment|authorized security|hardening|threat detection|incident response)\b|সাইবার নিরাপত্তা|নিরাপত্তা নিরীক্ষা|দুর্বলতা মূল্যায়ন|অনুপ্রবেশ শনাক্ত|ঘটনা প্রতিক্রিয়া|সিস্টেম সুরক্ষা/i.test(text)) {
     return 'CYBERSECURITY_DEFENSE';
   }
-  if (/\b(verify|validate|prove|disprove|check whether|is this claim true|test the validity)\b/i.test(text)) {
+  if (/\b(verify|validate|prove|disprove|check whether|is this claim true|test the validity)\b|যাচাই কর|যাচাই করো|সত্যতা|প্রমাণ কর|ভুল প্রমাণ|যাচাই করতে/i.test(text)) {
     return 'VERIFICATION';
   }
-  if (/\b(analy[sz]e|assess|critique|compare)\b.{0,60}\b(evidence|sources|data|results|findings)\b|\b(evidence|sources|data|results|findings)\b.{0,60}\b(analy[sz]e|assess|critique)\b/i.test(text)) {
+  if (/\b(analy[sz]e|assess|critique|compare)\b.{0,60}\b(evidence|sources|data|results|findings)\b|\b(evidence|sources|data|results|findings)\b.{0,60}\b(analy[sz]e|assess|critique)\b|প্রমাণ বিশ্লেষণ|তথ্য বিশ্লেষণ|উৎস বিশ্লেষণ|ফলাফল বিশ্লেষণ/i.test(text)) {
     return 'EVIDENCE_ANALYSIS';
   }
-  if (/\b(design|plan|propose|run)\b.{0,40}\b(experiment|study|benchmark|trial)\b|\b(experiment|benchmark)\b.{0,40}\b(design|plan|protocol)\b/i.test(text)) {
+  if (/\b(design|plan|propose|run)\b.{0,40}\b(experiment|study|benchmark|trial)\b|\b(experiment|benchmark)\b.{0,40}\b(design|plan|protocol)\b|পরীক্ষার নকশা|পরীক্ষা পরিকল্পনা|পরীক্ষণ পরিকল্পনা|বেঞ্চমার্ক তৈরি/i.test(text)) {
     return 'EXPERIMENT';
   }
-  if (/\b(hypothesis|hypotheses|hypothesize|form a theory|testable claim)\b/i.test(text)) {
+  if (/\b(hypothesis|hypotheses|hypothesize|form a theory|testable claim)\b|অনুমান তৈরি|হাইপোথিসিস|পরীক্ষাযোগ্য দাবি/i.test(text)) {
     return 'HYPOTHESIS';
   }
-  if (/\b(write|debug|review|refactor|explain)\b.{0,40}\b(code|typescript|javascript|python|sql|function|class|api|program)\b|\b(code|typescript|javascript|python|sql|function|class|api|program)\b.{0,40}\b(error|bug|debug|implement|write)\b/i.test(text)) {
+  if (/\b(write|debug|review|refactor|explain)\b.{0,40}\b(code|typescript|javascript|python|sql|function|class|api|program)\b|\b(code|typescript|javascript|python|sql|function|class|api|program)\b.{0,40}\b(error|bug|debug|implement|write)\b|কোড লিখ|কোড তৈরি|কোড বিশ্লেষণ|বাগ ঠিক|ডিবাগ|প্রোগ্রাম তৈরি/i.test(text)) {
     return 'CODING';
   }
-  if (/\b(research|investigate|explore|conduct a study|systematic review|deep dive)\b/i.test(text)) {
+  if (/\b(research|investigate|explore|conduct a study|systematic review|deep dive)\b|গবেষণা কর|গবেষণা|অনুসন্ধান কর|তদন্ত কর|গভীর বিশ্লেষণ/i.test(text)) {
     return 'RESEARCH';
   }
-  if (/\?|^(what|why|when|where|who|whom|whose|which|how|can|could|does|do|is|are|will|would)\b/i.test(normalized)) {
+  if (/\?|^(what|why|when|where|who|whom|whose|which|how|can|could|does|do|is|are|will|would)\b|^(কি|কী|কেন|কখন|কোথায়|কে|কিভাবে|কীভাবে|কোন|হবে কি|পারবে কি)/i.test(normalized)) {
     return 'QUESTION';
   }
   return 'GENERAL_CONVERSATION';
