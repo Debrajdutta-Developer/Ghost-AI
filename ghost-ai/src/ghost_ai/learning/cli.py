@@ -115,7 +115,10 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "version": "0.1.0",
         "architecture": {
             "type": "decoder-only-transformer",
-            "tokenizer": tokenizer.tokenizer_type,\n            "vocab_size": tokenizer.vocab_size,\n            "bpe_merge_count": len(tokenizer.merges),\n            "byte_baseline_vocab_size": 256,
+            "tokenizer": tokenizer.tokenizer_type,
+            "vocab_size": tokenizer.vocab_size,
+            "bpe_merge_count": len(tokenizer.merges),
+            "byte_baseline_vocab_size": 256,
             "context_length": config.context_length,
             "d_model": config.d_model,
             "attention_heads": config.n_heads,
@@ -133,7 +136,8 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "human_release_required": True,
         "limitations": [
             "Small BPE language-model experiment with UTF-8 byte fallback, not a capable general assistant.",
-            "Synthetic authored corpus only; limited vocabulary and knowledge.",\n            "BPE merges are learned from this small corpus and do not establish language competence.",
+            "Synthetic authored corpus only; limited vocabulary and knowledge.",
+            "BPE merges are learned from this small corpus and do not establish language competence.",
             "No production integration or automatic release.",
         ],
     }
