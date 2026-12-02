@@ -126,7 +126,7 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         ],
     }
     manifest_path = Path(str(artifact) + ".manifest.json")
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({
         "model": "ghost-tiny-gpt",
         "artifact": str(artifact),
