@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Deterministic citation-integrity checks for GHOST AI.
  *
@@ -123,5 +125,29 @@ export function validateCitationIntegrity(
     malformedCitationCount: Math.max(0, malformedMarkerCount),
     missingMetadata,
     limitations,
+  };
+}
+
+
+export interface SourceContentVerification {
+  valid: boolean;
+  expectedSha256: string;
+  actualSha256: string;
+}
+
+/**
+ * Re-hashes the exact UTF-8 source snapshot used by a retrieval adapter.
+ * Callers must pass the stored snapshot, not newly fetched mutable content.
+ */
+export function verifySourceContent(
+  source: KnowledgeSourceRecord,
+  content: string,
+): SourceContentVerification {
+  const actualSha256 = createHash('sha256').update(content, 'utf8').digest('hex');
+  const expectedSha256 = source.contentSha256.toLowerCase();
+  return {
+    valid: SHA256_PATTERN.test(expectedSha256) && actualSha256 === expectedSha256,
+    expectedSha256,
+    actualSha256,
   };
 }
