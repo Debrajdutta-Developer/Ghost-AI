@@ -698,3 +698,17 @@ GHOST OS is a Linux-based ecosystem track, not a Linux replacement. The first ph
 - `os/ROADMAP.md`
 
 Status: design baseline only. No bootable image, installer, custom kernel, desktop shell or platform daemon has been implemented. Next engineering milestone: choose a base distribution and desktop shell through a documented comparison, then implement a read-only system inspector and a deny-by-default capability API. Initial prototype must not modify bootloader, partitions, kernel or user data. The OS must remain usable offline and without GHOST AI. Do not claim universal Linux compatibility; compatibility must be tested and published per release.
+
+
+## 2026-12-02 — GHOST AI research-engine priority reset
+
+User priority: complete GHOST AI first; keep GHOST OS at design-only status and resume it one milestone at a time only after the AI application reaches its milestones. Consolidated prior product decisions and long-term capabilities in `docs/architecture/GHOST_AI_FRONTIER_RESEARCH_ROADMAP.md`.
+
+Implemented in this increment:
+- AI response contract now supports ordered `researchPlan`, `evidenceGaps` and `counterarguments` fields.
+- Shared scientific instructions require problem decomposition, counter-hypothesis review, evidence gaps and explicit uncertainty.
+- The model is explicitly prohibited from fabricating citations, claiming source retrieval that did not occur, or claiming experiments/proofs/discoveries were completed without recorded evidence.
+- Defensive cybersecurity instructions remain restricted to authorized defensive analysis and remediation.
+- Gemini structured response schema and FreeModel response mapping expose the new fields; provider test fixture asserts them.
+
+CI was triggered by the code commits. Check the latest run before claiming success. This increment does not implement live source retrieval, sandbox execution, formal proof verification, durable research memory, or a trained generative model. The OS prototype/design track is not being advanced during the AI-first phase.
