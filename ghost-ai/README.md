@@ -66,9 +66,11 @@ This prototype is a first engineering milestone only. It is not connected to the
 
 ## First generative model experiment: GHOST Tiny GPT
 
-GHOST Tiny GPT is a separate, optional PyTorch experiment: a byte-level,
-decoder-only Transformer trained with next-byte prediction on an original,
-synthetic Bengali-English corpus. It has trainable attention, feed-forward, token-embedding,
+GHOST Tiny GPT is a separate, optional PyTorch experiment: a decoder-only
+Transformer trained with next-token prediction on an original, synthetic
+Bengali-English corpus. Its current candidate uses a deterministic byte-level
+BPE tokenizer with a 256-byte fallback vocabulary; the byte tokenizer remains
+available as a baseline. It has trainable attention, feed-forward, token-embedding,
 and positional-embedding weights. It is a genuine autoregressive language
 model, but its tiny scale and tiny corpus make its outputs limited and often
 incorrect. It is not a general-purpose assistant or production model.
@@ -100,10 +102,12 @@ python -m ghost_ai.learning.cli generate-gpt \
 
 The model repeats the prompt and continues it. Its synthetic-corpus training
 means generated text is only a demonstration and must not be treated as
-reliable factual output. The byte tokenizer is lossless for UTF-8, but Bengali
-characters consume multiple byte tokens; the 128-byte context is therefore
-shorter in Bengali characters than in English words. This corpus is a small
-engineering fixture, not a representative language dataset.
+reliable factual output. The BPE tokenizer learns at most 64 merges from the training corpus and saves
+the exact merge table in the checkpoint, so inference uses the same token IDs.
+Unseen characters remain encodable through the 256-byte fallback. The measured
+token-count reduction is corpus-specific and is not evidence of better language
+understanding. The 128-token context and synthetic corpus are small engineering
+fixtures, not representative language datasets.
 
 ## Teacher-answer intake and review
 
