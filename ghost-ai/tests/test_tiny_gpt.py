@@ -4,8 +4,8 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from ghost_ai.learning.tiny_gpt import (
-    ByteTokenizer, GPTConfig, GhostTinyGPT, load_gpt_checkpoint,
-    save_gpt_checkpoint, train_gpt,
+    BytePairTokenizer, ByteTokenizer, GPTConfig, GhostTinyGPT,
+    load_gpt_checkpoint, save_gpt_checkpoint, train_gpt,
 )
 
 
@@ -13,6 +13,22 @@ def test_byte_tokenizer_round_trip() -> None:
     tokenizer = ByteTokenizer()
     text = "GHOST AI — গবেষণা"
     assert tokenizer.decode(tokenizer.encode(text)) == text
+
+
+def test_bpe_round_trip_determinism_and_byte_fallback() -> None:
+    text = ("GHOST AI গবেষণা এবং evidence verification. " * 30) + "🛰️"
+    first = BytePairTokenizer.train(text, vocab_size=300)
+    second = BytePairTokenizer.train(text, vocab_size=300)
+    assert first.to_dict() == second.to_dict()
+    assert first.decode(first.encode(text)) == text
+    assert first.decode(first.encode("অজানা শব্দ 🧪")) == "অজানা শব্দ 🧪"
+    assert first.vocab_size >= 256
+
+
+def test_bpe_reduces_repeated_bilingual_sequence_length() -> None:
+    text = "GHOST AI গবেষণা evidence verification " * 80
+    tokenizer = BytePairTokenizer.train(text, vocab_size=320)
+    assert len(tokenizer.encode(text)) < len(ByteTokenizer().encode(text))
 
 
 def test_transformer_forward_and_causal_shape() -> None:
@@ -40,6 +56,21 @@ def test_training_checkpoint_and_generation(tmp_path: Path) -> None:
     assert path.stat().st_size > 0
 
 
+def test_bpe_checkpoint_restores_merge_table_and_generation(tmp_path: Path) -> None:
+    text = "GHOST AI গবেষণা এবং evidence verification. " * 80
+    tokenizer = BytePairTokenizer.train(text, vocab_size=280)
+    corpus = torch.tensor(tokenizer.encode(text))
+    config = GPTConfig(
+        vocab_size=tokenizer.vocab_size, context_length=16,
+        d_model=16, n_heads=4, n_layers=1,
+    )
+    model, _ = train_gpt(corpus, config=config, steps=2, batch_size=2, tokenizer=tokenizer)
+    path = tmp_path / "bpe-gpt.pt"
+    save_gpt_checkpoint(model, path)
+    restored = load_gpt_checkpoint(path)
+    assert restored.tokenizer.to_dict() == tokenizer.to_dict()
+    assert restored.generate("GHOST AI", max_new_tokens=4, top_k=4).startswith("GHOST AI")
+
 
 def test_causal_attention_does_not_read_future_tokens() -> None:
     model = GhostTinyGPT(GPTConfig(context_length=16, d_model=16, n_heads=4, n_layers=1))
@@ -58,13 +89,12 @@ def test_training_reports_separate_held_out_test_metrics() -> None:
     ))
     config = GPTConfig(context_length=16, d_model=16, n_heads=4, n_layers=1)
     _, metrics = train_gpt(corpus, config=config, steps=2, batch_size=2, seed=19)
-    assert metrics["training_bytes"] > metrics["validation_bytes"] > 0
-    assert metrics["test_bytes"] == metrics["validation_bytes"]
+    assert metrics["training_tokens"] > metrics["validation_tokens"] > 0
+    assert metrics["test_tokens"] == metrics["validation_tokens"]
     assert metrics["training_loss"] > 0
     assert metrics["validation_loss"] > 0
     assert metrics["test_loss"] > 0
     assert metrics["seed"] == 19
-
 
 
 def test_bilingual_corpus_contains_bengali_and_english() -> None:
