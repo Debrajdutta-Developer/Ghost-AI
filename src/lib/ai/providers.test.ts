@@ -30,6 +30,9 @@ const VALID_MOCK_JSON = JSON.stringify({
     'Single-socket uniform memory simulator only.',
     'Not yet verified on physical hardware counters.',
   ],
+  researchPlan: ['Define the baseline and workload matrix.', 'Run paired cache simulations with fixed seeds.', 'Replicate on physical hardware counters.'],
+  evidenceGaps: ['No physical hardware measurements yet.'],
+  counterarguments: ['The apparent gain may be caused by compiler or prefetcher behavior.'],
 });
 
 test('createAIProvider selects GeminiProvider or FreeModelProvider and rejects invalid config', () => {
@@ -115,6 +118,9 @@ test('FreeModelProvider verifies model list, sends OpenAI-compatible request, an
   assert.equal(advancedResult.model, 'gpt-6.2-astra');
   assert.equal(result.epistemicLabel, 'HYPOTHESIS_PROPOSAL');
   assert.equal(result.proposedStatements.length, 2);
+  assert.equal(result.researchPlan?.length, 3);
+  assert.equal(result.evidenceGaps?.length, 1);
+  assert.equal(result.counterarguments?.length, 1);
 });
 
 test('FreeModelProvider rejects model ID not present in provider model list', async () => {
