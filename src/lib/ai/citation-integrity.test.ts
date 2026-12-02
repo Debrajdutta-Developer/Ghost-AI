@@ -99,3 +99,18 @@ test('rejects source snapshots without a rights basis or with unsafe locators', 
     content: 'Captured text',
   }), /rightsBasis/);
 });
+
+
+test('rejects unsafe source IDs, oversized metadata and UTF-8 payloads over 2 MB', () => {
+  const base = {
+    id: 'source-safe',
+    title: 'Example source',
+    locator: 'https://example.org/report',
+    retrievedAt: '2026-12-02T00:00:00.000Z',
+    rightsBasis: 'Reviewed research access policy.',
+    content: 'Captured source text',
+  };
+  assert.throws(() => createKnowledgeSourceSnapshot({ ...base, id: 'not a safe id' }), /citation-safe/);
+  assert.throws(() => createKnowledgeSourceSnapshot({ ...base, title: 'T'.repeat(241) }), /field length/);
+  assert.throws(() => createKnowledgeSourceSnapshot({ ...base, content: '😀'.repeat(600_000) }), /UTF-8 byte limit/);
+});
