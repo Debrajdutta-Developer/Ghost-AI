@@ -64,3 +64,14 @@ def test_training_reports_separate_held_out_test_metrics() -> None:
     assert metrics["validation_loss"] > 0
     assert metrics["test_loss"] > 0
     assert metrics["seed"] == 19
+
+
+
+def test_bilingual_corpus_contains_bengali_and_english() -> None:
+    corpus_path = Path(__file__).parents[1] / "data" / "synthetic_gpt_corpus.txt"
+    text = corpus_path.read_text(encoding="utf-8")
+    assert "Reliable research" in text
+    assert "নির্ভরযোগ্য গবেষণা" in text
+    tokenizer = ByteTokenizer()
+    sample = "GHOST AI গবেষণা ও evidence verification"
+    assert tokenizer.decode(tokenizer.encode(sample)) == sample
