@@ -52,7 +52,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python package and test dependencies
-        run: python -m pip install -e ".[dev,ml]"
+        run: python -m pip install -e ".[dev]"
 
       - name: Run Python test suite
         run: pytest
@@ -62,13 +62,6 @@ jobs:
           python -m ghost_ai.learning.cli train \
             --dataset data/synthetic_learning.jsonl \
             --output /tmp/ghost-ai-student-candidate.json
-
-      - name: Train tiny decoder-only Transformer candidate
-        run: |
-          python -m ghost_ai.learning.cli train-gpt \
-            --corpus data/synthetic_gpt_corpus.txt \
-            --output /tmp/ghost-ai-tiny-gpt.pt \
-            --steps 120
 
       - name: Build curated dataset manifest
         run: |
@@ -93,9 +86,43 @@ jobs:
             /tmp/ghost-ai-learning-pipeline/student-candidate.json
             /tmp/ghost-ai-learning-pipeline/neural-student-candidate.json
             /tmp/ghost-ai-learning-pipeline/neural-student-manifest.json
+
+
+
+  gpt-candidate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ghost-ai
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install optional PyTorch training dependency
+        run: python -m pip install -e ".[ml]" pytest
+
+      - name: Test byte tokenizer and Transformer training
+        run: pytest tests/test_tiny_gpt.py
+
+      - name: Train tiny decoder-only Transformer candidate
+        run: |
+          python -m ghost_ai.learning.cli train-gpt \
+            --corpus data/synthetic_gpt_corpus.txt \
+            --output /tmp/ghost-ai-tiny-gpt.pt \
+            --steps 120
+
+      - name: Upload generative model candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghost-ai-tiny-gpt-candidate
+          path: |
             /tmp/ghost-ai-tiny-gpt.pt
             /tmp/ghost-ai-tiny-gpt.pt.manifest.json
-
 
   postgres-approval-integration:
     runs-on: ubuntu-latest
