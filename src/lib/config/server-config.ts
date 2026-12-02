@@ -162,7 +162,7 @@ export function loadServerConfig(
       .filter(Boolean),
   )];
   if (sourceAllowedHosts.length > 20 || sourceAllowedHosts.some((host) =>
-    host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(host),
+    host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host),
   )) {
     throw new ConfigurationError('GHOST_SOURCE_ALLOWED_HOSTS must contain up to 20 exact public DNS hostnames.');
   }
