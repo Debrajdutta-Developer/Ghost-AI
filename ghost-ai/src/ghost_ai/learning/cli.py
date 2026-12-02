@@ -88,11 +88,15 @@ def train_neural_command(dataset_path: str, output_path: str) -> int:
 
 def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
     # Keep PyTorch optional for users of the non-generative learning tools.
-    from ghost_ai.learning.tiny_gpt import GPTConfig, load_corpus, save_gpt_checkpoint, train_gpt
+    from ghost_ai.learning.tiny_gpt import (
+        BytePairTokenizer, GPTConfig, save_gpt_checkpoint, train_gpt,
+    )
 
-    corpus = load_corpus(corpus_path)
-    config = GPTConfig()
-    model, metrics = train_gpt(corpus, config=config, steps=steps)
+    raw_corpus = Path(corpus_path).read_text(encoding="utf-8")
+    tokenizer = BytePairTokenizer.train(raw_corpus, vocab_size=320)
+    corpus = __import__("torch").tensor(tokenizer.encode(raw_corpus), dtype=__import__("torch").long)
+    config = GPTConfig(vocab_size=tokenizer.vocab_size)
+    model, metrics = train_gpt(corpus, config=config, steps=steps, tokenizer=tokenizer)
     save_gpt_checkpoint(model, output_path, metadata={
         "model_id": "ghost-tiny-gpt",
         "training_steps": steps,
@@ -106,7 +110,7 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "version": "0.1.0",
         "architecture": {
             "type": "decoder-only-transformer",
-            "tokenizer": "utf8-byte-256",
+            "tokenizer": tokenizer.tokenizer_type,\n            "vocab_size": tokenizer.vocab_size,\n            "bpe_merge_count": len(tokenizer.merges),\n            "byte_baseline_vocab_size": 256,
             "context_length": config.context_length,
             "d_model": config.d_model,
             "attention_heads": config.n_heads,
@@ -123,8 +127,8 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "release_status": "candidate_only",
         "human_release_required": True,
         "limitations": [
-            "Small byte-level language-model experiment, not a capable general assistant.",
-            "Synthetic authored corpus only; limited vocabulary and knowledge.",
+            "Small BPE language-model experiment with UTF-8 byte fallback, not a capable general assistant.",
+            "Synthetic authored corpus only; limited vocabulary and knowledge.",\n            "BPE merges are learned from this small corpus and do not establish language competence.",
             "No production integration or automatic release.",
         ],
     }
