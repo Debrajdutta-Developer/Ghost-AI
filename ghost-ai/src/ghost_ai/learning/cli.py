@@ -26,6 +26,7 @@ from ghost_ai.learning.registry import (
 from ghost_ai.learning.review import export_review_queue
 from ghost_ai.learning.export import export_approved_records
 from ghost_ai.learning.teacher import load_candidates
+from ghost_ai.learning.tiny_gpt import GPTConfig, load_corpus, save_gpt_checkpoint, train_gpt
 
 
 def train_command(dataset_path: str, output_path: str) -> int:
@@ -82,6 +83,57 @@ def train_neural_command(dataset_path: str, output_path: str) -> int:
         "note": "Small classification experiment only; not a generative language model.",
     }
     print(json.dumps(report, indent=2))
+    return 0
+
+
+
+def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
+    corpus = load_corpus(corpus_path)
+    config = GPTConfig()
+    model, metrics = train_gpt(corpus, config=config, steps=steps)
+    save_gpt_checkpoint(model, output_path)
+    artifact = Path(output_path)
+    manifest = {
+        "format_version": 1,
+        "model_id": "ghost-tiny-gpt",
+        "version": "0.1.0",
+        "architecture": {
+            "type": "decoder-only-transformer",
+            "tokenizer": "utf8-byte-256",
+            "context_length": config.context_length,
+            "d_model": config.d_model,
+            "attention_heads": config.n_heads,
+            "layers": config.n_layers,
+            "parameters": sum(parameter.numel() for parameter in model.parameters()),
+        },
+        "training": {
+            "steps": steps,
+            "seed": 7,
+            "corpus": Path(corpus_path).name,
+            "corpus_sha256": hashlib.sha256(Path(corpus_path).read_bytes()).hexdigest(),
+            **metrics,
+        },
+        "artifact": artifact.name,
+        "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        "release_status": "candidate_only",
+        "human_release_required": True,
+        "limitations": [
+            "Small byte-level language-model experiment, not a capable general assistant.",
+            "Synthetic authored corpus only; limited vocabulary and knowledge.",
+            "No production integration or automatic release.",
+        ],
+    }
+    manifest_path = Path(str(artifact) + ".manifest.json")
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    print(json.dumps({
+        "model": "ghost-tiny-gpt",
+        "artifact": str(artifact),
+        "manifest": str(manifest_path),
+        "parameters": manifest["architecture"]["parameters"],
+        "training_loss": round(metrics["training_loss"], 4),
+        "validation_loss": round(metrics["validation_loss"], 4),
+        "release_status": "candidate_only",
+    }, indent=2))
     return 0
 
 
@@ -264,6 +316,11 @@ def main() -> int:
     neural_parser.add_argument("--dataset", required=True, help="Path to approved JSONL dataset")
     neural_parser.add_argument("--output", required=True, help="Path for candidate neural model JSON")
 
+    gpt_parser = subparsers.add_parser("train-gpt", help="Train the tiny decoder-only Transformer language model")
+    gpt_parser.add_argument("--corpus", required=True, help="Rights-cleared UTF-8 training text")
+    gpt_parser.add_argument("--output", required=True, help="Candidate checkpoint path")
+    gpt_parser.add_argument("--steps", type=int, default=120, help="Training steps (default: 120)")
+
     manifest_parser = subparsers.add_parser("manifest", help="Create a curated dataset manifest")
     manifest_parser.add_argument("--dataset", required=True, help="Path to approved JSONL dataset")
     manifest_parser.add_argument("--output", required=True, help="Path for manifest JSON")
@@ -291,6 +348,8 @@ def main() -> int:
         return train_command(args.dataset, args.output)
     if args.command == "train-neural":
         return train_neural_command(args.dataset, args.output)
+    if args.command == "train-gpt":
+        return train_gpt_command(args.corpus, args.output, args.steps)
     if args.command == "manifest":
         return manifest_command(args.dataset, args.output)
     if args.command == "pipeline":
