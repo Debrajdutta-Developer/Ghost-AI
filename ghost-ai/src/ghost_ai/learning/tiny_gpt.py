@@ -156,17 +156,25 @@ def train_gpt(
     corpus: torch.Tensor, *, config: GPTConfig | None = None, steps: int = 120,
     batch_size: int = 8, learning_rate: float = 3e-4, seed: int = 7,
 ) -> tuple[GhostTinyGPT, dict[str, float]]:
+    """Train with strict contiguous 80/10/10 splits and deterministic evaluation."""
     cfg = config or GPTConfig()
     cfg.validate()
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
         raise ValueError("Invalid training configuration")
-    if corpus.ndim != 1 or corpus.numel() < cfg.context_length * 2:
-        raise ValueError("Corpus must be 1D and at least twice the context length")
+    if corpus.ndim != 1 or corpus.numel() < cfg.context_length * 10:
+        raise ValueError("Corpus must be 1D and large enough for 80/10/10 splits")
+    if corpus.min().item() < 0 or corpus.max().item() >= cfg.vocab_size:
+        raise ValueError("Corpus contains token outside configured vocabulary")
+
     torch.manual_seed(seed)
-    split = int(corpus.numel() * 0.9)
-    train_data, validation_data = corpus[:split], corpus[split:]
-    if validation_data.numel() <= cfg.context_length:
-        raise ValueError("Corpus validation split is too small")
+    split_train = int(corpus.numel() * 0.8)
+    split_validation = int(corpus.numel() * 0.9)
+    train_data = corpus[:split_train]
+    validation_data = corpus[split_train:split_validation]
+    test_data = corpus[split_validation:]
+    if min(train_data.numel(), validation_data.numel(), test_data.numel()) <= cfg.context_length + 1:
+        raise ValueError("Each corpus split must exceed the context length")
+
     model = GhostTinyGPT(cfg)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
     generator = torch.Generator().manual_seed(seed)
@@ -179,6 +187,24 @@ def train_gpt(
         y = torch.stack([source[i + 1:i + cfg.context_length + 1] for i in starts])
         return x, y
 
+    @torch.no_grad()
+    def evaluate(source: torch.Tensor) -> float:
+        model.eval()
+        # Fixed windows make validation/test metrics repeatable across runs.
+        last_start = source.numel() - cfg.context_length - 1
+        starts = torch.linspace(
+            0, last_start, steps=min(16, last_start + 1), dtype=torch.long
+        ).unique()
+        losses = []
+        for offset in range(0, starts.numel(), batch_size):
+            chunk = starts[offset:offset + batch_size]
+            x = torch.stack([source[int(i):int(i) + cfg.context_length] for i in chunk])
+            y = torch.stack([source[int(i) + 1:int(i) + cfg.context_length + 1] for i in chunk])
+            _, loss = model(x, y)
+            assert loss is not None
+            losses.append(loss * chunk.numel())
+        return float((torch.stack(losses).sum() / starts.numel()).item())
+
     model.train()
     for _ in range(steps):
         x, y = batch(train_data)
@@ -189,21 +215,25 @@ def train_gpt(
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
 
-    model.eval()
-    with torch.no_grad():
-        vx, vy = batch(validation_data)
-        _, validation_loss = model(vx, vy)
-        tx, ty = batch(train_data)
-        _, training_loss = model(tx, ty)
+    training_loss = evaluate(train_data)
+    validation_loss = evaluate(validation_data)
+    test_loss = evaluate(test_data)
     return model, {
-        "training_loss": float(training_loss.item()),
-        "validation_loss": float(validation_loss.item()),
+        "training_loss": training_loss,
+        "validation_loss": validation_loss,
+        "test_loss": test_loss,
+        "training_bits_per_byte": training_loss / 0.6931471805599453,
+        "validation_bits_per_byte": validation_loss / 0.6931471805599453,
+        "test_bits_per_byte": test_loss / 0.6931471805599453,
         "training_bytes": float(train_data.numel()),
         "validation_bytes": float(validation_data.numel()),
+        "test_bytes": float(test_data.numel()),
+        "steps": float(steps),
+        "seed": float(seed),
     }
 
 
-def save_gpt_checkpoint(model: GhostTinyGPT, path: str | Path) -> None:
+def save_gpt_checkpoint(\n    model: GhostTinyGPT, path: str | Path, *, metadata: dict[str, object] | None = None\n) -> None:
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
