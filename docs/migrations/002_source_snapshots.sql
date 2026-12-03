@@ -16,7 +16,6 @@ CREATE TABLE IF NOT EXISTS ghost_source_snapshots (
   content TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (source_id, version),
-  UNIQUE (source_id, content_sha256),
   CHECK (expires_at > retrieved_at)
 );
 
