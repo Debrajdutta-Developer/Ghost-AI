@@ -79,11 +79,18 @@ export function createApiApp(
     auditSink: dependencies.auditSink,
   }));
 
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
+  app.get('/api/health', async (_req, res) => {
+    const database = dependencies.sourceSnapshotRepository
+      ? await dependencies.sourceSnapshotRepository.health()
+          .then(() => ({ configured: true, status: 'connected' as const }))
+          .catch(() => ({ configured: true, status: 'unavailable' as const }))
+      : { configured: false, status: 'not_configured' as const };
+
+    res.status(database.status === 'unavailable' ? 503 : 200).json({
+      status: database.status === 'unavailable' ? 'degraded' : 'ok',
       service: 'ghost-ai',
       sandboxMode: config.sandboxMode,
+      sourceSnapshotDatabase: database,
     });
   });
 
@@ -400,6 +407,12 @@ export async function startServer(): Promise<void> {
     : undefined;
   const app = createApiApp(config, aiProvider, { approvalPool, retrievalAdapter, sourceSnapshotRepository });
 
+  // Keep database connectivity diagnostics server-side and never log connection
+  // strings, credentials, or query results.
+  if (sourceSnapshotRepository) {
+    console.log('GHOST AI source snapshot database configured.');
+  }
+
   const isProd = config.nodeEnv === 'production';
   const distPath = path.resolve(__dirname, 'dist');
 
@@ -416,11 +429,24 @@ export async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(config.port, '0.0.0.0', () => {
+  const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(
       `GHOST AI server listening on http://0.0.0.0:${config.port} (provider=${config.aiProvider})`,
     );
   });
+
+  const shutdown = async (signal: string) => {
+    console.log(`GHOST AI received ${signal}; shutting down.`);
+    server.close(async () => {
+      await Promise.allSettled([
+        approvalPool?.end(),
+        sourceSnapshotRepository?.close(),
+      ]);
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
 }
 
 const isEntrypoint =
