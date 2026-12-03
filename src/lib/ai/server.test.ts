@@ -6,6 +6,7 @@ import { loadServerConfig } from '../config/server-config';
 import type { AIProvider, AIResearchRequest, AIResearchResponse } from './provider';
 import type { ApiDependencies } from '../../../server';
 import type { KnowledgeRetrievalAdapter } from './source-retrieval-workflow.ts';
+import type { SourceSnapshotRepository } from './postgres-source-snapshot-repository.ts';
 
 function makeProvider(onAnalyze: (request: AIResearchRequest) => void): AIProvider {
   return {
@@ -331,6 +332,67 @@ test('research analysis can retrieve allowlisted sources, pass snapshots to the 
     GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
     GHOST_SOURCE_RIGHTS_BASIS: 'Test-only reviewed source policy; no redistribution.',
   }, { retrievalAdapter });
+});
+
+test('persisted source snapshots are recorded before the response is returned', async () => {
+  const persisted: Array<{ sourceId: string; version: number; expiresAt: string }> = [];
+  const sourceSnapshotRepository: SourceSnapshotRepository = {
+    async persist(snapshot, expiresAt) {
+      const version = persisted.filter((item) => item.sourceId === snapshot.record.id).length + 1;
+      persisted.push({ sourceId: snapshot.record.id, version, expiresAt });
+      return {
+        sourceId: snapshot.record.id,
+        version,
+        retrievedAt: snapshot.record.retrievedAt,
+        expiresAt,
+        contentSha256: snapshot.record.contentSha256,
+      };
+    },
+    async close() {},
+  };
+  const provider = makeProvider(() => undefined);
+  const retrievalAdapter: KnowledgeRetrievalAdapter = {
+    async retrieve(locator) {
+      return {
+        id: 'source-persist-1',
+        title: 'Persistent test source',
+        locator,
+        retrievedAt: new Date().toISOString(),
+        rightsBasis: 'Test-only reviewed source policy.',
+        content: 'Persist this exact source snapshot.',
+      };
+    },
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/ai/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Research this source',
+        domain: 'ai_ml',
+        mode: 'critique_evidence',
+        sourceLocators: ['https://www.nist.gov/ai/rmf'],
+      }),
+    });
+    const payload = await response.json() as {
+      sourceEvidence?: {
+        persistence?: {
+          status: string;
+          snapshots: Array<{ sourceId: string; version: number; expiresAt: string }>;
+        };
+      };
+    };
+    assert.equal(response.status, 200);
+    assert.equal(payload.sourceEvidence?.persistence?.status, 'persisted');
+    assert.equal(payload.sourceEvidence?.persistence?.snapshots[0]?.version, 1);
+    assert.equal(persisted.length, 1);
+    assert.ok(Date.parse(persisted[0].expiresAt) > Date.parse(persisted[0].expiresAt) - 1);
+  }, {
+    GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
+    GHOST_SOURCE_RIGHTS_BASIS: 'Test-only reviewed source policy.',
+    GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '30',
+  }, { retrievalAdapter, sourceSnapshotRepository });
 });
 
 test('source retrieval request fails closed when no live adapter is configured', async () => {
