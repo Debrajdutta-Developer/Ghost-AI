@@ -36,6 +36,6 @@ test('ignores unknown citation IDs instead of inventing evidence', () => {
   );
 
   assert.equal(graph.links.length, 0);
-  assert.deepEqual(graph.unsupportedClaimIds, []);
+  assert.deepEqual(graph.unsupportedClaimIds, ['claim-1']);
   assert.equal(graph.evidence.length, 1);
 });
