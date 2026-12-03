@@ -28,6 +28,9 @@ CREATE INDEX IF NOT EXISTS ghost_source_snapshots_expiry_idx
 CREATE OR REPLACE FUNCTION ghost_reject_source_snapshot_mutation()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
+  IF current_setting('ghost.source_retention_purge', true) = 'on' THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'ghost_source_snapshots is append-only; use retention maintenance for expiry deletion';
 END;
 $$;
@@ -51,6 +54,7 @@ AS $$
 DECLARE
   deleted_count INTEGER;
 BEGIN
+  PERFORM set_config('ghost.source_retention_purge', 'on', true);
   DELETE FROM ghost_source_snapshots
   WHERE expires_at <= now();
   GET DIAGNOSTICS deleted_count = ROW_COUNT;
