@@ -32,6 +32,7 @@ import type { ResearchDomain } from './src/types/domain.ts';
 import { createApprovalRouter } from './src/lib/security/approval-router.ts';
 import { runSourceRetrievalWorkflow, type KnowledgeRetrievalAdapter } from './src/lib/ai/source-retrieval-workflow.ts';
 import { AllowlistedHttpsRetrievalAdapter } from './src/lib/ai/allowlisted-https-retrieval-adapter.ts';
+import { createSourceSnapshotPool, type SourceSnapshotRepository, PostgresSourceSnapshotRepository } from './src/lib/ai/postgres-source-snapshot-repository.ts';
 import { validateCitationIntegrity } from './src/lib/ai/citation-integrity.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -59,6 +60,7 @@ export interface ApiDependencies {
   auditSink?: AuditSink;
   approvalPool?: Pool;
   retrievalAdapter?: KnowledgeRetrievalAdapter;
+  sourceSnapshotRepository?: SourceSnapshotRepository;
 }
 
 export function createApiApp(
@@ -302,6 +304,25 @@ export function createApiApp(
         attachments: normalizedAttachments,
       });
       if (sourceSnapshots.length > 0) {
+        let persistedSourceSnapshots: Array<{
+          sourceId: string;
+          version: number;
+          retrievedAt: string;
+          expiresAt: string;
+          contentSha256: string;
+        }> = [];
+        if (dependencies.sourceSnapshotRepository) {
+          persistedSourceSnapshots = [];
+          for (const snapshot of sourceSnapshots) {
+            const retrievedAtMs = Date.parse(snapshot.record.retrievedAt);
+            const expiresAt = new Date(
+              retrievedAtMs + config.sourceSnapshotRetentionDays * 86_400_000,
+            ).toISOString();
+            persistedSourceSnapshots.push(
+              await dependencies.sourceSnapshotRepository.persist(snapshot, expiresAt),
+            );
+          }
+        }
         const answerText = [
           result.summary,
           ...result.proposedStatements,
@@ -318,10 +339,15 @@ export function createApiApp(
             sources: sourceSnapshots.map((snapshot) => snapshot.record),
             citationIntegrity,
             contentIntegrity: sourceContentIntegrity,
+            persistence: dependencies.sourceSnapshotRepository
+              ? { status: 'persisted', snapshots: persistedSourceSnapshots }
+              : { status: 'not_configured' },
             limitations: [
               'Citation validation checks reference identity and snapshot hashes, not claim-level entailment.',
               'The configured rights basis is operator-supplied metadata, not a legal determination.',
-              'Retrieved source text is not persisted by this request.',
+              dependencies.sourceSnapshotRepository
+              ? `Snapshots are persisted as immutable versions with a ${config.sourceSnapshotRetentionDays}-day retention window.`
+              : 'Retrieved source text is not persisted by this request.',
             ],
           },
         });
@@ -366,7 +392,13 @@ export async function startServer(): Promise<void> {
   const retrievalAdapter = config.sourceAllowedHosts.length > 0
     ? new AllowlistedHttpsRetrievalAdapter(config.sourceAllowedHosts, config.sourceRightsBasis)
     : undefined;
-  const app = createApiApp(config, aiProvider, { approvalPool, retrievalAdapter });
+  const sourceSnapshotPool = config.sourceSnapshotDatabaseUrl
+    ? createSourceSnapshotPool(config.sourceSnapshotDatabaseUrl)
+    : undefined;
+  const sourceSnapshotRepository = sourceSnapshotPool
+    ? new PostgresSourceSnapshotRepository(sourceSnapshotPool)
+    : undefined;
+  const app = createApiApp(config, aiProvider, { approvalPool, retrievalAdapter, sourceSnapshotRepository });
 
   const isProd = config.nodeEnv === 'production';
   const distPath = path.resolve(__dirname, 'dist');
