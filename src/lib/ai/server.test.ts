@@ -409,6 +409,7 @@ test('persisted source snapshots are recorded before the response is returned', 
         contentSha256: snapshot.record.contentSha256,
       };
     },
+    async health() {},
     async close() {},
   };
   const provider = makeProvider(() => undefined);
