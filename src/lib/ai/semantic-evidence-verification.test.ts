@@ -43,3 +43,15 @@ test('fails closed when evaluator output is malformed', async () => {
   });
   assert.equal(report.claims[0].verdict, 'unresolved');
 });
+
+test('never sends a snapshot with a mismatched content hash to the verifier', async () => {
+  const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Claim [[source:s1]]' }], [record]);
+  let called = false;
+  const report = await verifyClaimEvidenceSemantically(
+    graph,
+    [{ record, content: 'tampered content' }],
+    { async assess() { called = true; return { relation: 'supports', confidence: 'high', explanation: 'No.' }; } },
+  );
+  assert.equal(called, false);
+  assert.equal(report.claims[0].verdict, 'unresolved');
+});
