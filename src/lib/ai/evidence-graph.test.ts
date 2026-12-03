@@ -25,7 +25,7 @@ test('builds claim-to-evidence provenance links', () => {
   assert.equal(graph.claims.length, 3);
   assert.equal(graph.links.length, 2);
   assert.deepEqual(graph.unsupportedClaimIds, ['claim-2']);
-  assert.deepEqual(graph.contradictionSourceIds, ['source-1']);
+  assert.deepEqual(graph.contradictionCandidateSourceIds, ['source-1']);
   assert.equal(graph.links[0].relationship, 'mentions');
 });
 
