@@ -42,7 +42,7 @@ const CONFIDENCE = new Set(['low', 'medium', 'high']);
 /** Runs a pluggable semantic evaluator only against hash-verified source snapshots. */
 export async function verifyClaimEvidenceSemantically(
   graph: EvidenceGraph,
-  sources: readonly Array<{ record: KnowledgeSourceRecord; content: string }>,
+  sources: ReadonlyArray<{ record: KnowledgeSourceRecord; content: string }>,
   verifier?: SemanticEvidenceVerifier,
   options: { timeoutMs?: number } = {},
 ): Promise<SemanticVerificationReport> {
