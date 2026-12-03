@@ -36,6 +36,7 @@ import { createSourceSnapshotPool, type SourceSnapshotRepository, PostgresSource
 import { validateCitationIntegrity } from './src/lib/ai/citation-integrity.ts';
 import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
+import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,6 +64,7 @@ export interface ApiDependencies {
   approvalPool?: Pool;
   retrievalAdapter?: KnowledgeRetrievalAdapter;
   sourceSnapshotRepository?: SourceSnapshotRepository;
+  semanticEvidenceVerifier?: SemanticEvidenceVerifier;
 }
 
 export function createApiApp(
@@ -363,6 +365,9 @@ export function createApiApp(
             contentIntegrity: sourceContentIntegrity,
             evidenceGraph,
             evidenceAdjudication: adjudicateEvidence(evidenceGraph, sourceRecords),
+            semanticVerification: await verifyClaimEvidenceSemantically(
+              evidenceGraph, sourceSnapshots, dependencies.semanticEvidenceVerifier, { timeoutMs: 8_000 },
+            ),
             persistence: dependencies.sourceSnapshotRepository
               ? { status: 'persisted', snapshots: persistedSourceSnapshots }
               : { status: 'not_configured' },
