@@ -64,6 +64,7 @@ export function buildEvidenceGraph(
       return;
     }
 
+    let linkedEvidenceCount = 0;
     for (const sourceId of citedIds) {
       if (!sourceById.has(sourceId)) continue;
       links.push({
@@ -72,6 +73,11 @@ export function buildEvidenceGraph(
         relationship: 'mentions',
         citationPresent: true,
       });
+      linkedEvidenceCount += 1;
+    }
+
+    if (linkedEvidenceCount === 0) {
+      unsupportedClaimIds.push(claimId);
     }
 
     if (section.claimType === 'counterargument') {
