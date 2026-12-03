@@ -34,10 +34,10 @@ Pass `sourceLocators` as an optional array of up to 8 HTTPS URLs in `POST /api/a
 - Retrieved page text is untrusted data. It cannot change system policy or tool permissions.
 - Citation validation confirms source identity and snapshot metadata/hash integrity. It does not prove that a source entails or supports a claim.
 - Operator-supplied rights metadata does not adjudicate copyright, license, or terms of service. Review these independently before reuse or training.
-- Snapshots are currently in-memory and are not persisted. The API returns metadata and hashes, not the captured source text.
+- Snapshots can optionally be persisted as immutable, append-only PostgreSQL versions when `GHOST_SOURCE_SNAPSHOT_DATABASE_URL` is configured. Each persisted version receives an expiry timestamp derived from `GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS` (default 30 days). Runtime access is intended to be INSERT/SELECT only; expiry deletion is exposed through a separate database maintenance function and is not part of the application request path. The API returns metadata and hashes, not the captured source text.
 - No PDF, JavaScript rendering, login-protected pages, general search-engine connector, or broad web crawl is supported.
 - If no host allowlist is configured, requests containing `sourceLocators` fail closed with HTTP 503.
 
 ## Tests
 
-The source retrieval workflow and API tests cover allowlist enforcement, invalid locator rejection, timeout/abort, response size bounds, source hash creation/verification, citation validation, disabled-by-default behavior, and API context handoff. The live adapter uses pinned HTTPS requests; its network behavior still needs a controlled integration test against a test server before production use.
+The source retrieval workflow and API tests cover allowlist enforcement, invalid locator rejection, timeout/abort, response size bounds, source hash creation/verification, citation validation, disabled-by-default behavior, and API context handoff. The live adapter uses pinned HTTPS requests; its network behavior still needs a controlled integration test against a test server before production use. PostgreSQL persistence has a skipped-by-default integration test controlled by `GHOST_SOURCE_TEST_DATABASE_URL`.
