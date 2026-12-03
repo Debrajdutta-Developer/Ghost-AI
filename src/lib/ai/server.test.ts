@@ -53,6 +53,67 @@ async function withServer<T>(
   }
 }
 
+
+test('health reports the source snapshot database as connected when the repository health check succeeds', async () => {
+  const provider = makeProvider(() => undefined);
+  const sourceSnapshotRepository: SourceSnapshotRepository = {
+    async persist() {
+      throw new Error('not used');
+    },
+    async health() {},
+    async close() {},
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/health');
+    const payload = await response.json() as {
+      status: string;
+      sourceSnapshotDatabase?: { configured: boolean; status: string };
+    };
+    assert.equal(response.status, 200);
+    assert.equal(payload.status, 'ok');
+    assert.deepEqual(payload.sourceSnapshotDatabase, { configured: true, status: 'connected' });
+  }, {}, { sourceSnapshotRepository });
+});
+
+test('health returns 503 without exposing database credentials when the source snapshot database is unavailable', async () => {
+  const provider = makeProvider(() => undefined);
+  const sourceSnapshotRepository: SourceSnapshotRepository = {
+    async persist() {
+      throw new Error('not used');
+    },
+    async health() {
+      throw new Error('postgres authentication failed: password=secret');
+    },
+    async close() {},
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/health');
+    const payload = await response.json() as Record<string, unknown>;
+    const serialized = JSON.stringify(payload);
+    assert.equal(response.status, 503);
+    assert.equal(payload.status, 'degraded');
+    assert.match(serialized, /unavailable/);
+    assert.doesNotMatch(serialized, /secret|password/i);
+  }, {}, { sourceSnapshotRepository });
+});
+
+test('health reports database as not configured without a repository', async () => {
+  const provider = makeProvider(() => undefined);
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/health');
+    const payload = await response.json() as {
+      status: string;
+      sourceSnapshotDatabase?: { configured: boolean; status: string };
+    };
+    assert.equal(response.status, 200);
+    assert.equal(payload.status, 'ok');
+    assert.deepEqual(payload.sourceSnapshotDatabase, { configured: false, status: 'not_configured' });
+  });
+});
+
 test('greeting returns deterministic conversational response without calling an AI provider', async () => {
   let providerCalls = 0;
   const provider = makeProvider(() => { providerCalls += 1; });
