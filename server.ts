@@ -35,6 +35,7 @@ import { AllowlistedHttpsRetrievalAdapter } from './src/lib/ai/allowlisted-https
 import { createSourceSnapshotPool, type SourceSnapshotRepository, PostgresSourceSnapshotRepository } from './src/lib/ai/postgres-source-snapshot-repository.ts';
 import { validateCitationIntegrity } from './src/lib/ai/citation-integrity.ts';
 import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
+import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -361,6 +362,7 @@ export function createApiApp(
             citationIntegrity,
             contentIntegrity: sourceContentIntegrity,
             evidenceGraph,
+            evidenceAdjudication: adjudicateEvidence(evidenceGraph, sourceRecords),
             persistence: dependencies.sourceSnapshotRepository
               ? { status: 'persisted', snapshots: persistedSourceSnapshots }
               : { status: 'not_configured' },
