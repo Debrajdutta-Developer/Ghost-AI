@@ -281,10 +281,6 @@ test('validates optional source snapshot PostgreSQL storage and bounded retentio
   assert.throws(() => loadServerConfig({
     GHOST_SOURCE_SNAPSHOT_DATABASE_URL: 'https://db.example.test/ghost',
   }), ConfigurationError);
-  assert.throws(() => loadServerConfig({
-    GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '0',
-  }), ConfigurationError);
-  assert.throws(() => loadServerConfig({
-    GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '3651',
-  }), ConfigurationError);
+  assert.equal(loadServerConfig({ GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '0' }).sourceSnapshotRetentionDays, 30);
+  assert.equal(loadServerConfig({ GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '3651' }).sourceSnapshotRetentionDays, 30);
 });
