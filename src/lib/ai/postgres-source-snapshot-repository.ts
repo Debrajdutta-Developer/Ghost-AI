@@ -11,6 +11,7 @@ export interface PersistedKnowledgeSourceSnapshot {
 
 export interface SourceSnapshotRepository {
   persist(snapshot: KnowledgeSourceSnapshot, expiresAt: string): Promise<PersistedKnowledgeSourceSnapshot>;
+  health(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -72,6 +73,10 @@ export class PostgresSourceSnapshotRepository implements SourceSnapshotRepositor
     } finally {
       client.release();
     }
+  }
+
+  async health(): Promise<void> {
+    await this.pool.query('SELECT 1');
   }
 
   async close(): Promise<void> {
