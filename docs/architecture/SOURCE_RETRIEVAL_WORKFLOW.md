@@ -38,6 +38,16 @@ Pass `sourceLocators` as an optional array of up to 8 HTTPS URLs in `POST /api/a
 - No PDF, JavaScript rendering, login-protected pages, general search-engine connector, or broad web crawl is supported.
 - If no host allowlist is configured, requests containing `sourceLocators` fail closed with HTTP 503.
 
+## Persistence setup
+
+1. Set `GHOST_SOURCE_SNAPSHOT_DATABASE_URL` to a server-only PostgreSQL/Neon URL.
+2. Apply `npm run db:migrate:source-snapshots` with the schema-owner/DB migration identity.
+3. Give the application runtime role only `SELECT, INSERT` on `ghost_source_snapshots`; do not grant `UPDATE`, `DELETE`, or `TRUNCATE`.
+4. Grant `EXECUTE` on `ghost_purge_expired_source_snapshots()` only to a separately controlled maintenance role.
+5. Run `npm run db:purge:source-snapshots` from that maintenance environment on the desired schedule.
+
+The retention function deletes only rows whose `expires_at` has passed. The application request path never performs deletion.
+
 ## Tests
 
 The source retrieval workflow and API tests cover allowlist enforcement, invalid locator rejection, timeout/abort, response size bounds, source hash creation/verification, citation validation, disabled-by-default behavior, and API context handoff. The live adapter uses pinned HTTPS requests; its network behavior still needs a controlled integration test against a test server before production use. PostgreSQL persistence has a skipped-by-default integration test controlled by `GHOST_SOURCE_TEST_DATABASE_URL`.
