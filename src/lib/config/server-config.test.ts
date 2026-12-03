@@ -269,3 +269,22 @@ test('source retrieval configuration rejects wildcards, URLs, invalid hostnames 
     GHOST_SOURCE_RIGHTS_BASIS: rights,
   }), ConfigurationError);
 });
+
+
+test('validates optional source snapshot PostgreSQL storage and bounded retention', () => {
+  const cfg = loadServerConfig({
+    GHOST_SOURCE_SNAPSHOT_DATABASE_URL: 'postgresql://ghost:secret@db.example.test:5432/ghost',
+    GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '90',
+  });
+  assert.equal(cfg.sourceSnapshotDatabaseUrl, 'postgresql://ghost:secret@db.example.test:5432/ghost');
+  assert.equal(cfg.sourceSnapshotRetentionDays, 90);
+  assert.throws(() => loadServerConfig({
+    GHOST_SOURCE_SNAPSHOT_DATABASE_URL: 'https://db.example.test/ghost',
+  }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '0',
+  }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '3651',
+  }), ConfigurationError);
+});
