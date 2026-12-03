@@ -34,6 +34,7 @@ import { runSourceRetrievalWorkflow, type KnowledgeRetrievalAdapter } from './sr
 import { AllowlistedHttpsRetrievalAdapter } from './src/lib/ai/allowlisted-https-retrieval-adapter.ts';
 import { createSourceSnapshotPool, type SourceSnapshotRepository, PostgresSourceSnapshotRepository } from './src/lib/ai/postgres-source-snapshot-repository.ts';
 import { validateCitationIntegrity } from './src/lib/ai/citation-integrity.ts';
+import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -339,13 +340,27 @@ export function createApiApp(
           ...(result.evidenceGaps ?? []),
           ...(result.counterarguments ?? []),
         ].join('\\n');
-        const citationIntegrity = validateCitationIntegrity(answerText, sourceSnapshots.map((snapshot) => snapshot.record));
+        const sourceRecords = sourceSnapshots.map((snapshot) => snapshot.record);
+        const citationIntegrity = validateCitationIntegrity(answerText, sourceRecords);
+        const evidenceGraph = buildEvidenceGraph(
+          [
+            { claimType: 'summary', text: result.summary },
+            ...result.proposedStatements.map((text) => ({ claimType: 'proposed' as const, text })),
+            ...(result.falsificationCriteria ? [{ claimType: 'falsification' as const, text: result.falsificationCriteria }] : []),
+            ...result.identifiedLimitations.map((text) => ({ claimType: 'limitation' as const, text })),
+            ...(result.researchPlan ?? []).map((text) => ({ claimType: 'research_plan' as const, text })),
+            ...(result.evidenceGaps ?? []).map((text) => ({ claimType: 'evidence_gap' as const, text })),
+            ...(result.counterarguments ?? []).map((text) => ({ claimType: 'counterargument' as const, text })),
+          ],
+          sourceRecords,
+        );
         res.json({
           ...result,
           sourceEvidence: {
             sources: sourceSnapshots.map((snapshot) => snapshot.record),
             citationIntegrity,
             contentIntegrity: sourceContentIntegrity,
+            evidenceGraph,
             persistence: dependencies.sourceSnapshotRepository
               ? { status: 'persisted', snapshots: persistedSourceSnapshots }
               : { status: 'not_configured' },
