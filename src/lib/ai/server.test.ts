@@ -387,7 +387,7 @@ test('persisted source snapshots are recorded before the response is returned', 
     assert.equal(payload.sourceEvidence?.persistence?.status, 'persisted');
     assert.equal(payload.sourceEvidence?.persistence?.snapshots[0]?.version, 1);
     assert.equal(persisted.length, 1);
-    assert.ok(Date.parse(persisted[0].expiresAt) > Date.parse(persisted[0].expiresAt) - 1);
+    assert.ok(Date.parse(persisted[0].expiresAt) > Date.now() + 28 * 86_400_000);
   }, {
     GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
     GHOST_SOURCE_RIGHTS_BASIS: 'Test-only reviewed source policy.',
