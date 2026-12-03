@@ -1,5 +1,5 @@
 import type { EvidenceGraph } from './evidence-graph.ts';
-import type { KnowledgeSourceRecord } from './citation-integrity.ts';
+import { verifySourceContent, type KnowledgeSourceRecord } from './citation-integrity.ts';
 
 export type SemanticRelation = 'supports' | 'contradicts' | 'insufficient' | 'irrelevant';
 
@@ -58,7 +58,7 @@ export async function verifyClaimEvidenceSemantically(
     };
   }
 
-  const sourceMap = new Map(sources.map((item) => [item.record.id, item]));
+  const sourceMap = new Map(sources.filter((item) => verifySourceContent(item.record, item.content).valid).map((item) => [item.record.id, item]));
   const assessments: SemanticEvidenceAssessment[] = [];
   for (const claim of graph.claims) {
     const linkedIds = [...new Set(graph.links.filter((link) => link.claimId === claim.id).map((link) => link.sourceId))];
