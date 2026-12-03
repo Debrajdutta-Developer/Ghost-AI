@@ -27,7 +27,7 @@ export interface EvidenceGraph {
   evidence: EvidenceGraphEvidence[];
   links: EvidenceGraphLink[];
   unsupportedClaimIds: string[];
-  contradictionSourceIds: string[];
+  contradictionCandidateSourceIds: string[];
   limitations: string[];
 }
 
@@ -46,7 +46,7 @@ export function buildEvidenceGraph(
   const claims: EvidenceGraphClaim[] = [];
   const links: EvidenceGraphLink[] = [];
   const unsupportedClaimIds: string[] = [];
-  const contradictionSourceIds = new Set<string>();
+  const contradictionCandidateSourceIds = new Set<string>();
 
   sections.forEach((section, index) => {
     const text = section.text.trim();
@@ -76,7 +76,7 @@ export function buildEvidenceGraph(
 
     if (section.claimType === 'counterargument') {
       for (const sourceId of citedIds) {
-        if (sourceById.has(sourceId)) contradictionSourceIds.add(sourceId);
+        if (sourceById.has(sourceId)) contradictionCandidateSourceIds.add(sourceId);
       }
     }
   });
@@ -91,7 +91,7 @@ export function buildEvidenceGraph(
     })),
     links,
     unsupportedClaimIds,
-    contradictionSourceIds: [...contradictionSourceIds],
+    contradictionCandidateSourceIds: [...contradictionCandidateSourceIds],
     limitations: [
       'Graph edges are provenance relationships derived from explicit citations; they do not prove semantic entailment.',
       'Counterargument citations are marked as potential contradiction evidence, not as proven contradictions.',
