@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildEvidenceGraph } from './evidence-graph.ts';
+import { verifyClaimEvidenceSemantically } from './semantic-evidence-verification.ts';
+import type { KnowledgeSourceRecord } from './citation-integrity.ts';
+
+const record: KnowledgeSourceRecord = {
+  id: 's1', title: 'Source', locator: 'https://example.com/a',
+  retrievedAt: new Date().toISOString(), contentSha256: 'a'.repeat(64), rightsBasis: 'Authorized test content',
+};
+const snapshot = { record, content: 'The source states that water freezes at zero degrees Celsius.' };
+
+test('does not claim semantic verification when no verifier is configured', async () => {
+  const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Water freezes at 0 C [[source:s1]]' }], [record]);
+  const report = await verifyClaimEvidenceSemantically(graph, [snapshot]);
+  assert.equal(report.status, 'unavailable');
+  assert.equal(report.claims[0].verdict, 'unresolved');
+});
+
+test('aggregates supporting and contradicting semantic assessments as mixed', async () => {
+  const second = { ...record, id: 's2', locator: 'https://example.com/b' };
+  const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Claim [[source:s1]] [[source:s2]]' }], [record, second]);
+  const report = await verifyClaimEvidenceSemantically(graph, [
+    snapshot, { record: second, content: 'Different evidence.' },
+  ], {
+    async assess({ source }) {
+      return {
+        relation: source.id === 's1' ? 'supports' : 'contradicts',
+        confidence: 'medium',
+        explanation: 'Test assessment.',
+      };
+    },
+  });
+  assert.equal(report.claims[0].verdict, 'mixed');
+  assert.deepEqual(report.claims[0].supportingSourceIds, ['s1']);
+  assert.deepEqual(report.claims[0].contradictingSourceIds, ['s2']);
+});
+
+test('fails closed when evaluator output is malformed', async () => {
+  const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Claim [[source:s1]]' }], [record]);
+  const report = await verifyClaimEvidenceSemantically(graph, [snapshot], {
+    async assess() { return { relation: 'certainly_true' as never, confidence: 'high', explanation: 'bad' }; },
+  });
+  assert.equal(report.claims[0].verdict, 'unresolved');
+});
