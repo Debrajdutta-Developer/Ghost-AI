@@ -48,6 +48,8 @@ export interface ServerConfig {
   approvalAuditAnchorToken?: string;
   sourceAllowedHosts: readonly string[];
   sourceRightsBasis: string;
+  sourceSnapshotDatabaseUrl?: string;
+  sourceSnapshotRetentionDays: number;
 }
 
 function parsePositiveInt(
@@ -174,6 +176,21 @@ export function loadServerConfig(
     throw new ConfigurationError('GHOST_SOURCE_RIGHTS_BASIS must not exceed 500 characters.');
   }
 
+  const sourceSnapshotDatabaseUrl = env.GHOST_SOURCE_SNAPSHOT_DATABASE_URL?.trim() || undefined;
+  if (sourceSnapshotDatabaseUrl) {
+    let sourceDbUrl: URL;
+    try { sourceDbUrl = new URL(sourceSnapshotDatabaseUrl); } catch { throw new ConfigurationError('GHOST_SOURCE_SNAPSHOT_DATABASE_URL must be a valid PostgreSQL URL.'); }
+    if (!['postgres:', 'postgresql:'].includes(sourceDbUrl.protocol) || sourceDbUrl.hash) {
+      throw new ConfigurationError('GHOST_SOURCE_SNAPSHOT_DATABASE_URL must use the PostgreSQL protocol and must not contain a fragment.');
+    }
+  }
+  const sourceSnapshotRetentionDays = parsePositiveInt(
+    env.GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS,
+    30,
+    1,
+    3650,
+  );
+
   const approvalDatabaseUrl = env.GHOST_APPROVAL_DATABASE_URL?.trim() || undefined;
   const approvalAuditAnchorUrl = env.GHOST_APPROVAL_ANCHOR_URL?.trim() || undefined;
   const approvalAuditAnchorToken = readSecret(env.GHOST_APPROVAL_ANCHOR_TOKEN, ['YOUR_APPROVAL_AUDIT_ANCHOR_TOKEN']);
@@ -261,5 +278,7 @@ export function loadServerConfig(
     approvalAuditAnchorToken,
     sourceAllowedHosts,
     sourceRightsBasis,
+    sourceSnapshotDatabaseUrl,
+    sourceSnapshotRetentionDays,
   };
 }
