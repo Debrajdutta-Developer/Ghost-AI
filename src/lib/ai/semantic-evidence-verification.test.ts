@@ -55,3 +55,17 @@ test('never sends a snapshot with a mismatched content hash to the verifier', as
   assert.equal(called, false);
   assert.equal(report.claims[0].verdict, 'unresolved');
 });
+
+
+test('bounds evaluator calls even when verifier ignores AbortSignal', async () => {
+  const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Claim [[source:s1]]' }], [record]);
+  const started = Date.now();
+  const report = await verifyClaimEvidenceSemantically(graph, [snapshot], {
+    async assess() {
+      return new Promise(() => undefined);
+    },
+  }, { timeoutMs: 10 });
+  assert.equal(report.claims[0].verdict, 'unresolved');
+  assert.equal(report.assessments[0].relation, 'insufficient');
+  assert.ok(Date.now() - started < 500);
+});
