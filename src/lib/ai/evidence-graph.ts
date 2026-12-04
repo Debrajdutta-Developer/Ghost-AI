@@ -55,7 +55,7 @@ export function buildEvidenceGraph(
     const claimId = `claim-${index + 1}`;
     claims.push({ id: claimId, text, claimType: section.claimType });
 
-    const citedIds = [...text.matchAll(/\\[\\[source:([A-Za-z0-9._:-]{1,120})\\]\\]/g)]
+    const citedIds = [...text.matchAll(/\[\[source:([A-Za-z0-9._:-]{1,120})\]\]/g)]
       .map((match) => match[1])
       .filter((id, i, all) => all.indexOf(id) === i);
 
