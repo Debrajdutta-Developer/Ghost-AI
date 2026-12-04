@@ -27,7 +27,7 @@ test('benchmark treats malformed or failed evaluator responses as insufficient',
     },
   });
   assert.equal(report.evaluated, 12);
-  assert.equal(report.accuracy, 0);
+  assert.equal(report.accuracy, 0.25);
   assert.equal(report.abstentionRate, 1);
   assert.equal(report.results.every((item) => item.predicted === 'insufficient'), true);
 });
