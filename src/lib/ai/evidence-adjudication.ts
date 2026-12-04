@@ -15,47 +15,33 @@ export interface EvidenceAdjudication {
 }
 
 /**
- * Deterministic adjudication of provenance structure only.
- * It does not perform semantic entailment, source-quality scoring, or truth inference.
+ * Deterministic provenance inventory only.
+ * Citations and counterargument labels never establish semantic support or contradiction.
+ * Semantic verdicts must come from a separately configured verifier and remain reviewable.
  */
 export function adjudicateEvidence(
   graph: EvidenceGraph,
   sources: readonly KnowledgeSourceRecord[],
 ): EvidenceAdjudication[] {
   const sourceById = new Map(sources.map((source) => [source.id, source]));
-  const result: EvidenceAdjudication[] = [];
-
-  for (const claim of graph.claims) {
+  return graph.claims.map((claim) => {
     const links = graph.links.filter((link) => link.claimId === claim.id);
     const citedSourceIds = [...new Set(links.map((link) => link.sourceId).filter((id) => sourceById.has(id)))];
-    const counterargument = claim.claimType === 'counterargument';
-    const supportingSourceIds = counterargument ? [] : citedSourceIds;
-    const contradictingSourceIds = counterargument ? citedSourceIds : [];
-
-    let verdict: EvidenceVerdict = 'unresolved';
-    if (supportingSourceIds.length > 0 && contradictingSourceIds.length === 0) verdict = 'supported';
-    if (counterargument && contradictingSourceIds.length > 0) verdict = 'contradicted';
-
-    const independentSourceCount = new Set(
-      citedSourceIds.map((id) => sourceById.get(id)?.locator ?? id),
-    ).size;
-
-    const confidence = independentSourceCount >= 2 ? 'high' : independentSourceCount === 1 ? 'medium' : 'low';
-
-    result.push({
+    const independentSourceCount = new Set(citedSourceIds.map((id) => sourceById.get(id)?.locator ?? id)).size;
+    return {
       claimId: claim.id,
-      verdict,
-      supportingSourceIds,
-      contradictingSourceIds,
+      verdict: 'unresolved',
+      supportingSourceIds: [],
+      contradictingSourceIds: [],
       citedSourceIds,
       independentSourceCount,
-      confidence,
+      confidence: 'low',
       rationale: [
-        citedSourceIds.length === 0 ? 'No verified source citation is linked to this claim.' : 'Verdict is based on explicit provenance links only.',
-        'This adjudicator does not establish semantic entailment, source reliability, or truth.',
+        citedSourceIds.length === 0
+          ? 'No verified source citation is linked to this claim.'
+          : 'Verified provenance links exist, but semantic support or contradiction has not been established.',
+        'Citation presence, source count, and counterargument labels do not prove entailment or truth.',
       ],
-    });
-  }
-
-  return result;
+    };
+  });
 }
