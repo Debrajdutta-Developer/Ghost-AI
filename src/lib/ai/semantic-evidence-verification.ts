@@ -68,7 +68,7 @@ export async function verifyClaimEvidenceSemantically(
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 8_000);
       try {
-        const output = await verifier.assess({
+        const assessmentPromise = verifier.assess({
           claim: claim.text,
           claimType: claim.claimType,
           source: {
@@ -76,6 +76,11 @@ export async function verifyClaimEvidenceSemantically(
             content: source.content.slice(0, 12_000), sha256: source.record.contentSha256,
           },
         }, { signal: controller.signal });
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeout.unref?.();
+          setTimeout(() => reject(new Error('Semantic verifier timed out.')), options.timeoutMs ?? 8_000);
+        });
+        const output = await Promise.race([assessmentPromise, timeoutPromise]);
         if (!RELATIONS.has(output.relation) || !CONFIDENCE.has(output.confidence) ||
             typeof output.explanation !== 'string' || output.explanation.trim().length === 0 ||
             output.explanation.length > 1000) {
@@ -98,7 +103,7 @@ export async function verifyClaimEvidenceSemantically(
     const supportingSourceIds = rows.filter((r) => r.relation === 'supports').map((r) => r.sourceId);
     const contradictingSourceIds = rows.filter((r) => r.relation === 'contradicts').map((r) => r.sourceId);
     const unresolvedSourceIds = rows.filter((r) => r.relation === 'insufficient' || r.relation === 'irrelevant').map((r) => r.sourceId);
-    const verdict = supportingSourceIds.length && contradictingSourceIds.length ? 'mixed'
+    const verdict: SemanticVerificationReport['claims'][number]['verdict'] = supportingSourceIds.length && contradictingSourceIds.length ? 'mixed'
       : supportingSourceIds.length ? 'supported'
       : contradictingSourceIds.length ? 'contradicted' : 'unresolved';
     return { claimId: claim.id, verdict, supportingSourceIds, contradictingSourceIds, unresolvedSourceIds };
