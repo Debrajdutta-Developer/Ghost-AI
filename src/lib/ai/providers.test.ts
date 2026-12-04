@@ -487,3 +487,83 @@ test('advanced FreeModel request obtains an independent Claude Haiku review with
   assert.ok((result.teacherReview?.disagreementNotes?.length ?? 0) > 0);
   assert.match(result.teacherReview?.interpretation ?? '', /not proof/i);
 });
+
+
+test('Gemini and FreeModel expose strict server-side semantic evidence assessment', async () => {
+  const assessmentJson = JSON.stringify({
+    relation: 'supports',
+    confidence: 'medium',
+    explanation: 'The passage directly states the same scoped fact.',
+  });
+  const input = {
+    claim: 'The source supports a bounded test claim.',
+    claimType: 'proposed',
+    source: {
+      id: 'source-assessment-1',
+      title: 'Reviewed source',
+      content: 'A short passage containing the bounded test claim.',
+      sha256: 'b'.repeat(64),
+    },
+  };
+
+  let geminiPrompt = '';
+  const gemini = new GeminiProvider(
+    loadServerConfig({ GHOST_AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'gemini-assessment-test' }),
+    () => ({
+      models: {
+        async generateContent(params) {
+          geminiPrompt = String(params.contents);
+          return { text: assessmentJson };
+        },
+      },
+    }),
+  );
+  const geminiResult = await gemini.assessEvidence(input);
+  assert.equal(geminiResult.relation, 'supports');
+  assert.match(geminiPrompt, /SOURCE PASSAGE START/);
+  assert.match(geminiPrompt, /source-assessment-1/);
+
+  let freeModelPrompt = '';
+  const freeModel = new FreeModelProvider(
+    loadServerConfig({
+      GHOST_AI_PROVIDER: 'freemodel',
+      GHOST_AI_MODEL: 'gpt-6-luna',
+      FREEMODEL_DEFAULT_API_KEY: 'fm-assessment-test',
+    }),
+    () => ({
+      models: {
+        async list() { return { data: [{ id: 'gpt-6-luna' }] }; },
+      },
+      chat: {
+        completions: {
+          async create(params) {
+            freeModelPrompt = String(params.messages[1]?.content ?? '');
+            return { choices: [{ message: { content: assessmentJson } }] };
+          },
+        },
+      },
+    }),
+  );
+  const freeModelResult = await freeModel.assessEvidence(input);
+  assert.equal(freeModelResult.relation, 'supports');
+  assert.match(freeModelPrompt, /SOURCE SHA-256/);
+  assert.match(freeModelPrompt, /b{64}/);
+});
+
+test('provider semantic evidence assessment rejects malformed structured output', async () => {
+  const provider = new GeminiProvider(
+    loadServerConfig({ GHOST_AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'gemini-assessment-test' }),
+    () => ({
+      models: {
+        async generateContent() {
+          return { text: JSON.stringify({ relation: 'certainly_true', confidence: 'high', explanation: 'No.' }) };
+        },
+      },
+    }),
+  );
+  await assert.rejects(() => provider.assessEvidence({
+    claim: 'Claim',
+    claimType: 'proposed',
+    source: { id: 's', title: 't', content: 'c', sha256: 'c'.repeat(64) },
+  }));
+});
