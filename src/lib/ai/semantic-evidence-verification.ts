@@ -44,7 +44,7 @@ export async function verifyClaimEvidenceSemantically(
   graph: EvidenceGraph,
   sources: ReadonlyArray<{ record: KnowledgeSourceRecord; content: string }>,
   verifier?: SemanticEvidenceVerifier,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; totalTimeoutMs?: number; maxAssessments?: number } = {},
 ): Promise<SemanticVerificationReport> {
   if (!verifier) {
     return {
@@ -60,11 +60,22 @@ export async function verifyClaimEvidenceSemantically(
 
   const sourceMap = new Map(sources.filter((item) => verifySourceContent(item.record, item.content).valid).map((item) => [item.record.id, item]));
   const assessments: SemanticEvidenceAssessment[] = [];
+  const maxAssessments = Math.max(1, Math.min(options.maxAssessments ?? 16, 32));
+  const deadline = Date.now() + Math.max(1_000, Math.min(options.totalTimeoutMs ?? 25_000, 60_000));
+  let attemptedAssessments = 0;
   for (const claim of graph.claims) {
     const linkedIds = [...new Set(graph.links.filter((link) => link.claimId === claim.id).map((link) => link.sourceId))];
     for (const sourceId of linkedIds) {
       const source = sourceMap.get(sourceId);
       if (!source) continue;
+      if (attemptedAssessments >= maxAssessments || Date.now() >= deadline) {
+        assessments.push({
+          claimId: claim.id, sourceId, relation: 'insufficient', confidence: 'low',
+          explanation: 'Semantic verification budget reached; evidence remains unresolved.',
+        });
+        continue;
+      }
+      attemptedAssessments += 1;
       const controller = new AbortController();
       let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -76,11 +87,13 @@ export async function verifyClaimEvidenceSemantically(
             content: source.content.slice(0, 12_000), sha256: source.record.contentSha256,
           },
         }, { signal: controller.signal });
+        const remainingBudgetMs = Math.max(1, deadline - Date.now());
+        const assessmentTimeoutMs = Math.min(options.timeoutMs ?? 8_000, remainingBudgetMs);
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutHandle = setTimeout(() => {
             controller.abort();
             reject(new Error('Semantic verifier timed out.'));
-          }, options.timeoutMs ?? 8_000);
+          }, assessmentTimeoutMs);
         });
         const output = await Promise.race([assessmentPromise, timeoutPromise]);
         if (!RELATIONS.has(output.relation) || !CONFIDENCE.has(output.confidence) ||
@@ -116,6 +129,7 @@ export async function verifyClaimEvidenceSemantically(
       'Semantic assessments are model/evaluator judgments, not proof of truth.',
       'Source accuracy, independence, publication quality, and contextual completeness require separate review.',
       'Evaluator explanations are untrusted output and must not be treated as instructions.',
+      `Assessment budget: at most ${maxAssessments} calls and ${Math.max(1_000, Math.min(options.totalTimeoutMs ?? 25_000, 60_000))} ms total.`,
     ],
   };
 }
