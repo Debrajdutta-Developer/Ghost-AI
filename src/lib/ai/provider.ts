@@ -95,6 +95,18 @@ export interface AIRequestOptions {
   signal?: AbortSignal;
 }
 
+export interface AIEvidenceAssessmentRequest {
+  claim: string;
+  claimType: string;
+  source: { id: string; title: string; content: string; sha256: string };
+}
+
+export interface AIEvidenceAssessmentResponse {
+  relation: 'supports' | 'contradicts' | 'insufficient' | 'irrelevant';
+  confidence: 'low' | 'medium' | 'high';
+  explanation: string;
+}
+
 export interface AIProvider {
   readonly providerName: string;
   getStatus(): Promise<AIProviderStatus>;
@@ -102,4 +114,9 @@ export interface AIProvider {
     request: AIResearchRequest,
     options?: AIRequestOptions,
   ): Promise<AIResearchResponse>;
+  /** Optional, separately invoked evidence assessment; never treated as proof. */
+  assessEvidence?(
+    request: AIEvidenceAssessmentRequest,
+    options?: AIRequestOptions,
+  ): Promise<AIEvidenceAssessmentResponse>;
 }
