@@ -86,7 +86,7 @@ test('caps total semantic assessment calls and leaves remaining evidence unresol
   let calls = 0;
   const report = await verifyClaimEvidenceSemantically(
     graph,
-    records.map((item) => ({ record: item, content: 'Evidence passage.' })),
+    records.map((item) => ({ record: { ...item, contentSha256: createHash('sha256').update('Evidence passage.').digest('hex') }, content: 'Evidence passage.' })),
     {
       async assess() {
         calls += 1;
