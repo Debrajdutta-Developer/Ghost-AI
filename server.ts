@@ -371,7 +371,9 @@ export function createApiApp(
             evidenceGraph,
             evidenceAdjudication: adjudicateEvidence(evidenceGraph, sourceRecords),
             semanticVerification: await verifyClaimEvidenceSemantically(
-              evidenceGraph, sourceSnapshots, dependencies.semanticEvidenceVerifier, { timeoutMs: 8_000 },
+              evidenceGraph, sourceSnapshots, dependencies.semanticEvidenceVerifier, {
+                timeoutMs: 8_000, totalTimeoutMs: 25_000, maxAssessments: 16,
+              },
             ),
             persistence: dependencies.sourceSnapshotRepository
               ? { status: 'persisted', snapshots: persistedSourceSnapshots }
