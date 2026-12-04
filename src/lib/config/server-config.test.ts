@@ -284,3 +284,10 @@ test('validates optional source snapshot PostgreSQL storage and bounded retentio
   assert.equal(loadServerConfig({ GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '0' }).sourceSnapshotRetentionDays, 30);
   assert.equal(loadServerConfig({ GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS: '3651' }).sourceSnapshotRetentionDays, 30);
 });
+
+
+test('semantic evidence verification is disabled unless explicitly enabled', () => {
+  assert.equal(loadServerConfig({}).semanticEvidenceEnabled, false);
+  assert.equal(loadServerConfig({ GHOST_SEMANTIC_EVIDENCE_ENABLED: 'true' }).semanticEvidenceEnabled, true);
+  assert.equal(loadServerConfig({ GHOST_SEMANTIC_EVIDENCE_ENABLED: 'yes' }).semanticEvidenceEnabled, false);
+});
