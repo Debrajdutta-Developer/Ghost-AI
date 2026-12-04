@@ -66,7 +66,7 @@ export async function verifyClaimEvidenceSemantically(
       const source = sourceMap.get(sourceId);
       if (!source) continue;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 8_000);
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
       try {
         const assessmentPromise = verifier.assess({
           claim: claim.text,
@@ -77,8 +77,10 @@ export async function verifyClaimEvidenceSemantically(
           },
         }, { signal: controller.signal });
         const timeoutPromise = new Promise<never>((_, reject) => {
-          timeout.unref?.();
-          setTimeout(() => reject(new Error('Semantic verifier timed out.')), options.timeoutMs ?? 8_000);
+          timeoutHandle = setTimeout(() => {
+            controller.abort();
+            reject(new Error('Semantic verifier timed out.'));
+          }, options.timeoutMs ?? 8_000);
         });
         const output = await Promise.race([assessmentPromise, timeoutPromise]);
         if (!RELATIONS.has(output.relation) || !CONFIDENCE.has(output.confidence) ||
@@ -93,7 +95,7 @@ export async function verifyClaimEvidenceSemantically(
           explanation: 'Semantic assessment failed or timed out; evidence remains unresolved.',
         });
       } finally {
-        clearTimeout(timeout);
+        if (timeoutHandle) clearTimeout(timeoutHandle);
       }
     }
   }
