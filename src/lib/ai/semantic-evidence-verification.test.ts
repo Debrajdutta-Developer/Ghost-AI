@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { buildEvidenceGraph } from './evidence-graph.ts';
 import { verifyClaimEvidenceSemantically } from './semantic-evidence-verification.ts';
+import { ProviderSemanticEvidenceVerifier } from './provider-semantic-evidence-verifier.ts';
 import type { KnowledgeSourceRecord } from './citation-integrity.ts';
 
 const sourceContent = 'The source states that water freezes at zero degrees Celsius.';
@@ -98,4 +99,29 @@ test('caps total semantic assessment calls and leaves remaining evidence unresol
   assert.equal(report.assessments.length, 3);
   assert.equal(report.claims[0].verdict, 'supported');
   assert.equal(report.claims[0].unresolvedSourceIds.length, 2);
+});
+
+
+test('provider adapter forwards only the bounded semantic assessment contract', async () => {
+  let receivedClaim = '';
+  const adapter = new ProviderSemanticEvidenceVerifier({
+    providerName: 'mock',
+    async getStatus() {
+      return { provider: 'mock', model: 'mock', configured: true, sandboxMode: 'strict' };
+    },
+    async analyzeResearch() {
+      throw new Error('Research generation must not be called for evidence assessment.');
+    },
+    async assessEvidence(input) {
+      receivedClaim = input.claim;
+      return { relation: 'supports', confidence: 'low', explanation: 'Scoped text comparison.' };
+    },
+  });
+  const result = await adapter.assess({
+    claim: 'A narrowly scoped claim.',
+    claimType: 'proposed',
+    source: { id: 's1', title: 'Source', content: 'Passage', sha256: 'a'.repeat(64) },
+  });
+  assert.equal(receivedClaim, 'A narrowly scoped claim.');
+  assert.equal(result.relation, 'supports');
 });
