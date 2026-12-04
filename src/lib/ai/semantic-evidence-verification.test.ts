@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { buildEvidenceGraph } from './evidence-graph.ts';
 import { verifyClaimEvidenceSemantically } from './semantic-evidence-verification.ts';
 import type { KnowledgeSourceRecord } from './citation-integrity.ts';
 
+const sourceContent = 'The source states that water freezes at zero degrees Celsius.';
 const record: KnowledgeSourceRecord = {
   id: 's1', title: 'Source', locator: 'https://example.com/a',
-  retrievedAt: new Date().toISOString(), contentSha256: 'a'.repeat(64), rightsBasis: 'Authorized test content',
+  retrievedAt: new Date().toISOString(), contentSha256: createHash('sha256').update(sourceContent).digest('hex'), rightsBasis: 'Authorized test content',
 };
-const snapshot = { record, content: 'The source states that water freezes at zero degrees Celsius.' };
+const snapshot = { record, content: sourceContent };
 
 test('does not claim semantic verification when no verifier is configured', async () => {
   const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Water freezes at 0 C [[source:s1]]' }], [record]);
@@ -18,10 +20,11 @@ test('does not claim semantic verification when no verifier is configured', asyn
 });
 
 test('aggregates supporting and contradicting semantic assessments as mixed', async () => {
-  const second = { ...record, id: 's2', locator: 'https://example.com/b' };
+  const secondContent = 'Different evidence.';
+  const second = { ...record, id: 's2', locator: 'https://example.com/b', contentSha256: createHash('sha256').update(secondContent).digest('hex') };
   const graph = buildEvidenceGraph([{ claimType: 'proposed', text: 'Claim [[source:s1]] [[source:s2]]' }], [record, second]);
   const report = await verifyClaimEvidenceSemantically(graph, [
-    snapshot, { record: second, content: 'Different evidence.' },
+    snapshot, { record: second, content: secondContent },
   ], {
     async assess({ source }) {
       return {
