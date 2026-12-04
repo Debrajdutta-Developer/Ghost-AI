@@ -108,7 +108,7 @@ export function createApiApp(
         configured: Boolean(status.configured),
         semanticEvidence: {
           enabled: config.semanticEvidenceEnabled,
-          configured: Boolean(dependencies.semanticEvidenceVerifier),
+          configured: Boolean(dependencies.semanticEvidenceVerifier && status.configured),
         },
         sandboxMode: status.sandboxMode,
       });
