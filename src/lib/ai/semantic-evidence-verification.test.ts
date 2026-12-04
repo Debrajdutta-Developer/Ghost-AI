@@ -69,3 +69,30 @@ test('bounds evaluator calls even when verifier ignores AbortSignal', async () =
   assert.equal(report.assessments[0].relation, 'insufficient');
   assert.ok(Date.now() - started < 500);
 });
+
+
+test('caps total semantic assessment calls and leaves remaining evidence unresolved', async () => {
+  const records = Array.from({ length: 3 }, (_, index) => ({
+    ...record, id: `s${index + 1}`, locator: `https://example.com/${index + 1}`,
+  }));
+  const graph = buildEvidenceGraph([{
+    claimType: 'proposed',
+    text: 'Claim [[source:s1]] [[source:s2]] [[source:s3]]',
+  }], records);
+  let calls = 0;
+  const report = await verifyClaimEvidenceSemantically(
+    graph,
+    records.map((item) => ({ record: item, content: 'Evidence passage.' })),
+    {
+      async assess() {
+        calls += 1;
+        return { relation: 'supports', confidence: 'low', explanation: 'Text match only.' };
+      },
+    },
+    { maxAssessments: 1, totalTimeoutMs: 1_000 },
+  );
+  assert.equal(calls, 1);
+  assert.equal(report.assessments.length, 3);
+  assert.equal(report.claims[0].verdict, 'supported');
+  assert.equal(report.claims[0].unresolvedSourceIds.length, 2);
+});
