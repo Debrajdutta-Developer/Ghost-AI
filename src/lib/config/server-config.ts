@@ -50,6 +50,7 @@ export interface ServerConfig {
   sourceRightsBasis: string;
   sourceSnapshotDatabaseUrl?: string;
   sourceSnapshotRetentionDays: number;
+  semanticEvidenceEnabled: boolean;
 }
 
 function parsePositiveInt(
@@ -280,5 +281,6 @@ export function loadServerConfig(
     sourceRightsBasis,
     sourceSnapshotDatabaseUrl,
     sourceSnapshotRetentionDays,
+    semanticEvidenceEnabled: env.GHOST_SEMANTIC_EVIDENCE_ENABLED?.trim().toLowerCase() === 'true',
   };
 }
