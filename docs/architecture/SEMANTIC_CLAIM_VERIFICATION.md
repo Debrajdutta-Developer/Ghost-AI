@@ -20,3 +20,10 @@ A production adapter must use an independently evaluated model or review service
 ## Evaluation requirements
 
 Before production use, measure precision/recall separately for support, contradiction, and insufficient evidence; calibration; performance on negation, temporal claims, numeric claims, quotations, multi-hop claims, and conflicting sources; prompt-injection resistance; latency; and reviewer agreement. Keep abstention available.
+
+
+## Optional live provider adapter
+
+The selected server-side AI provider can implement a dedicated semantic evidence assessment operation. The adapter is constructed only when `GHOST_SEMANTIC_EVIDENCE_ENABLED=true`; it is disabled by default to avoid unexpected provider calls and costs. The Gemini and FreeModel implementations use the configured server-side credentials and configured default model, return a strict JSON relation/confidence/explanation schema, and treat source text as untrusted data. The API status endpoint reports whether this feature is enabled and whether an adapter is configured.
+
+Each assessment remains a model judgment, not proof. A verifier outage, timeout, malformed response, or missing provider capability is treated as insufficient evidence. Do not use model assessments as sole grounds for high-impact decisions or automatic discovery promotion. Human review and a labelled benchmark are still required before production reliance.
