@@ -37,6 +37,7 @@ import { validateCitationIntegrity } from './src/lib/ai/citation-integrity.ts';
 import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
+import { ProviderSemanticEvidenceVerifier } from './src/lib/ai/provider-semantic-evidence-verifier.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -105,6 +106,10 @@ export function createApiApp(
         provider: status.provider,
         model: status.model,
         configured: Boolean(status.configured),
+        semanticEvidence: {
+          enabled: config.semanticEvidenceEnabled,
+          configured: Boolean(dependencies.semanticEvidenceVerifier),
+        },
         sandboxMode: status.sandboxMode,
       });
     } catch {
@@ -427,7 +432,12 @@ export async function startServer(): Promise<void> {
   const sourceSnapshotRepository = sourceSnapshotPool
     ? new PostgresSourceSnapshotRepository(sourceSnapshotPool)
     : undefined;
-  const app = createApiApp(config, aiProvider, { approvalPool, retrievalAdapter, sourceSnapshotRepository });
+  const semanticEvidenceVerifier = config.semanticEvidenceEnabled && aiProvider.assessEvidence
+    ? new ProviderSemanticEvidenceVerifier(aiProvider)
+    : undefined;
+  const app = createApiApp(config, aiProvider, {
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, semanticEvidenceVerifier,
+  });
 
   // Keep database connectivity diagnostics server-side and never log connection
   // strings, credentials, or query results.
