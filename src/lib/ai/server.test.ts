@@ -494,3 +494,88 @@ test('source retrieval rejects malformed and excessive locator lists before prov
     assert.equal(providerCalls, 0);
   });
 });
+
+
+test('research questions automatically discover web results and retrieve only exact allowlisted hosts', async () => {
+  let receivedContext = '';
+  let searchCalls = 0;
+  let retrievalCalls = 0;
+  const provider = makeProvider((request) => { receivedContext = request.contextSummary; });
+  const retrievalAdapter: KnowledgeRetrievalAdapter = {
+    async retrieve(locator) {
+      retrievalCalls += 1;
+      return {
+        id: 'auto-nist-source',
+        title: 'NIST AI Risk Management Framework',
+        locator,
+        publisher: 'NIST',
+        retrievedAt: new Date().toISOString(),
+        rightsBasis: 'Test-only reviewed public source policy.',
+        content: 'The framework describes governance, mapping, measurement and management.',
+      };
+    },
+  };
+  const dependencies: ApiDependencies = {
+    retrievalAdapter,
+    searchFetch: async (input, init) => {
+      searchCalls += 1;
+      assert.equal(new Headers(init?.headers).get('X-Subscription-Token'), 'brave-test-key');
+      const url = new URL(String(input));
+      assert.match(url.searchParams.get('q') ?? '', /NIST AI risk management/i);
+      return new Response(JSON.stringify({ web: { results: [
+        { title: 'NIST AI RMF', url: 'https://www.nist.gov/itl/ai-risk-management-framework', description: 'Official framework page.' },
+        { title: 'Unapproved source', url: 'https://unapproved.example.org/ai', description: 'Not allowlisted.' },
+      ] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  };
+
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Research the NIST AI risk management framework',
+        domain: 'ai_ml',
+        mode: 'critique_evidence',
+      }),
+    });
+    const payload = await response.json() as {
+      sourceEvidence?: {
+        sources: Array<{ id: string }>;
+        searchDiscovery: { status: string; autoSelectedCount: number; results: Array<{ url: string }> };
+      };
+    };
+    assert.equal(response.status, 200);
+    assert.equal(searchCalls, 1);
+    assert.equal(retrievalCalls, 1);
+    assert.equal(payload.sourceEvidence?.searchDiscovery.status, 'completed');
+    assert.equal(payload.sourceEvidence?.searchDiscovery.results.length, 2);
+    assert.equal(payload.sourceEvidence?.searchDiscovery.autoSelectedCount, 1);
+    assert.equal(payload.sourceEvidence?.sources[0]?.id, 'auto-nist-source');
+    assert.match(receivedContext, /governance, mapping, measurement and management/);
+  }, {
+    BRAVE_SEARCH_API_KEY: 'brave-test-key',
+    GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
+    GHOST_SOURCE_RIGHTS_BASIS: 'Test-only reviewed public source policy.',
+  }, dependencies);
+});
+
+test('automatic web discovery does not run for ordinary conversation', async () => {
+  let searchCalls = 0;
+  const provider = makeProvider(() => undefined);
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/ai/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'How are you?',
+        domain: 'ai_ml',
+        mode: 'propose_hypothesis',
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(searchCalls, 0);
+  }, { BRAVE_SEARCH_API_KEY: 'brave-test-key' }, {
+    searchFetch: async () => { searchCalls += 1; return new Response('{}'); },
+  });
+});
