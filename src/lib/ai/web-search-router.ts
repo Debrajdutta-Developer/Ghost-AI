@@ -21,6 +21,7 @@ export async function searchBraveWeb(
   apiKey: string,
   fetcher: typeof fetch = fetch,
   timeoutMs = 8_000,
+  count = 10,
 ): Promise<SearchResult[]> {
   const normalized = query.trim();
   if (normalized.length < 2 || normalized.length > 200) throw new Error('Search query must contain 2 to 200 characters.');
@@ -30,7 +31,7 @@ export async function searchBraveWeb(
   try {
     const url = new URL(ENDPOINT);
     url.searchParams.set('q', normalized);
-    url.searchParams.set('count', '10');
+    url.searchParams.set('count', String(Math.max(1, Math.min(10, count))));
     url.searchParams.set('safesearch', 'moderate');
     const response = await fetcher(url, {
       method: 'GET',
@@ -41,7 +42,7 @@ export async function searchBraveWeb(
     const payload = await response.json() as {
       web?: { results?: Array<{ title?: string; url?: string; description?: string; page_age?: string; age?: string }> };
     };
-    return (payload.web?.results ?? []).slice(0, 10).flatMap((item) => {
+    return (payload.web?.results ?? []).slice(0, Math.max(1, Math.min(10, count))).flatMap((item) => {
       if (typeof item.title !== 'string' || typeof item.url !== 'string') return [];
       let parsed: URL;
       try { parsed = new URL(item.url); } catch { return []; }
@@ -93,7 +94,7 @@ export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
     }
 
     try {
-      const results = await searchBraveWeb(query, deps.apiKey, fetcher, timeoutMs);
+      const results = await searchBraveWeb(query, deps.apiKey, fetcher, timeoutMs, countRaw);
       res.setHeader('Cache-Control', 'private, max-age=60');
       res.json({ query, provider: 'brave-search', results, resultCount: results.length });
     } catch (error) {
