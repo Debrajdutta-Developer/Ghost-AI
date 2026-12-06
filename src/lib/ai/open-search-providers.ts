@@ -62,7 +62,7 @@ async function searchOpenAlex(query: string, fetcher: typeof fetch, timeoutMs: n
       url,
       description: [authors, text(item.publication_date, 40), 'OpenAlex scholarly record'].filter(Boolean).join(' · '),
       ...(text(item.publication_date, 40) ? { publishedAt: text(item.publication_date, 40) } : {}),
-      provider: 'openalex',
+      provider: 'openalex' as const,
     }];
   });
 }
@@ -95,7 +95,7 @@ async function searchCrossref(query: string, fetcher: typeof fetch, timeoutMs: n
       url,
       description: [authors, text(item.publisher, 120), 'Crossref DOI metadata'].filter(Boolean).join(' · '),
       ...(year ? { publishedAt: year } : {}),
-      provider: 'crossref',
+      provider: 'crossref' as const,
     }];
   });
 }
@@ -116,7 +116,7 @@ async function searchWikipedia(query: string, fetcher: typeof fetch, timeoutMs: 
       title,
       url: `https://en.wikipedia.org/wiki/${encodeURIComponent(key).replace(/%2F/gi, '/')}`,
       description: text(item.description || item.excerpt, 1200),
-      provider: 'wikipedia',
+      provider: 'wikipedia' as const,
     }];
   });
 }
