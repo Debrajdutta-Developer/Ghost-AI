@@ -293,7 +293,8 @@ export function createApiApp(
             results,
             autoSelectedCount: selected.length,
             limitations: [
-              'Search results are discovery leads, not authoritative evidence.',\n              'OpenAlex and Crossref emphasize scholarly metadata; Wikipedia is a general reference source and is not comprehensive web search.',
+              'Search results are discovery leads, not authoritative evidence.',
+              'OpenAlex and Crossref emphasize scholarly metadata; Wikipedia is a general reference source and is not comprehensive web search.',
               'Only results whose exact hostname is already in the server-side source allowlist are automatically retrieved.',
               'Search snippets are not treated as evidence; full page snapshots are required.',
             ],
