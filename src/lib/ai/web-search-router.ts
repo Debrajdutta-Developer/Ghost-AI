@@ -12,6 +12,7 @@ export interface SearchResult {
 
 export interface WebSearchDependencies {
   apiKey?: string;
+  openAlexApiKey?: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
 }
@@ -92,7 +93,7 @@ export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
     else window.count += 1;
 
     try {
-      const openResults = await searchOpenProviders(query, fetcher, timeoutMs);
+      const openResults = await searchOpenProviders(query, fetcher, timeoutMs, deps.openAlexApiKey);
       const braveResults = deps.apiKey
         ? await searchBraveWeb(query, deps.apiKey, fetcher, timeoutMs, Math.min(10, countRaw)).catch(() => [])
         : [];
