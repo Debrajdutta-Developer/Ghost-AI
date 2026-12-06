@@ -52,15 +52,26 @@ The retention function deletes only rows whose `expires_at` has passed. The appl
 
 The source retrieval workflow and API tests cover allowlist enforcement, invalid locator rejection, timeout/abort, response size bounds, source hash creation/verification, citation validation, disabled-by-default behavior, and API context handoff. The live adapter uses pinned HTTPS requests; its network behavior still needs a controlled integration test against a test server before production use. PostgreSQL persistence has a skipped-by-default integration test controlled by `GHOST_SOURCE_TEST_DATABASE_URL`.
 
-## Live web search
+## Card-free public search discovery
 
-A separate bounded search endpoint is available at `GET /api/search?q=...`. It uses the Brave Search Web API when `BRAVE_SEARCH_API_KEY` is configured on the server. The key is never sent to the browser. The endpoint accepts queries of 2–200 characters, returns at most 10 HTTPS results, uses moderate Safe Search, applies a per-client in-memory limit of 20 requests per minute, and bounds the upstream request to 8 seconds. It returns normalized titles, URLs and snippets; it does not claim that a result is authoritative or that its snippet supports a research claim.
+The bounded search endpoint is available at `GET /api/search?q=...` without a paid search key. It aggregates public metadata/reference APIs:
 
-Without a server-side key the endpoint fails closed with HTTP 503. Obtain and configure a Brave Search API key in the hosting provider's server-only environment settings; do not put it in a `VITE_` variable. The endpoint is not yet connected to the chat/research UI or automatic source retrieval. Search results must be reviewed and selected before their URLs are submitted as `sourceLocators`, and each hostname must separately be present in `GHOST_SOURCE_ALLOWED_HOSTS`.
+- **OpenAlex**: scholarly works and publication metadata. Anonymous/demo use may be limited; a free API key is optional and does not require a payment card, but this implementation does not require one.
+- **Crossref**: public DOI and publication metadata. Its public pool requires no signup; observe its published rate and concurrency limits.
+- **Wikipedia**: general reference discovery. It is not a comprehensive web search engine.
 
+Each provider is isolated, so one provider outage does not prevent the others from returning results. Results are normalized to HTTPS URLs, deduplicated, bounded, and labeled with their provider. The endpoint applies a per-client in-memory limit of 20 requests per minute. These services have their own availability and rate limits; this is not an unlimited or universal web search engine.
+
+Brave Search remains an optional add-on through the server-only `BRAVE_SEARCH_API_KEY`, but it is not required. No search provider card verification is required for the default public-provider path.
 
 ### Automatic research discovery
 
-When `BRAVE_SEARCH_API_KEY` is configured, research-oriented requests without manually supplied `sourceLocators` automatically query Brave Search. Greetings and ordinary conversation are excluded. Search results are discovery leads only. The server returns the result list as `searchDiscovery`; it automatically retrieves at most three results only when each result's exact hostname is already in `GHOST_SOURCE_ALLOWED_HOSTS` and the live retrieval adapter is configured. Retrieved full-page snapshots then pass through the existing SHA-256, citation, evidence-graph and optional semantic-verification workflow. Unapproved results are never fetched automatically, and snippets are never injected as evidence.
+Research-oriented requests without manually supplied `sourceLocators` automatically query OpenAlex, Crossref and Wikipedia. Greetings and ordinary conversation are excluded. Search results are discovery leads only. The server automatically retrieves at most three results only when each result's exact hostname is already in `GHOST_SOURCE_ALLOWED_HOSTS` and a retrieval adapter is configured. Search snippets are never injected as evidence; full-page source snapshots are required.
 
-If search is configured but no result matches the exact source allowlist, the AI response still includes discovery metadata but proceeds without source snapshots. The current UI may not yet render the discovery metadata as a dedicated source panel; the API response is available to the workspace client.
+If public providers are temporarily unavailable, the analysis continues without search results rather than treating snippets as evidence or fabricating citations. The workspace receives discovery metadata when available.
+
+## Optional Flowda Markdown extraction
+
+Set the server-only `FLOWDA_API_KEY` to select Flowda as the extraction adapter. The adapter sends the approved HTTPS source URL to `https://openapi.flowda.ai/v1/extract` with `formats: ["markdown"]` and the bearer token. It accepts Markdown returned in the `markdown` or `content` field at the response root, `data`, or `result`.
+
+The exact hostname allowlist and rights/provenance policy still apply before Flowda is called. Flowda receives the source URL, so review its terms and privacy practices before enabling it. If no Flowda key is configured, GHOST AI uses its existing direct allowlisted HTTPS HTML/plain-text extractor. Flowda extraction is optional and is not itself a search engine.
