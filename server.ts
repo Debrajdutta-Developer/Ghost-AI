@@ -78,7 +78,7 @@ export function createApiApp(
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
-  app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey }));
+  app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/approvals', createApprovalRouter({
     config,
     pool: dependencies.approvalPool,
