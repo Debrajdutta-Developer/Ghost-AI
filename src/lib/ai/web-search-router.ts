@@ -92,51 +92,17 @@ export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
       return;
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const url = new URL(ENDPOINT);
-      url.searchParams.set('q', query);
-      url.searchParams.set('count', String(countRaw));
-      url.searchParams.set('safesearch', 'moderate');
-      const upstream = await fetcher(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          'X-Subscription-Token': deps.apiKey,
-        },
-        signal: controller.signal,
-      });
-      if (!upstream.ok) {
-        res.status(upstream.status === 429 ? 429 : 502).json({
-          error: upstream.status === 429 ? 'Search provider rate limit reached.' : 'Search provider request failed.',
-        });
-        return;
-      }
-      const payload = await upstream.json() as {
-        web?: { results?: Array<{ title?: string; url?: string; description?: string; page_age?: string; age?: string }> };
-      };
-      const results: SearchResult[] = (payload.web?.results ?? [])
-        .slice(0, countRaw)
-        .flatMap((item) => {
-          if (typeof item.title !== 'string' || typeof item.url !== 'string') return [];
-          let parsed: URL;
-          try { parsed = new URL(item.url); } catch { return []; }
-          if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return [];
-          return [{
-            title: item.title.slice(0, 300),
-            url: parsed.toString(),
-            description: typeof item.description === 'string' ? item.description.slice(0, 1200) : '',
-            ...(typeof item.page_age === 'string' ? { publishedAt: item.page_age.slice(0, 80) } : {}),
-            ...(typeof item.age === 'string' ? { age: item.age.slice(0, 80) } : {}),
-          }];
-        });
+      const results = await searchBraveWeb(query, deps.apiKey, fetcher, timeoutMs);
       res.setHeader('Cache-Control', 'private, max-age=60');
       res.json({ query, provider: 'brave-search', results, resultCount: results.length });
-    } catch {
-      res.status(504).json({ error: 'Web search timed out or returned an invalid response.' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      res.status(message.includes('rate limit') ? 429 : 504).json({
+        error: message.includes('rate limit') ? message : 'Search timed out or returned an invalid response.',
+      });
     } finally {
-      clearTimeout(timer);
+      // The reusable helper owns and clears its upstream timeout.
     }
   });
 
