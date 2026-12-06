@@ -27,7 +27,7 @@ async function fetchJson(
 }
 
 function text(value: unknown, max = 1200): string {
-  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim().slice(0, max) : '';
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
 function safeHttps(value: unknown): string | undefined {
