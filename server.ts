@@ -38,6 +38,7 @@ import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
 import { ProviderSemanticEvidenceVerifier } from './src/lib/ai/provider-semantic-evidence-verifier.ts';
+import { createWebSearchRouter } from './src/lib/ai/web-search-router.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -76,6 +77,7 @@ export function createApiApp(
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
+  app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey }));
   app.use('/api/approvals', createApprovalRouter({
     config,
     pool: dependencies.approvalPool,
@@ -110,6 +112,7 @@ export function createApiApp(
           enabled: config.semanticEvidenceEnabled,
           configured: Boolean(dependencies.semanticEvidenceVerifier && status.configured),
         },
+        webSearch: { enabled: Boolean(config.braveSearchApiKey), provider: config.braveSearchApiKey ? 'brave-search' : null },
         sandboxMode: status.sandboxMode,
       });
     } catch {
