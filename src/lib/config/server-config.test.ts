@@ -297,3 +297,10 @@ test('Brave web search key is optional and placeholder values are ignored', () =
   assert.equal(loadServerConfig({ BRAVE_SEARCH_API_KEY: 'YOUR_BRAVE_SEARCH_API_KEY' }).braveSearchApiKey, undefined);
   assert.equal(loadServerConfig({ BRAVE_SEARCH_API_KEY: 'brave-test-key' }).braveSearchApiKey, 'brave-test-key');
 });
+
+
+test('Flowda extraction key is optional and placeholder values are ignored', () => {
+  assert.equal(loadServerConfig({}).flowdaApiKey, undefined);
+  assert.equal(loadServerConfig({ FLOWDA_API_KEY: 'YOUR_FLOWDA_API_KEY' }).flowdaApiKey, undefined);
+  assert.equal(loadServerConfig({ FLOWDA_API_KEY: 'flowda-test-key' }).flowdaApiKey, 'flowda-test-key');
+});
