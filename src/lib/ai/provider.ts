@@ -42,6 +42,38 @@ export interface AITeacherReview {
   interpretation: string;
 }
 
+export interface AISearchDiscovery {
+  status: 'not_requested' | 'completed' | 'unavailable';
+  query?: string;
+  results: Array<{
+    title: string;
+    url: string;
+    description: string;
+    publishedAt?: string;
+    age?: string;
+  }>;
+  autoSelectedCount: number;
+  limitations: string[];
+}
+
+export interface AISourceEvidenceSummary {
+  sources: Array<{
+    id: string;
+    title: string;
+    locator: string;
+    publisher?: string;
+    retrievedAt: string;
+    contentSha256: string;
+  }>;
+  searchDiscovery: AISearchDiscovery;
+  citationIntegrity?: { status: string; unknownCitationIds: string[] };
+  contentIntegrity?: Array<{ sourceId: string; valid: boolean }>;
+  evidenceAdjudication?: unknown;
+  semanticVerification?: { status: string; claims?: Array<{ claim: string; status: string }> };
+  persistence?: { status: string };
+  limitations: string[];
+}
+
 export interface AIResearchResponse {
   provider: string;
   model: string;
@@ -60,6 +92,9 @@ export interface AIResearchResponse {
   responseKind?: 'conversation' | 'research';
   intent?: ConversationIntent;
   teacherReview?: AITeacherReview;
+  /** Search and source provenance metadata returned by the server-side research pipeline. */
+  searchDiscovery?: AISearchDiscovery;
+  sourceEvidence?: AISourceEvidenceSummary;
 }
 
 export interface AIProviderStatus {
