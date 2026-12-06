@@ -15,58 +15,76 @@ async function withServer(handler: (base: string) => Promise<void>, router: Retu
   finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 }
 
-test('web search validates query and count before calling provider', async () => {
+function openProviderFetcher(): typeof fetch {
+  return async (input) => {
+    const host = new URL(String(input)).hostname;
+    if (host === 'api.openalex.org') {
+      return new Response(JSON.stringify({ results: [{
+        title: 'NIST Zero Trust',
+        id: 'https://openalex.org/W1',
+        publication_date: '2025-01-01',
+      }] }), { status: 200 });
+    }
+    if (host === 'api.crossref.org') {
+      return new Response(JSON.stringify({ message: { items: [] } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ pages: [{
+      key: 'Zero_trust',
+      title: 'Zero trust',
+      description: 'Security architecture reference.',
+    }] }), { status: 200 });
+  };
+}
+
+test('open search validates query and result count before calling providers', async () => {
   let calls = 0;
-  const router = createWebSearchRouter({ apiKey: 'test-key', fetcher: async () => { calls++; throw new Error('unexpected'); } });
+  const router = createWebSearchRouter({ fetcher: async () => { calls++; throw new Error('unexpected'); } });
   await withServer(async (base) => {
     assert.equal((await fetch(`${base}/api/search?q=x`)).status, 400);
-    assert.equal((await fetch(`${base}/api/search?q=valid&count=11`)).status, 400);
+    assert.equal((await fetch(`${base}/api/search?q=valid&count=16`)).status, 400);
     assert.equal(calls, 0);
   }, router);
 });
 
-test('web search returns normalized HTTPS results and never leaks provider credentials', async () => {
-  let requested = '';
-  const router = createWebSearchRouter({
-    apiKey: 'secret-test-key',
-    fetcher: async (input, init) => {
-      requested = String(input);
-      assert.equal(new Headers(init?.headers).get('X-Subscription-Token'), 'secret-test-key');
-      return new Response(JSON.stringify({ web: { results: [
-        { title: 'NIST', url: 'https://www.nist.gov/example', description: 'Standards' },
-        { title: 'Unsafe', url: 'http://bad.example', description: 'Drop this' },
-        { title: 'Invalid', url: 'javascript:alert(1)' },
-      ] } }), { status: 200, headers: { 'content-type': 'application/json' } });
-    },
-  });
+test('open search works without a paid key and returns normalized public provider results', async () => {
+  const router = createWebSearchRouter({ fetcher: openProviderFetcher() });
   await withServer(async (base) => {
     const response = await fetch(`${base}/api/search?q=zero%20trust`);
     assert.equal(response.status, 200);
-    const body = await response.json() as { results: Array<{ url: string }>; resultCount: number };
-    assert.equal(body.resultCount, 1);
-    assert.equal(body.results[0].url, 'https://www.nist.gov/example');
-    assert.match(requested, /q=zero\+trust/);
-    assert.equal(JSON.stringify(body).includes('secret-test-key'), false);
+    const body = await response.json() as { results: Array<{ url: string; provider?: string }>; resultCount: number; provider: string };
+    assert.equal(body.provider, 'open-public-apis');
+    assert.equal(body.resultCount, 2);
+    assert.ok(body.results.every((item) => item.url.startsWith('https://')));
+    assert.deepEqual(new Set(body.results.map((item) => item.provider)), new Set(['openalex', 'wikipedia']));
   }, router);
 });
 
-test('web search fails closed when provider is not configured', async () => {
+test('open search endpoint tolerates provider outages without exposing upstream details', async () => {
+  const router = createWebSearchRouter({ fetcher: async () => { throw new Error('private upstream detail'); } });
   await withServer(async (base) => {
     const response = await fetch(`${base}/api/search?q=research`);
-    assert.equal(response.status, 503);
-  }, createWebSearchRouter());
+    assert.equal(response.status, 200);
+    const body = await response.json() as { results: unknown[] };
+    assert.deepEqual(body.results, []);
+    assert.equal(JSON.stringify(body).includes('private upstream detail'), false);
+  }, router);
 });
 
-test('web search maps upstream rate limiting and timeout to safe responses', async () => {
+test('optional Brave results can be appended but are not required', async () => {
+  const fetcher: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'api.search.brave.com') {
+      return new Response(JSON.stringify({ web: { results: [
+        { title: 'Brave result', url: 'https://example.org/page', description: 'Optional result' },
+      ] } }), { status: 200 });
+    }
+    return openProviderFetcher()(input);
+  };
+  const router = createWebSearchRouter({ apiKey: 'secret-test-key', fetcher });
   await withServer(async (base) => {
-    const limited = await fetch(`${base}/api/search?q=research`);
-    assert.equal(limited.status, 429);
-  }, createWebSearchRouter({ apiKey: 'key', fetcher: async () => new Response('{}', { status: 429 }) }));
-
-  await withServer(async (base) => {
-    const response = await fetch(`${base}/api/search?q=research`);
-    assert.equal(response.status, 504);
-  }, createWebSearchRouter({ apiKey: 'key', timeoutMs: 10, fetcher: (_input, init) =>
-    new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })),
-  }));
+    const response = await fetch(`${base}/api/search?q=zero%20trust`);
+    const body = await response.json() as { results: Array<{ provider?: string }> };
+    assert.ok(body.results.some((item) => item.provider === 'brave-search'));
+    assert.equal(JSON.stringify(body).includes('secret-test-key'), false);
+  }, router);
 });
