@@ -304,3 +304,10 @@ test('Flowda extraction key is optional and placeholder values are ignored', () 
   assert.equal(loadServerConfig({ FLOWDA_API_KEY: 'YOUR_FLOWDA_API_KEY' }).flowdaApiKey, undefined);
   assert.equal(loadServerConfig({ FLOWDA_API_KEY: 'flowda-test-key' }).flowdaApiKey, 'flowda-test-key');
 });
+
+
+test('OpenAlex API key is optional and placeholder values are ignored', () => {
+  assert.equal(loadServerConfig({}).openAlexApiKey, undefined);
+  assert.equal(loadServerConfig({ OPENALEX_API_KEY: 'YOUR_OPENALEX_API_KEY' }).openAlexApiKey, undefined);
+  assert.equal(loadServerConfig({ OPENALEX_API_KEY: 'openalex-free-test-key' }).openAlexApiKey, 'openalex-free-test-key');
+});
