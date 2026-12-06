@@ -38,7 +38,7 @@ import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
 import { ProviderSemanticEvidenceVerifier } from './src/lib/ai/provider-semantic-evidence-verifier.ts';
-import { createWebSearchRouter, searchBraveWeb, type SearchResult } from './src/lib/ai/web-search-router.ts';
+import { createWebSearchRouter, type SearchResult } from './src/lib/ai/web-search-router.ts';\nimport { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';\nimport { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,7 +113,7 @@ export function createApiApp(
           enabled: config.semanticEvidenceEnabled,
           configured: Boolean(dependencies.semanticEvidenceVerifier && status.configured),
         },
-        webSearch: { enabled: Boolean(config.braveSearchApiKey), provider: config.braveSearchApiKey ? 'brave-search' : null },
+        webSearch: { enabled: true, providers: ['openalex', 'crossref', 'wikipedia'], optionalProvider: config.braveSearchApiKey ? 'brave-search' : null },\n        sourceExtraction: { provider: config.flowdaApiKey ? 'flowda' : 'allowlisted-https' },
         sandboxMode: status.sandboxMode,
       });
     } catch {
@@ -289,7 +289,7 @@ export function createApiApp(
             results,
             autoSelectedCount: selected.length,
             limitations: [
-              'Search results are discovery leads, not authoritative evidence.',
+              'Search results are discovery leads, not authoritative evidence.',\n              'OpenAlex and Crossref emphasize scholarly metadata; Wikipedia is a general reference source and is not comprehensive web search.',
               'Only results whose exact hostname is already in the server-side source allowlist are automatically retrieved.',
               'Search snippets are not treated as evidence; full page snapshots are required.',
             ],
