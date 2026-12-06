@@ -53,6 +53,7 @@ export interface ServerConfig {
   semanticEvidenceEnabled: boolean;
   braveSearchApiKey?: string;
   flowdaApiKey?: string;
+  openAlexApiKey?: string;
 }
 
 function parsePositiveInt(
@@ -286,5 +287,6 @@ export function loadServerConfig(
     semanticEvidenceEnabled: env.GHOST_SEMANTIC_EVIDENCE_ENABLED?.trim().toLowerCase() === 'true',
     braveSearchApiKey: readSecret(env.BRAVE_SEARCH_API_KEY, ['YOUR_BRAVE_SEARCH_API_KEY']),
     flowdaApiKey: readSecret(env.FLOWDA_API_KEY, ['YOUR_FLOWDA_API_KEY']),
+    openAlexApiKey: readSecret(env.OPENALEX_API_KEY, ['YOUR_OPENALEX_API_KEY']),
   };
 }
