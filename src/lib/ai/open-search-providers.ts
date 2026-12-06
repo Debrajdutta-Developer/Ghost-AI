@@ -40,11 +40,12 @@ function safeHttps(value: unknown): string | undefined {
   }
 }
 
-async function searchOpenAlex(query: string, fetcher: typeof fetch, timeoutMs: number): Promise<SearchResult[]> {
+async function searchOpenAlex(query: string, fetcher: typeof fetch, timeoutMs: number, apiKey?: string): Promise<SearchResult[]> {
   const url = new URL('https://api.openalex.org/works');
   url.searchParams.set('search', query);
   url.searchParams.set('per-page', '5');
   url.searchParams.set('select', 'id,doi,title,publication_date,authorships,primary_location');
+  if (apiKey) url.searchParams.set('api_key', apiKey);
   const payload = await fetchJson(url, fetcher, timeoutMs, { 'User-Agent': 'GHOST-AI/0.1 (open research discovery)' });
   const results = Array.isArray(payload.results) ? payload.results : [];
   return results.flatMap((raw) => {
@@ -136,7 +137,7 @@ export async function searchOpenProviders(
     throw new Error('Search query must contain 2 to 200 characters.');
   }
   const settled = await Promise.allSettled([
-    searchOpenAlex(normalized, fetcher, timeoutMs),
+    searchOpenAlex(normalized, fetcher, timeoutMs, openAlexApiKey),
     searchCrossref(normalized, fetcher, timeoutMs),
     searchWikipedia(normalized, fetcher, timeoutMs),
   ]);
