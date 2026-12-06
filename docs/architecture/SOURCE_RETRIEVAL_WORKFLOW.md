@@ -51,3 +51,9 @@ The retention function deletes only rows whose `expires_at` has passed. The appl
 ## Tests
 
 The source retrieval workflow and API tests cover allowlist enforcement, invalid locator rejection, timeout/abort, response size bounds, source hash creation/verification, citation validation, disabled-by-default behavior, and API context handoff. The live adapter uses pinned HTTPS requests; its network behavior still needs a controlled integration test against a test server before production use. PostgreSQL persistence has a skipped-by-default integration test controlled by `GHOST_SOURCE_TEST_DATABASE_URL`.
+
+## Live web search
+
+A separate bounded search endpoint is available at `GET /api/search?q=...`. It uses the Brave Search Web API when `BRAVE_SEARCH_API_KEY` is configured on the server. The key is never sent to the browser. The endpoint accepts queries of 2–200 characters, returns at most 10 HTTPS results, uses moderate Safe Search, applies a per-client in-memory limit of 20 requests per minute, and bounds the upstream request to 8 seconds. It returns normalized titles, URLs and snippets; it does not claim that a result is authoritative or that its snippet supports a research claim.
+
+Without a server-side key the endpoint fails closed with HTTP 503. Obtain and configure a Brave Search API key in the hosting provider's server-only environment settings; do not put it in a `VITE_` variable. The endpoint is not yet connected to the chat/research UI or automatic source retrieval. Search results must be reviewed and selected before their URLs are submitted as `sourceLocators`, and each hostname must separately be present in `GHOST_SOURCE_ALLOWED_HOSTS`.
