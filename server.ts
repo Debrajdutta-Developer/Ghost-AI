@@ -38,7 +38,9 @@ import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
 import { ProviderSemanticEvidenceVerifier } from './src/lib/ai/provider-semantic-evidence-verifier.ts';
-import { createWebSearchRouter, type SearchResult } from './src/lib/ai/web-search-router.ts';\nimport { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';\nimport { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
+import { createWebSearchRouter, type SearchResult } from './src/lib/ai/web-search-router.ts';
+import { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';
+import { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
