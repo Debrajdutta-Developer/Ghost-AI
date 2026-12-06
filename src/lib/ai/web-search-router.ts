@@ -16,6 +16,49 @@ export interface WebSearchDependencies {
 
 const ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
 
+export async function searchBraveWeb(
+  query: string,
+  apiKey: string,
+  fetcher: typeof fetch = fetch,
+  timeoutMs = 8_000,
+): Promise<SearchResult[]> {
+  const normalized = query.trim();
+  if (normalized.length < 2 || normalized.length > 200) throw new Error('Search query must contain 2 to 200 characters.');
+  if (!apiKey.trim()) throw new Error('Search API key is not configured.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const url = new URL(ENDPOINT);
+    url.searchParams.set('q', normalized);
+    url.searchParams.set('count', '10');
+    url.searchParams.set('safesearch', 'moderate');
+    const response = await fetcher(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(response.status === 429 ? 'Search provider rate limit reached.' : 'Search provider request failed.');
+    const payload = await response.json() as {
+      web?: { results?: Array<{ title?: string; url?: string; description?: string; page_age?: string; age?: string }> };
+    };
+    return (payload.web?.results ?? []).slice(0, 10).flatMap((item) => {
+      if (typeof item.title !== 'string' || typeof item.url !== 'string') return [];
+      let parsed: URL;
+      try { parsed = new URL(item.url); } catch { return []; }
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return [];
+      return [{
+        title: item.title.slice(0, 300),
+        url: parsed.toString(),
+        description: typeof item.description === 'string' ? item.description.slice(0, 1200) : '',
+        ...(typeof item.page_age === 'string' ? { publishedAt: item.page_age.slice(0, 80) } : {}),
+        ...(typeof item.age === 'string' ? { age: item.age.slice(0, 80) } : {}),
+      }];
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
   const router = Router();
   const fetcher = deps.fetcher ?? fetch;
