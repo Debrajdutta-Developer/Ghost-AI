@@ -131,6 +131,7 @@ export async function searchOpenProviders(
   query: string,
   fetcher: typeof fetch = fetch,
   timeoutMs = 6_000,
+  openAlexApiKey?: string,
 ): Promise<SearchResult[]> {
   const normalized = query.trim();
   if (normalized.length < 2 || normalized.length > 200) {
