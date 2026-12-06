@@ -81,7 +81,7 @@ export function createApiApp(
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
-  app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, fetcher: dependencies.searchFetch }));
+  app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/approvals', createApprovalRouter({
     config,
     pool: dependencies.approvalPool,
@@ -279,7 +279,7 @@ export function createApiApp(
       const researchIntents = new Set(['QUESTION', 'RESEARCH', 'HYPOTHESIS', 'EXPERIMENT', 'EVIDENCE_ANALYSIS', 'VERIFICATION']);
       if (effectiveSourceLocators.length === 0 && researchIntents.has(intent) && dependencies.searchDiscoveryEnabled === true) {
         try {
-          const results = await searchOpenProviders(taskQuestion, dependencies.searchFetch);
+          const results = await searchOpenProviders(taskQuestion, dependencies.searchFetch, 6_000, config.openAlexApiKey);
           const allowedHosts = new Set(config.sourceAllowedHosts.map((host) => host.toLowerCase()));
           const eligible = results.filter((item) => {
             try { return allowedHosts.has(new URL(item.url).hostname.toLowerCase()); }
