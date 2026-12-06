@@ -70,6 +70,7 @@ export interface ApiDependencies {
   sourceSnapshotRepository?: SourceSnapshotRepository;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
+  searchDiscoveryEnabled?: boolean;
 }
 
 export function createApiApp(
@@ -276,7 +277,7 @@ export function createApiApp(
         limitations: string[];
       } = { status: 'not_requested', results: [], autoSelectedCount: 0, limitations: [] };
       const researchIntents = new Set(['QUESTION', 'RESEARCH', 'HYPOTHESIS', 'EXPERIMENT', 'EVIDENCE_ANALYSIS', 'VERIFICATION']);
-      if (effectiveSourceLocators.length === 0 && researchIntents.has(intent)) {
+      if (effectiveSourceLocators.length === 0 && researchIntents.has(intent) && dependencies.searchDiscoveryEnabled === true) {
         try {
           const results = await searchOpenProviders(taskQuestion, dependencies.searchFetch);
           const allowedHosts = new Set(config.sourceAllowedHosts.map((host) => host.toLowerCase()));
@@ -489,6 +490,7 @@ export async function startServer(): Promise<void> {
     : undefined;
   const app = createApiApp(config, aiProvider, {
     approvalPool, retrievalAdapter, sourceSnapshotRepository, semanticEvidenceVerifier,
+    searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
   // Keep database connectivity diagnostics server-side and never log connection
