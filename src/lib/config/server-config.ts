@@ -51,7 +51,7 @@ export interface ServerConfig {
   sourceSnapshotDatabaseUrl?: string;
   sourceSnapshotRetentionDays: number;
   semanticEvidenceEnabled: boolean;
-  braveSearchApiKey?: string;
+  braveSearchApiKey?: string;\n  flowdaApiKey?: string;
 }
 
 function parsePositiveInt(
@@ -283,6 +283,6 @@ export function loadServerConfig(
     sourceSnapshotDatabaseUrl,
     sourceSnapshotRetentionDays,
     semanticEvidenceEnabled: env.GHOST_SEMANTIC_EVIDENCE_ENABLED?.trim().toLowerCase() === 'true',
-    braveSearchApiKey: readSecret(env.BRAVE_SEARCH_API_KEY, ['YOUR_BRAVE_SEARCH_API_KEY']),
+    braveSearchApiKey: readSecret(env.BRAVE_SEARCH_API_KEY, ['YOUR_BRAVE_SEARCH_API_KEY']),\n    flowdaApiKey: readSecret(env.FLOWDA_API_KEY, ['YOUR_FLOWDA_API_KEY']),
   };
 }
