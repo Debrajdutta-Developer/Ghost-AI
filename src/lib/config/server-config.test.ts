@@ -291,3 +291,9 @@ test('semantic evidence verification is disabled unless explicitly enabled', () 
   assert.equal(loadServerConfig({ GHOST_SEMANTIC_EVIDENCE_ENABLED: 'true' }).semanticEvidenceEnabled, true);
   assert.equal(loadServerConfig({ GHOST_SEMANTIC_EVIDENCE_ENABLED: 'yes' }).semanticEvidenceEnabled, false);
 });
+
+test('Brave web search key is optional and placeholder values are ignored', () => {
+  assert.equal(loadServerConfig({}).braveSearchApiKey, undefined);
+  assert.equal(loadServerConfig({ BRAVE_SEARCH_API_KEY: 'YOUR_BRAVE_SEARCH_API_KEY' }).braveSearchApiKey, undefined);
+  assert.equal(loadServerConfig({ BRAVE_SEARCH_API_KEY: 'brave-test-key' }).braveSearchApiKey, 'brave-test-key');
+});
