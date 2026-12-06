@@ -56,7 +56,7 @@ The source retrieval workflow and API tests cover allowlist enforcement, invalid
 
 The bounded search endpoint is available at `GET /api/search?q=...` without a paid search key. It aggregates public metadata/reference APIs:
 
-- **OpenAlex**: scholarly works and publication metadata. Anonymous/demo use may be limited; a free API key is optional and does not require a payment card, but this implementation does not require one.
+- **OpenAlex**: scholarly works and publication metadata. Anonymous/demo use may be limited; an optional free API key improves access and does not require a payment card. GHOST AI does not require this key.
 - **Crossref**: public DOI and publication metadata. Its public pool requires no signup; observe its published rate and concurrency limits.
 - **Wikipedia**: general reference discovery. It is not a comprehensive web search engine.
 
