@@ -115,7 +115,8 @@ export function createApiApp(
           enabled: config.semanticEvidenceEnabled,
           configured: Boolean(dependencies.semanticEvidenceVerifier && status.configured),
         },
-        webSearch: { enabled: true, providers: ['openalex', 'crossref', 'wikipedia'], optionalProvider: config.braveSearchApiKey ? 'brave-search' : null },\n        sourceExtraction: { provider: config.flowdaApiKey ? 'flowda' : 'allowlisted-https' },
+        webSearch: { enabled: true, providers: ['openalex', 'crossref', 'wikipedia'], optionalProvider: config.braveSearchApiKey ? 'brave-search' : null },
+        sourceExtraction: { provider: config.flowdaApiKey ? 'flowda' : 'allowlisted-https' },
         sandboxMode: status.sandboxMode,
       });
     } catch {
@@ -275,9 +276,9 @@ export function createApiApp(
         limitations: string[];
       } = { status: 'not_requested', results: [], autoSelectedCount: 0, limitations: [] };
       const researchIntents = new Set(['QUESTION', 'RESEARCH', 'HYPOTHESIS', 'EXPERIMENT', 'EVIDENCE_ANALYSIS', 'VERIFICATION']);
-      if (effectiveSourceLocators.length === 0 && researchIntents.has(intent) && config.braveSearchApiKey) {
+      if (effectiveSourceLocators.length === 0 && researchIntents.has(intent)) {
         try {
-          const results = await searchBraveWeb(taskQuestion, config.braveSearchApiKey, dependencies.searchFetch);
+          const results = await searchOpenProviders(taskQuestion, dependencies.searchFetch);
           const allowedHosts = new Set(config.sourceAllowedHosts.map((host) => host.toLowerCase()));
           const eligible = results.filter((item) => {
             try { return allowedHosts.has(new URL(item.url).hostname.toLowerCase()); }
@@ -473,7 +474,9 @@ export async function startServer(): Promise<void> {
       })
     : undefined;
   const retrievalAdapter = config.sourceAllowedHosts.length > 0
-    ? new AllowlistedHttpsRetrievalAdapter(config.sourceAllowedHosts, config.sourceRightsBasis)
+    ? config.flowdaApiKey
+      ? new FlowdaExtractionAdapter(config.flowdaApiKey, config.sourceRightsBasis)
+      : new AllowlistedHttpsRetrievalAdapter(config.sourceAllowedHosts, config.sourceRightsBasis)
     : undefined;
   const sourceSnapshotPool = config.sourceSnapshotDatabaseUrl
     ? createSourceSnapshotPool(config.sourceSnapshotDatabaseUrl)
