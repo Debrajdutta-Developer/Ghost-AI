@@ -73,7 +73,7 @@ async function searchCrossref(query: string, fetcher: typeof fetch, timeoutMs: n
   url.searchParams.set('rows', '5');
   url.searchParams.set('select', 'DOI,title,published,publisher,author');
   const payload = await fetchJson(url, fetcher, timeoutMs, {
-    'User-Agent': 'GHOST-AI/0.1 (mailto:research-contact@example.org)',
+    'User-Agent': 'GHOST-AI/0.1 (public metadata discovery)',
   });
   const message = payload.message && typeof payload.message === 'object' ? payload.message as JsonRecord : {};
   const results = Array.isArray(message.items) ? message.items : [];
