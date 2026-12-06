@@ -38,7 +38,7 @@ import { buildEvidenceGraph } from './src/lib/ai/evidence-graph.ts';
 import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
 import { ProviderSemanticEvidenceVerifier } from './src/lib/ai/provider-semantic-evidence-verifier.ts';
-import { createWebSearchRouter } from './src/lib/ai/web-search-router.ts';
+import { createWebSearchRouter, searchBraveWeb, type SearchResult } from './src/lib/ai/web-search-router.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,6 +67,7 @@ export interface ApiDependencies {
   retrievalAdapter?: KnowledgeRetrievalAdapter;
   sourceSnapshotRepository?: SourceSnapshotRepository;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
+  searchFetch?: typeof fetch;
 }
 
 export function createApiApp(
@@ -263,14 +264,54 @@ export function createApiApp(
 
     try {
       let researchContext = contextSummary;
+      let effectiveSourceLocators = sourceLocators as string[];
+      let searchDiscovery: {
+        status: 'not_requested' | 'completed' | 'unavailable';
+        query?: string;
+        results: SearchResult[];
+        autoSelectedCount: number;
+        limitations: string[];
+      } = { status: 'not_requested', results: [], autoSelectedCount: 0, limitations: [] };
+      const researchIntents = new Set(['QUESTION', 'RESEARCH', 'HYPOTHESIS', 'EXPERIMENT', 'EVIDENCE_ANALYSIS', 'VERIFICATION']);
+      if (effectiveSourceLocators.length === 0 && researchIntents.has(intent) && config.braveSearchApiKey) {
+        try {
+          const results = await searchBraveWeb(taskQuestion, config.braveSearchApiKey, dependencies.searchFetch);
+          const allowedHosts = new Set(config.sourceAllowedHosts.map((host) => host.toLowerCase()));
+          const eligible = results.filter((item) => {
+            try { return allowedHosts.has(new URL(item.url).hostname.toLowerCase()); }
+            catch { return false; }
+          });
+          const selected = eligible.slice(0, 3);
+          effectiveSourceLocators = selected.map((item) => item.url);
+          searchDiscovery = {
+            status: 'completed',
+            query: taskQuestion,
+            results,
+            autoSelectedCount: selected.length,
+            limitations: [
+              'Search results are discovery leads, not authoritative evidence.',
+              'Only results whose exact hostname is already in the server-side source allowlist are automatically retrieved.',
+              'Search snippets are not treated as evidence; full page snapshots are required.',
+            ],
+          };
+        } catch {
+          searchDiscovery = {
+            status: 'unavailable',
+            query: taskQuestion,
+            results: [],
+            autoSelectedCount: 0,
+            limitations: ['Live search was unavailable; analysis continued without web sources.'],
+          };
+        }
+      }
       let sourceSnapshots: Awaited<ReturnType<typeof runSourceRetrievalWorkflow>>['snapshots'] = [];
       let sourceContentIntegrity: Array<{ sourceId: string; valid: boolean }> = [];
-      if (sourceLocators.length > 0) {
+      if (effectiveSourceLocators.length > 0) {
         if (!dependencies.retrievalAdapter) {
           res.status(503).json({ error: 'Live source retrieval is not configured for this server.' });
           return;
         }
-        const retrieval = await runSourceRetrievalWorkflow('', sourceLocators as string[], {
+        const retrieval = await runSourceRetrievalWorkflow('', effectiveSourceLocators, {
           adapter: dependencies.retrievalAdapter,
           allowedHosts: config.sourceAllowedHosts,
           timeoutMs: 12_000,
@@ -369,6 +410,7 @@ export function createApiApp(
           ...result,
           sourceEvidence: {
             sources: sourceSnapshots.map((snapshot) => snapshot.record),
+            searchDiscovery,
             citationIntegrity,
             contentIntegrity: sourceContentIntegrity,
             evidenceGraph,
@@ -391,7 +433,7 @@ export function createApiApp(
           },
         });
       } else {
-        res.json(result);
+        res.json(searchDiscovery.status === 'not_requested' ? result : { ...result, searchDiscovery });
       }
     } catch (error) {
       if (error instanceof SecurityPolicyError) {
