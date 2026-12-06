@@ -62,3 +62,11 @@ Current status: architecture baseline only; no bootable image or installer exist
 
 - [`docs/architecture.md`](docs/architecture.md) — System architecture, module responsibilities, AI provider boundary, security principles, and extension points.
 - [`docs/research-model.md`](docs/research-model.md) — Core domain model specifications, scientific integrity invariants, and research lifecycle state machines.
+
+
+
+### Automatic research discovery
+
+When `BRAVE_SEARCH_API_KEY` is configured, research-oriented requests without manually supplied `sourceLocators` automatically query Brave Search. Greetings and ordinary conversation are excluded. Search results are discovery leads only. The server returns the result list as `searchDiscovery`; it automatically retrieves at most three results only when each result's exact hostname is already in `GHOST_SOURCE_ALLOWED_HOSTS` and the live retrieval adapter is configured. Retrieved full-page snapshots then pass through the existing SHA-256, citation, evidence-graph and optional semantic-verification workflow. Unapproved results are never fetched automatically, and snippets are never injected as evidence.
+
+If search is configured but no result matches the exact source allowlist, the AI response still includes discovery metadata but proceeds without source snapshots. The current UI may not yet render the discovery metadata as a dedicated source panel; the API response is available to the workspace client.
