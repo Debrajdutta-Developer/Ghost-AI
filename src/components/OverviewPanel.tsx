@@ -314,6 +314,70 @@ export function OverviewPanel({
                 </ul>
               </div>
             )}
+            {(aiResponse.searchDiscovery || aiResponse.sourceEvidence?.searchDiscovery) && (() => {
+              const discovery = aiResponse.searchDiscovery ?? aiResponse.sourceEvidence?.searchDiscovery;
+              if (!discovery || discovery.status === 'not_requested') return null;
+              const sources = aiResponse.sourceEvidence?.sources ?? [];
+              return (
+                <section aria-label="Research sources" className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Web discovery & source provenance</h3>
+                    <span className="text-[11px] rounded-full px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      {discovery.status === 'completed' ? 'Discovery completed' : 'Search unavailable'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {discovery.results.length} discovery results · {discovery.autoSelectedCount} allowlisted sources selected · {sources.length} snapshots retrieved
+                  </p>
+                  {sources.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">Retrieved source snapshots</h4>
+                      {sources.map((source) => (
+                        <div key={source.id} className="rounded-lg bg-slate-50 dark:bg-[#13151A] p-3 space-y-1">
+                          <a href={source.locator} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline break-words">
+                            {source.title}
+                          </a>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all">
+                            {source.publisher || source.id} · SHA-256 {source.contentSha256.slice(0, 16)}…
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {discovery.results.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">Search results (discovery leads, not verified evidence)</h4>
+                      {discovery.results.map((item, index) => {
+                        let safeUrl: string | null = null;
+                        try {
+                          const parsed = new URL(item.url);
+                          if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) safeUrl = parsed.toString();
+                        } catch { /* Ignore malformed external result URLs. */ }
+                        return (
+                          <div key={safeUrl ?? index} className="border-t border-slate-100 dark:border-slate-800 pt-2">
+                            {safeUrl ? (
+                              <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline break-words">{item.title}</a>
+                            ) : (
+                              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{item.title}</p>
+                            )}
+                            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{item.description}</p>
+                            {item.publishedAt && <p className="text-[11px] text-slate-500 dark:text-slate-500 mt-1">{item.publishedAt}</p>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {aiResponse.sourceEvidence?.citationIntegrity && (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Citation integrity: {aiResponse.sourceEvidence.citationIntegrity.status}
+                    </p>
+                  )}
+                  {discovery.limitations.map((limitation, index) => (
+                    <p key={index} className="text-[11px] text-slate-500 dark:text-slate-400">{limitation}</p>
+                  ))}
+                </section>
+              );
+            })()}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
               <div>
                 <span className="font-semibold text-slate-800 dark:text-slate-200">Falsification criteria: </span>
