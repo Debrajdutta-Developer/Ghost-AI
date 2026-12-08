@@ -283,8 +283,19 @@ def train_gpt(
     corpus: torch.Tensor, *, config: GPTConfig | None = None, steps: int = 120,
     batch_size: int = 8, learning_rate: float = 3e-4, seed: int = 7,
     tokenizer: ByteTokenizer | BytePairTokenizer | None = None,
+    validation_corpus: torch.Tensor | None = None,
+    test_corpus: torch.Tensor | None = None,
+    warmup_steps: int = 10,
+    min_learning_rate: float = 1e-5,
+    eval_interval: int = 20,
+    patience: int = 5,
 ) -> tuple[GhostTinyGPT, dict[str, float]]:
-    """Train with strict contiguous 80/10/10 splits and deterministic evaluation."""
+    """Train a candidate with AdamW, warm-up/cosine decay and best-validation restore.
+
+    Pass independent validation_corpus and test_corpus tensors for source-separated
+    evaluation. Without them, a contiguous 80/10/10 split is retained for backwards
+    compatibility and must not be interpreted as source-level generalization.
+    """
     tok = tokenizer or ByteTokenizer()
     cfg = config or GPTConfig(vocab_size=tok.vocab_size)
     cfg.validate()
@@ -292,22 +303,35 @@ def train_gpt(
         raise ValueError("Model vocabulary size must match tokenizer vocabulary")
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
         raise ValueError("Invalid training configuration")
-    if corpus.ndim != 1 or corpus.numel() < cfg.context_length * 10:
-        raise ValueError("Corpus must be 1D and large enough for 80/10/10 splits")
+    if warmup_steps < 0 or eval_interval < 1 or patience < 1 or min_learning_rate < 0:
+        raise ValueError("Invalid scheduler or evaluation configuration")
+    if min_learning_rate > learning_rate:
+        raise ValueError("min_learning_rate cannot exceed learning_rate")
+    if corpus.ndim != 1 or corpus.numel() < cfg.context_length * 3:
+        raise ValueError("Training corpus must be 1D and large enough for the context length")
     if corpus.min().item() < 0 or corpus.max().item() >= cfg.vocab_size:
         raise ValueError("Corpus contains token outside configured vocabulary")
 
     torch.manual_seed(seed)
-    split_train = int(corpus.numel() * 0.8)
-    split_validation = int(corpus.numel() * 0.9)
-    train_data = corpus[:split_train]
-    validation_data = corpus[split_train:split_validation]
-    test_data = corpus[split_validation:]
-    if min(train_data.numel(), validation_data.numel(), test_data.numel()) <= cfg.context_length + 1:
-        raise ValueError("Each corpus split must exceed the context length")
+    if (validation_corpus is None) != (test_corpus is None):
+        raise ValueError("Provide both validation_corpus and test_corpus, or neither")
+    if validation_corpus is None:
+        split_train = int(corpus.numel() * 0.8)
+        split_validation = int(corpus.numel() * 0.9)
+        train_data = corpus[:split_train]
+        validation_data = corpus[split_train:split_validation]
+        test_data = corpus[split_validation:]
+    else:
+        train_data, validation_data, test_data = corpus, validation_corpus, test_corpus
+    assert test_data is not None
+    for name, data in (("training", train_data), ("validation", validation_data), ("test", test_data)):
+        if data.ndim != 1 or data.numel() <= cfg.context_length + 1:
+            raise ValueError(f"{name} corpus must be 1D and exceed context_length + 1 tokens")
+        if data.min().item() < 0 or data.max().item() >= cfg.vocab_size:
+            raise ValueError(f"{name} corpus contains token outside configured vocabulary")
 
     model = GhostTinyGPT(cfg, tok)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=0.1)
     generator = torch.Generator().manual_seed(seed)
 
     def batch(source: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -323,20 +347,36 @@ def train_gpt(
         model.eval()
         last_start = source.numel() - cfg.context_length - 1
         starts = torch.linspace(
-            0, last_start, steps=min(16, last_start + 1), dtype=torch.long
+            0, last_start, steps=min(32, last_start + 1), dtype=torch.long
         ).unique()
-        losses = []
+        weighted_losses = []
         for offset in range(0, starts.numel(), batch_size):
             chunk = starts[offset:offset + batch_size]
             x = torch.stack([source[int(i):int(i) + cfg.context_length] for i in chunk])
             y = torch.stack([source[int(i) + 1:int(i) + cfg.context_length + 1] for i in chunk])
             _, loss = model(x, y)
             assert loss is not None
-            losses.append(loss * chunk.numel())
-        return float((torch.stack(losses).sum() / starts.numel()).item())
+            weighted_losses.append(loss * chunk.numel())
+        return float((torch.stack(weighted_losses).sum() / starts.numel()).item())
+
+    best_validation = float("inf")
+    best_state: dict[str, torch.Tensor] | None = None
+    best_step = 0
+    stale_evaluations = 0
+    completed_steps = 0
+    evaluation_steps = sorted(set([1, steps, *range(eval_interval, steps + 1, eval_interval)]))
 
     model.train()
-    for _ in range(steps):
+    for step in range(1, steps + 1):
+        if warmup_steps and step <= warmup_steps:
+            scheduled_lr = learning_rate * step / warmup_steps
+        else:
+            decay_steps = max(1, steps - warmup_steps)
+            progress = min(1.0, max(0.0, (step - warmup_steps) / decay_steps))
+            cosine = 0.5 * (1.0 + torch.cos(torch.tensor(progress * 3.141592653589793)).item())
+            scheduled_lr = min_learning_rate + (learning_rate - min_learning_rate) * cosine
+        for group in optimizer.param_groups:
+            group["lr"] = scheduled_lr
         x, y = batch(train_data)
         _, loss = model(x, y)
         assert loss is not None
@@ -344,7 +384,23 @@ def train_gpt(
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        completed_steps = step
 
+        if step in evaluation_steps:
+            validation_loss = evaluate(validation_data)
+            if validation_loss < best_validation:
+                best_validation = validation_loss
+                best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+                best_step = step
+                stale_evaluations = 0
+            else:
+                stale_evaluations += 1
+            if stale_evaluations >= patience:
+                break
+            model.train()
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
     training_loss = evaluate(train_data)
     validation_loss = evaluate(validation_data)
     test_loss = evaluate(test_data)
@@ -359,7 +415,13 @@ def train_gpt(
         "validation_tokens": float(validation_data.numel()),
         "test_tokens": float(test_data.numel()),
         "steps": float(steps),
+        "completed_steps": float(completed_steps),
+        "best_step": float(best_step),
         "seed": float(seed),
+        "best_validation_loss": best_validation,
+        "early_stopped": float(completed_steps < steps),
+        "independent_evaluation_corpora": float(validation_corpus is not None),
+        "final_learning_rate": float(optimizer.param_groups[0]["lr"]),
     }
 
 
