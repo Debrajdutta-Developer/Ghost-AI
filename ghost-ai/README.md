@@ -141,12 +141,15 @@ Install the package, then configure the endpoint without placing credentials in 
 ```bash
 cd ghost-ai
 pip install -e ".[dev]"
-export GHOST_BENCH_API_KEY="read-from-your-private-environment"
+export GHOST_BENCH_API_KEY  # populate this securely in the shell environment
 python -m ghost_ai.learning.eval_harness \
   --dataset data/model_benchmark_v1.jsonl \
   --alias "Qwen3-0.6B candidate" \
   --base-url "http://127.0.0.1:8000/v1" \
   --model "qwen3-0.6b" \
+  --revision "exact-model-revision-or-tag" \
+  --runtime "local-inference-server" \
+  --hardware "record-the-actual-runtime-hardware" \
   --output artifacts/qwen3-benchmark.json
 ```
 
