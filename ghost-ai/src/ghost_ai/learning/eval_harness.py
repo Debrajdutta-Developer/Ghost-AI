@@ -71,7 +71,7 @@ def load_cases(path: str | Path) -> list[BenchmarkCase]:
 
 def normalize_answer(value: str) -> str:
     value = re.sub(r"\s+", " ", value)
-    return value.strip().strip("\"'“”‘’").casefold().strip(" .,:;!?")
+    return value.strip().strip("\"'“”‘’").casefold().strip(" .,:;!?।")
 
 
 def score_answer(case: BenchmarkCase, output: str) -> bool:
