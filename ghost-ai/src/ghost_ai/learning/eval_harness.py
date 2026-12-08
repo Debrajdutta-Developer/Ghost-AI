@@ -69,7 +69,7 @@ def load_cases(path: str | Path) -> list[BenchmarkCase]:
 
 
 def normalize_answer(value: str) -> str:
-    value = re.sub(r"\\s+", " ", value)
+    value = re.sub(r"\s+", " ", value)
     return value.strip().strip("\"'“”‘’").casefold().strip(" .,:;!?")
 
 
