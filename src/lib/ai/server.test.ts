@@ -517,15 +517,30 @@ test('research questions automatically discover web results and retrieve only ex
   };
   const dependencies: ApiDependencies = {
     retrievalAdapter,
-    searchFetch: async (input, init) => {
+    searchDiscoveryEnabled: true,
+    searchFetch: async (input) => {
       searchCalls += 1;
-      assert.equal(new Headers(init?.headers).get('X-Subscription-Token'), 'brave-test-key');
       const url = new URL(String(input));
-      assert.match(url.searchParams.get('q') ?? '', /NIST AI risk management/i);
-      return new Response(JSON.stringify({ web: { results: [
-        { title: 'NIST AI RMF', url: 'https://www.nist.gov/itl/ai-risk-management-framework', description: 'Official framework page.' },
-        { title: 'Unapproved source', url: 'https://unapproved.example.org/ai', description: 'Not allowlisted.' },
-      ] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      assert.match(url.searchParams.get('search') ?? url.searchParams.get('query.bibliographic') ?? url.searchParams.get('q') ?? '', /NIST AI risk management/i);
+      if (url.hostname === 'api.openalex.org') {
+        return new Response(JSON.stringify({ results: [{
+          title: 'NIST AI RMF',
+          id: 'https://www.nist.gov/itl/ai-risk-management-framework',
+          publication_date: '2025-01-01',
+        }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.hostname === 'api.crossref.org') {
+        return new Response(JSON.stringify({ message: { items: [{
+          title: ['Unapproved source'],
+          DOI: '10.1234/unapproved',
+          publisher: 'Example publisher',
+        }] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ pages: [{
+        key: 'Unapproved_reference',
+        title: 'Unapproved reference',
+        description: 'Not allowlisted.',
+      }] }), { status: 200, headers: { 'content-type': 'application/json' } });
     },
   };
 
@@ -554,7 +569,6 @@ test('research questions automatically discover web results and retrieve only ex
     assert.equal(payload.sourceEvidence?.sources[0]?.id, 'auto-nist-source');
     assert.match(receivedContext, /governance, mapping, measurement and management/);
   }, {
-    BRAVE_SEARCH_API_KEY: 'brave-test-key',
     GHOST_SOURCE_ALLOWED_HOSTS: 'www.nist.gov',
     GHOST_SOURCE_RIGHTS_BASIS: 'Test-only reviewed public source policy.',
   }, dependencies);
