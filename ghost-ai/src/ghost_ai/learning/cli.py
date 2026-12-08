@@ -86,7 +86,10 @@ def train_neural_command(dataset_path: str, output_path: str) -> int:
 
 
 
-def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
+def train_gpt_command(
+    corpus_path: str, output_path: str, steps: int,
+    validation_corpus_path: str | None = None, test_corpus_path: str | None = None,
+) -> int:
     # Keep PyTorch optional for users of the non-generative learning tools.
     from ghost_ai.learning.tiny_gpt import (
         BytePairTokenizer, GPTConfig, save_gpt_checkpoint, train_gpt,
@@ -100,8 +103,21 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
     tokenizer_training_text = raw_corpus[:int(len(raw_corpus) * 0.8)]
     tokenizer = BytePairTokenizer.train(tokenizer_training_text, vocab_size=320)
     corpus = torch.tensor(tokenizer.encode(raw_corpus), dtype=torch.long)
+    validation_tokens = (
+        torch.tensor(tokenizer.encode(Path(validation_corpus_path).read_text(encoding="utf-8")), dtype=torch.long)
+        if validation_corpus_path else None
+    )
+    test_tokens = (
+        torch.tensor(tokenizer.encode(Path(test_corpus_path).read_text(encoding="utf-8")), dtype=torch.long)
+        if test_corpus_path else None
+    )
+    if bool(validation_corpus_path) != bool(test_corpus_path):
+        raise ValueError("Provide both --validation-corpus and --test-corpus, or neither")
     config = GPTConfig(vocab_size=tokenizer.vocab_size)
-    model, metrics = train_gpt(corpus, config=config, steps=steps, tokenizer=tokenizer)
+    model, metrics = train_gpt(
+        corpus, config=config, steps=steps, tokenizer=tokenizer,
+        validation_corpus=validation_tokens, test_corpus=test_tokens,
+    )
     save_gpt_checkpoint(model, output_path, metadata={
         "model_id": "ghost-tiny-gpt",
         "training_steps": steps,
@@ -128,6 +144,8 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "training": {
             "corpus": Path(corpus_path).name,
             "corpus_sha256": hashlib.sha256(Path(corpus_path).read_bytes()).hexdigest(),
+            "validation_corpus_sha256": hashlib.sha256(Path(validation_corpus_path).read_bytes()).hexdigest() if validation_corpus_path else None,
+            "test_corpus_sha256": hashlib.sha256(Path(test_corpus_path).read_bytes()).hexdigest() if test_corpus_path else None,
             **metrics,
         },
         "artifact": artifact.name,
@@ -136,7 +154,8 @@ def train_gpt_command(corpus_path: str, output_path: str, steps: int) -> int:
         "human_release_required": True,
         "limitations": [
             "Small BPE language-model experiment with UTF-8 byte fallback, not a capable general assistant.",
-            "Synthetic authored corpus only; limited vocabulary and knowledge.",
+            "Small authored demonstration corpora only; limited vocabulary and knowledge.",
+            "Independent evaluation corpora are required before interpreting metrics as source-level generalization.",
             "BPE merges are learned from this small corpus and do not establish language competence.",
             "No production integration or automatic release.",
         ],
@@ -358,6 +377,8 @@ def main() -> int:
     gpt_parser.add_argument("--corpus", required=True, help="Rights-cleared UTF-8 training text")
     gpt_parser.add_argument("--output", required=True, help="Candidate checkpoint path")
     gpt_parser.add_argument("--steps", type=int, default=120, help="Training steps (default: 120)")
+    gpt_parser.add_argument("--validation-corpus", help="Independent held-out validation text; tokenizer is fitted on training text only")
+    gpt_parser.add_argument("--test-corpus", help="Independent held-out test text; tokenizer is fitted on training text only")
 
     generate_parser = subparsers.add_parser("generate-gpt", help="Generate text from a saved GHOST Tiny GPT checkpoint")
     generate_parser.add_argument("--checkpoint", required=True, help="Trained candidate checkpoint")
@@ -395,7 +416,7 @@ def main() -> int:
     if args.command == "train-neural":
         return train_neural_command(args.dataset, args.output)
     if args.command == "train-gpt":
-        return train_gpt_command(args.corpus, args.output, args.steps)
+        return train_gpt_command(args.corpus, args.output, args.steps, args.validation_corpus, args.test_corpus)
     if args.command == "generate-gpt":
         return generate_gpt_command(
             args.checkpoint, args.prompt, args.max_new_tokens,
