@@ -42,9 +42,18 @@ def test_bengali_full_stop_is_normalized() -> None:
     assert score_answer(bengali_case, "তথ্য।")
 
 
-def test_numeric_scoring_respects_tolerance() -> None:
-    assert score_answer(case(scoring="numeric", expected="3.14", tolerance=0.01), "Result: 3.141")
+def test_numeric_scoring_requires_numeric_only_output_and_respects_tolerance() -> None:
+    numeric_case = case(scoring="numeric", expected="3.14", tolerance=0.01)
+    assert score_answer(numeric_case, "3.141")
+    assert score_answer(numeric_case, "  +3.14  ")
+    assert not score_answer(numeric_case, "Result: 3.14")
+    assert not score_answer(numeric_case, "3.14 because that is the result")
+    assert not score_answer(numeric_case, "3.14 and 9")
     assert not score_answer(case(scoring="numeric", expected="3.14", tolerance=0.001), "3.15")
+
+
+def test_numeric_scoring_accepts_bengali_digits() -> None:
+    assert score_answer(case(scoring="numeric", expected="42"), "৪২")
 
 
 def test_contains_scoring_checks_expected_phrase() -> None:
