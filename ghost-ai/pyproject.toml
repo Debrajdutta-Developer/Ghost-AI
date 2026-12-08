@@ -12,6 +12,10 @@ dependencies = [
     "pydantic>=2.9,<3.0",
 ]
 
+[project.scripts]
+ghost-ai-benchmark = "ghost_ai.learning.eval_harness:main"
+ghost-ai-compare = "ghost_ai.learning.compare_benchmarks:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3,<9.0",
