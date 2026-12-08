@@ -6,6 +6,7 @@ API keys are read from environment variables and are never written to reports.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -175,8 +176,21 @@ def run_benchmark(
         bucket["completed"] += int(item["status"] == "ok")
         bucket["correct"] += int(item["correct"])
     latencies = [float(item["latency_ms"]) for item in completed]
+    dataset_payload = [
+        {
+            "id": item.case_id, "category": item.category, "language": item.language,
+            "prompt": item.prompt, "expected": item.expected,
+            "acceptable": list(item.acceptable), "scoring": item.scoring,
+            "tolerance": item.tolerance,
+        }
+        for item in cases
+    ]
+    dataset_sha256 = hashlib.sha256(
+        json.dumps(dataset_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     return {
         "schema_version": "1.0",
+        "dataset_sha256": dataset_sha256,
         "model_alias": alias,
         "model": model,
         "endpoint_host": urlsplit(base_url).hostname,
