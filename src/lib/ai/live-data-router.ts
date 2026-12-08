@@ -72,7 +72,7 @@ export function createLiveDataRouter(dependencies: LiveDataDependencies = {}) {
     }
     try {
       const result = await retrieveLiveWeather(city, fetcher, now, timeoutMs);
-      store(key, result, 10 * 60_000);
+      store(key, { ...result }, 10 * 60_000);
       res.setHeader('Cache-Control', 'private, max-age=300');
       res.json({ ...result, cache: 'miss' });
     } catch (error) {
@@ -103,7 +103,7 @@ export function createLiveDataRouter(dependencies: LiveDataDependencies = {}) {
     lastNewsRequestAt = now();
     try {
       const result = await retrieveLiveNews(query, fetcher, now, timeoutMs);
-      store(key, result, 5 * 60_000);
+      store(key, { ...result }, 5 * 60_000);
       res.setHeader('Cache-Control', 'private, max-age=120');
       res.json({ ...result, cache: 'miss' });
     } catch {
