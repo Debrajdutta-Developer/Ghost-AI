@@ -113,8 +113,10 @@ jobs:
         run: |
           python -m ghost_ai.learning.cli train-gpt \
             --corpus data/synthetic_gpt_corpus.txt \
+            --validation-corpus data/gpt_validation.txt \
+            --test-corpus data/gpt_test.txt \
             --output /tmp/ghost-ai-tiny-gpt.pt \
-            --steps 120
+            --steps 300
 
       - name: Smoke-test local text generation from checkpoint
         run: |
