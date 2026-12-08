@@ -144,6 +144,7 @@ def request_completion(
 def run_benchmark(
     *, cases: list[BenchmarkCase], alias: str, base_url: str, model: str,
     api_key: str | None = None, timeout: float = 45.0, max_tokens: int = 128,
+    model_revision: str | None = None, runtime: str | None = None, hardware: str | None = None,
 ) -> dict[str, Any]:
     if not alias.strip() or not model.strip():
         raise ValueError("Model alias and model identifier are required")
@@ -193,6 +194,10 @@ def run_benchmark(
         "dataset_sha256": dataset_sha256,
         "model_alias": alias,
         "model": model,
+        "model_revision": model_revision,
+        "runtime": runtime,
+        "hardware": hardware,
+        "generation": {"temperature": 0, "max_tokens": max_tokens},
         "endpoint_host": urlsplit(base_url).hostname,
         "dataset_cases": len(cases),
         "completed": len(completed),
@@ -218,6 +223,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--alias", required=True, help="Non-secret display name for this run")
     parser.add_argument("--base-url", required=True, help="OpenAI-compatible endpoint base URL")
     parser.add_argument("--model", required=True, help="Provider model identifier")
+    parser.add_argument("--revision", help="Exact model revision or immutable tag, when available")
+    parser.add_argument("--runtime", help="Inference runtime, e.g. vLLM, llama.cpp, or hosted API")
+    parser.add_argument("--hardware", help="Hardware description for reproducibility")
     parser.add_argument("--api-key-env", default="GHOST_BENCH_API_KEY", help="Environment variable containing the API key")
     parser.add_argument("--timeout", type=float, default=45.0)
     parser.add_argument("--max-tokens", type=int, default=128)
@@ -229,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     report = run_benchmark(
         cases=cases, alias=args.alias, base_url=args.base_url, model=args.model,
         api_key=api_key, timeout=args.timeout, max_tokens=args.max_tokens,
+        model_revision=args.revision, runtime=args.runtime, hardware=args.hardware,
     )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
