@@ -33,6 +33,14 @@ def test_exact_answer_scoring_normalizes_case_and_outer_whitespace() -> None:
     assert not score_answer(case(), "READY because I can")
 
 
+def test_bengali_full_stop_is_normalized() -> None:
+    bengali_case = BenchmarkCase(
+        case_id="bn-001", category="bengali", language="bn",
+        prompt="উত্তর দাও", expected="তথ্য", acceptable=(),
+    )
+    assert score_answer(bengali_case, "তথ্য।")
+
+
 def test_numeric_scoring_respects_tolerance() -> None:
     assert score_answer(case(scoring="numeric", expected="3.14", tolerance=0.01), "Result: 3.141")
     assert not score_answer(case(scoring="numeric", expected="3.14", tolerance=0.001), "3.15")
