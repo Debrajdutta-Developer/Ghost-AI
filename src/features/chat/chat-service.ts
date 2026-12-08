@@ -124,7 +124,7 @@ function formatLiveData(response: AIResearchResponse): string[] {
 
 export function formatAIResponseAsMarkdown(response: AIResearchResponse): string {
   if (response.responseKind === 'conversation') {
-    return [response.summary.trim(), ...formatTeacherReview(response)].join('\n\n');
+    return [response.summary.trim(), ...formatLiveData(response), ...formatTeacherReview(response)].join('\n\n');
   }
 
   const headingByLabel: Record<AIResearchResponse['epistemicLabel'], string> = {
