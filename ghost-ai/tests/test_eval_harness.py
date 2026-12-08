@@ -5,7 +5,8 @@ import urllib.request
 
 import pytest
 
-from ghost_ai.learning.compare_benchmarks import compare_reports\nfrom ghost_ai.learning.eval_harness import (
+from ghost_ai.learning.compare_benchmarks import compare_reports
+from ghost_ai.learning.eval_harness import (
     BenchmarkCase,
     _safe_endpoint,
     load_cases,
