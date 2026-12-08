@@ -100,6 +100,28 @@ function formatTeacherReview(response: AIResearchResponse): string[] {
   return lines;
 }
 
+function formatLiveData(response: AIResearchResponse): string[] {
+  const live = response.liveData;
+  if (!live) return [];
+  const lines = ['', '#### Live information'];
+  if (live.status === 'unavailable') {
+    lines.push(live.note || 'Live information is temporarily unavailable.');
+    return lines;
+  }
+  lines.push(`Source: ${live.provider || 'Live data provider'}`);
+  if (live.location) lines.push(`Location: ${live.location}`);
+  if (live.retrievedAt) lines.push(`Retrieved: ${live.retrievedAt}`);
+  if (live.sources?.length) {
+    lines.push('', '**Publisher headlines**');
+    for (const source of live.sources) {
+      const published = source.publishedAt ? ` — ${source.publishedAt}` : '';
+      lines.push(`- [${source.title.replace(/[\\[\\]]/g, '')}](${source.url})${published}`);
+    }
+  }
+  if (live.note) lines.push('', live.note);
+  return lines;
+}
+
 export function formatAIResponseAsMarkdown(response: AIResearchResponse): string {
   if (response.responseKind === 'conversation') {
     return [response.summary.trim(), ...formatTeacherReview(response)].join('\n\n');
@@ -137,6 +159,7 @@ export function formatAIResponseAsMarkdown(response: AIResearchResponse): string
     }
   }
 
+  lines.push(...formatLiveData(response));
   lines.push(...formatTeacherReview(response));
   return lines.join('\n');
 }
