@@ -19,6 +19,10 @@ def compare_reports(paths: list[str | Path]) -> dict[str, Any]:
         summaries.append({
             "model_alias": report.get("model_alias"),
             "model": report.get("model"),
+            "model_revision": report.get("model_revision"),
+            "runtime": report.get("runtime"),
+            "hardware": report.get("hardware"),
+            "generation": report.get("generation"),
             "accuracy": report.get("accuracy"),
             "completed": report.get("completed"),
             "failed": report.get("failed"),
