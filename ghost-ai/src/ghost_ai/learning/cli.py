@@ -128,7 +128,7 @@ def train_gpt_command(
     manifest = {
         "format_version": 1,
         "model_id": "ghost-tiny-gpt",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "architecture": {
             "type": "decoder-only-transformer",
             "tokenizer": tokenizer.tokenizer_type,
