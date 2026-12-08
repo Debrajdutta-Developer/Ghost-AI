@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from ghost_ai.learning.eval_harness import (
+from ghost_ai.learning.compare_benchmarks import compare_reports\nfrom ghost_ai.learning.eval_harness import (
     BenchmarkCase,
     _safe_endpoint,
     load_cases,
@@ -124,3 +124,26 @@ def test_report_contains_category_metrics_and_no_api_key(monkeypatch) -> None:
     assert report["accuracy"] == 1.0
     assert report["categories"]["math"]["correct"] == 2
     assert "private-placeholder" not in serialized
+
+
+
+def test_compare_reports_requires_identical_dataset_fingerprint(tmp_path) -> None:
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    first.write_text(json.dumps({
+        "dataset_sha256": "same", "model_alias": "model-a", "model": "a",
+        "accuracy": 0.75, "completed": 4, "failed": 0,
+        "mean_latency_ms": 20, "median_latency_ms": 19, "categories": {},
+    }), encoding="utf-8")
+    second.write_text(json.dumps({
+        "dataset_sha256": "same", "model_alias": "model-b", "model": "b",
+        "accuracy": 0.8, "completed": 4, "failed": 0,
+        "mean_latency_ms": 25, "median_latency_ms": 24, "categories": {},
+    }), encoding="utf-8")
+    result = compare_reports([first, second])
+    assert len(result["models"]) == 2
+    assert result["models"][1]["accuracy"] == 0.8
+
+    second.write_text(json.dumps({"dataset_sha256": "different"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="same benchmark dataset fingerprint"):
+        compare_reports([first, second])
