@@ -82,11 +82,14 @@ def score_answer(case: BenchmarkCase, output: str) -> bool:
     if case.scoring == "contains":
         return any(normalize_answer(item) in normalized for item in candidates)
     if case.scoring == "numeric":
-        match = re.search(r"[-+]?\d+(?:\.\d+)?", output.replace(",", ""))
-        if not match:
+        # Numeric cases require a numeric-only response. Extracting the first
+        # number from prose can incorrectly award credit for an explanation
+        # that merely mentions the expected value.
+        ascii_output = output.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")).strip()
+        if not re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)", ascii_output):
             return False
         try:
-            actual = float(match.group())
+            actual = float(ascii_output)
             expected = float(case.expected)
         except ValueError:
             return False
