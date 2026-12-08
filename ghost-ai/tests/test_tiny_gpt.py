@@ -105,3 +105,38 @@ def test_bilingual_corpus_contains_bengali_and_english() -> None:
     tokenizer = ByteTokenizer()
     sample = "GHOST AI গবেষণা ও evidence verification"
     assert tokenizer.decode(tokenizer.encode(sample)) == sample
+
+
+
+def test_training_supports_independent_held_out_corpora_and_scheduler_metrics() -> None:
+    tokenizer = ByteTokenizer()
+    training = torch.tensor(tokenizer.encode(
+        ("Training text explains algorithms, evidence, and software systems. " * 40)
+    ))
+    validation = torch.tensor(tokenizer.encode(
+        ("Validation discusses scientific observations and reproducible experiments. " * 12)
+    ))
+    test = torch.tensor(tokenizer.encode(
+        ("Held out test material covers databases, security, and uncertainty. " * 12)
+    ))
+    config = GPTConfig(context_length=16, d_model=16, n_heads=4, n_layers=1)
+    _, metrics = train_gpt(
+        training, config=config, steps=8, batch_size=2, seed=23,
+        validation_corpus=validation, test_corpus=test,
+        warmup_steps=2, eval_interval=2, patience=3,
+    )
+    assert metrics["independent_evaluation_corpora"] == 1.0
+    assert metrics["validation_tokens"] == validation.numel()
+    assert metrics["test_tokens"] == test.numel()
+    assert metrics["completed_steps"] <= 8
+    assert metrics["best_step"] >= 1
+    assert metrics["best_validation_loss"] > 0
+
+
+def test_training_requires_validation_and_test_corpora_as_a_pair() -> None:
+    tokenizer = ByteTokenizer()
+    training = torch.tensor(tokenizer.encode("training sequence " * 100))
+    validation = torch.tensor(tokenizer.encode("validation sequence " * 20))
+    config = GPTConfig(context_length=16, d_model=16, n_heads=4, n_layers=1)
+    with pytest.raises(ValueError, match="both validation_corpus and test_corpus"):
+        train_gpt(training, config=config, steps=2, validation_corpus=validation)
