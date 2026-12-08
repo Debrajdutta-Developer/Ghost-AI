@@ -39,6 +39,7 @@ import { adjudicateEvidence } from './src/lib/ai/evidence-adjudication.ts';
 import { verifyClaimEvidenceSemantically, type SemanticEvidenceVerifier } from './src/lib/ai/semantic-evidence-verification.ts';
 import { ProviderSemanticEvidenceVerifier } from './src/lib/ai/provider-semantic-evidence-verifier.ts';
 import { createWebSearchRouter, type SearchResult } from './src/lib/ai/web-search-router.ts';
+import { createLiveDataRouter } from './src/lib/ai/live-data-router.ts';
 import { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';
 import { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
 
@@ -70,6 +71,7 @@ export interface ApiDependencies {
   sourceSnapshotRepository?: SourceSnapshotRepository;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
+  liveDataFetch?: typeof fetch;
   searchDiscoveryEnabled?: boolean;
 }
 
@@ -82,6 +84,7 @@ export function createApiApp(
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20mb' }));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
+  app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
     config,
     pool: dependencies.approvalPool,
