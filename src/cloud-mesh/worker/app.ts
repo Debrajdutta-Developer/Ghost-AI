@@ -159,13 +159,14 @@ export function createControlPlaneApp() {
     const idempotencyKey = typeof body.value.idempotencyKey === 'string' ? body.value.idempotencyKey : '';
     if (body.value.confirm !== true) return context.json({ error: 'explicit_approval_required' }, 400);
     if (!/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(commitSha) ||
-        !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+        !/^[A-Za-z0-9_-]{16,80}$/.test(idempotencyKey)) {
       return context.json({ error: 'invalid_security_gate_request' }, 400);
     }
 
     const userId = context.get('authenticatedUserId');
     const gateRuns = new PostgresSecurityGateRepository(connectionString);
     let run;
+    const dispatchRef = 'ghost-security-gate-' + idempotencyKey;
     try {
       run = await gateRuns.createDispatch({
         userId, idempotencyKey, repository, workflowId, dispatchRef, headSha: commitSha,
@@ -186,6 +187,25 @@ export function createControlPlaneApp() {
       const commit = await commitResponse.json() as { sha?: unknown };
       if (typeof commit.sha !== 'string' || commit.sha.toLowerCase() !== commitSha) {
         throw new Error('GitHub returned a different commit than the approved SHA.');
+      }
+      const refResponse = await fetch(apiBase + '/git/refs', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'refs/heads/' + dispatchRef, sha: commitSha }),
+        redirect: 'error',
+      });
+      if (!refResponse.ok) {
+        const existingRef = await fetch(apiBase + '/git/ref/heads/' + dispatchRef, {
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28' },
+          redirect: 'error',
+        });
+        if (!existingRef.ok) throw new Error('Could not create the exact-SHA security gate ref.');
+        const refData = await existingRef.json() as { object?: { sha?: unknown } };
+        if (typeof refData.object?.sha !== 'string' || refData.object.sha.toLowerCase() !== commitSha) {
+          throw new Error('Existing security gate ref points to a different commit.');
+        }
       }
       const dispatchResponse = await fetch(apiBase + '/actions/workflows/' + workflowId + '/dispatches', {
         method: 'POST',
@@ -260,6 +280,13 @@ export function createControlPlaneApp() {
       const api = await verifyGitHubActionsRunWithApi({ expected, token });
       await gateRuns.recordVerification(workflow.id, api.ok, api.ok ? 'success' : 'failure',
         api.ok ? 'verified' : api.reason);
+      await fetch('https://api.github.com/repos/' + encodeURIComponent(bound.repository.split('/')[0]) +
+        '/' + encodeURIComponent(bound.repository.split('/')[1]) + '/git/refs/heads/' + bound.dispatchRef, {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28' },
+        redirect: 'error',
+      }).catch(() => undefined);
       return context.json({ verified: api.ok, reason: api.ok ? 'verified' : api.reason }, api.ok ? 200 : 202);
     } catch {
       await gateRuns.recordVerification(workflow.id, false, 'failure', 'github_api_unavailable').catch(() => false);
