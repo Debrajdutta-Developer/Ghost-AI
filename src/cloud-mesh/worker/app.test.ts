@@ -86,3 +86,26 @@ test('GitHub refresh route requires an authenticated session', async () => {
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error, 'unauthorized');
 });
+
+
+test('security gate dispatch requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/security-gates/dispatch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, commitSha: 'a'.repeat(40), idempotencyKey: 'gate-idempotency-1234' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('GitHub Actions webhook fails closed when no webhook secret is configured', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/webhooks/github/actions', {
+    method: 'POST',
+    headers: { 'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': 'sha256=' + '0'.repeat(64) },
+    body: JSON.stringify({ action: 'completed' }),
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'webhook_unavailable');
+});
