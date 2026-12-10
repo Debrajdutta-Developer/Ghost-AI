@@ -8,6 +8,7 @@ export interface SecurityGateRun {
   runId: number | null;
   headSha: string;
   eventName: 'workflow_dispatch';
+  dispatchRef: string;
   status: 'dispatching' | 'dispatch_failed' | 'dispatched' | 'requested' | 'verified' | 'failed';
 }
 
@@ -26,7 +27,7 @@ type ClientFactory = (connectionString: string) => PgClientLike;
 const toRun = (row: Row): SecurityGateRun => ({
   id: row.id, userId: row.user_id, repository: row.repository,
   workflowId: Number(row.workflow_id), runId: row.run_id === null ? null : Number(row.run_id),
-  headSha: row.head_sha, eventName: row.event_name, status: row.status,
+  headSha: row.head_sha, eventName: row.event_name, status: row.status, dispatchRef: row.dispatch_ref,
 });
 
 /** Owner-scoped dispatch records plus narrowly scoped SECURITY DEFINER webhook operations. */
