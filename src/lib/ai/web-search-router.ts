@@ -118,7 +118,7 @@ export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
 
   router.get('/news', async (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    if (query.length < 2 || query.length > 120 || /[\\u0000-\\u001f]/.test(query)) {
+    if (query.length < 2 || query.length > 120 || query.split('').some((character) => character.charCodeAt(0) < 32)) {
       res.status(400).json({ error: 'q must contain 2 to 120 printable characters.' });
       return;
     }
