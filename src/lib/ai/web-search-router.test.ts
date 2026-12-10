@@ -163,3 +163,28 @@ test('weather returns normalized current conditions and a short forecast without
     assert.equal(calls, 1);
   }, router);
 });
+
+test('weather resolves a user-entered place without requiring coordinates or an API key', async () => {
+  const hosts: string[] = [];
+  const fetcher: typeof fetch = async (input) => {
+    const host = new URL(String(input)).hostname;
+    hosts.push(host);
+    if (host === 'geocoding-api.open-meteo.com') {
+      return new Response(JSON.stringify({ results: [{ name: 'Kolkata', admin1: 'West Bengal', country: 'India', latitude: 22.57, longitude: 88.36 }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({
+      latitude: 22.57, longitude: 88.36, timezone: 'Asia/Kolkata',
+      current: { temperature_2m: 27 },
+      daily: { time: ['2026-12-10'], temperature_2m_max: [29], temperature_2m_min: [19] },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const router = createWebSearchRouter({ fetcher });
+  await withServer(async (base) => {
+    const response = await fetch(`${base}/api/search/weather?location=Kolkata`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as { location: string; current: { temperature_2m: number } };
+    assert.equal(body.location, 'Kolkata, West Bengal, India');
+    assert.equal(body.current.temperature_2m, 27);
+    assert.deepEqual(hosts, ['geocoding-api.open-meteo.com', 'api.open-meteo.com']);
+  }, router);
+});
