@@ -746,14 +746,22 @@ export function createControlPlaneApp() {
     try {
       const grant = await grants.get(userId, grantId);
       if (!grant || grant.providerId !== 'github') return context.json({ error: 'grant_not_found' }, 404);
-      const envelope = await grants.getCredential(userId, grantId, 'access_token');
-      if (envelope) {
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const credentialContext = { userId, providerId: 'github' as const, grantId };
+      const accessEnvelope = await grants.getCredential(userId, grantId, 'access_token');
+      const refreshEnvelope = accessEnvelope ? null : await grants.getCredential(userId, grantId, 'refresh_token');
+      if (accessEnvelope || refreshEnvelope) {
         if (!clientId || !clientSecret) return context.json({ error: 'github_revocation_unavailable' }, 503);
-        const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
-        const accessToken = await vault.decrypt(
-          { userId, providerId: 'github', grantId },
-          envelope,
-        );
+        let accessToken: string;
+        if (accessEnvelope) {
+          accessToken = await vault.decrypt(credentialContext, accessEnvelope);
+        } else {
+          const oldRefreshToken = await vault.decrypt(credentialContext, refreshEnvelope!);
+          const refreshed = await new GitHubOAuthClient().refreshAccessToken({
+            clientId, clientSecret, refreshToken: oldRefreshToken,
+          });
+          accessToken = refreshed.accessToken;
+        }
         await new GitHubOAuthClient().revokeGrant({ clientId, clientSecret, accessToken });
       }
       const revoked = await grants.revoke(userId, grantId);
