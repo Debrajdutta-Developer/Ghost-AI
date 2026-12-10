@@ -1,6 +1,7 @@
 name = "ghost-ai-cloud-mesh-control-plane"
 main = "index.ts"
 compatibility_date = "2026-12-10"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 
 # No production routes, bindings, secrets, or deployment targets are configured.
