@@ -203,3 +203,16 @@ The core foundation is CI-verified on its exact observed head. This does not mea
 - Re-inspected Google Drive backup routes: export is server-side and owner-scoped for tasks, task events, security-gate runs and execution audit events; Drive upload supports versioned backups, retention pruning and owner-bound snapshot validation. Restore remains validation-only; no database restore or cryptographic checksum is implemented.
 - Main commit after PR #21: 6aef059a30f49c74dac18186903b9df1cc43e356. Main CI run 48583848209 was in progress at the time of this log update; re-check exact SHA.
 - No production Neon migration, Worker/Pages deployment, Render configuration change or production secret provisioning occurred.
+
+
+## 2026-12-10 — Neon production Cloud-Mesh schema provisioning
+
+- Created the Neon branch `pre-cloud-mesh-migrations-2026-12-10` from production `main` before applying schema changes.
+- Applied migrations 001–009 to the isolated `cloud-mesh-auth-poc` branch first; verified tables, runtime grants, RLS visibility and privileged-function execution.
+- Applied migrations 001–009 to Neon project `Ghost-AI`, database `ghost_ai`, production branch `main`.
+- Verified production tables: tasks, provider grants, OAuth pending states, security-gate runs and execution-audit events.
+- Verified forced RLS on tasks, provider grants, encrypted credentials and execution-audit events.
+- Verified `ghost_ai_source_runtime` has the required Cloud-Mesh grants, does not have RLS bypass privileges, and sees zero rows without an owner context.
+- Verified the four privileged OAuth/security-gate functions are not executable by PUBLIC and remain executable by the runtime role.
+- Cloudflare account inspection found no Hyperdrive configuration and no Ghost AI Pages project or Cloud-Mesh Worker; an unrelated Worker was not modified.
+- No Worker deployment, OAuth secret provisioning, GitHub App/webhook setup, or Render configuration change was performed.
