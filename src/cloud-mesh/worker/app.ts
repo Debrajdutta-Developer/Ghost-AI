@@ -255,6 +255,8 @@ export function createControlPlaneApp() {
         expiresAt: tokens.accessTokenExpiresAt,
         accessToken,
         ...(refreshToken ? { refreshToken } : {}),
+        externalAccountId: String(identity.id),
+        externalAccountLogin: identity.login,
       });
       return context.json({
         connected: true,
@@ -265,6 +267,61 @@ export function createControlPlaneApp() {
     } catch {
       await grants.revoke(pending.userId, pending.grantId).catch(() => false);
       return context.json({ error: 'github_oauth_exchange_failed' }, 400);
+    }
+  });
+
+  app.post('/api/v1/providers/github/:grantId/refresh', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+    if (!connectionString || !clientId || !clientSecret) {
+      return context.json({ error: 'github_refresh_unavailable' }, 503);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let lease: { lockToken: string; refreshToken: import('../security/credential-vault').EncryptedCredential } | null = null;
+    try {
+      lease = await grants.acquireRefreshLease(userId, grantId);
+      if (!lease) return context.json({ error: 'refresh_unavailable_or_already_running' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const refreshToken = await vault.decrypt(
+        { userId, providerId: 'github', grantId },
+        lease.refreshToken,
+      );
+      const github = new GitHubOAuthClient();
+      const tokens = await github.refreshAccessToken({ clientId, clientSecret, refreshToken });
+      if (!tokens.scopes.includes('read:user')) throw new Error('GitHub refresh did not preserve required read:user scope.');
+      const identity = await github.getAccountIdentity(tokens.accessToken);
+      const accessEnvelope = await vault.encrypt(
+        { userId, providerId: 'github', grantId },
+        tokens.accessToken,
+      );
+      const refreshEnvelope = await vault.encrypt(
+        { userId, providerId: 'github', grantId },
+        tokens.refreshToken!,
+      );
+      const grant = await grants.completeRefresh({
+        userId,
+        grantId,
+        lockToken: lease.lockToken,
+        expiresAt: tokens.accessTokenExpiresAt,
+        accessToken: accessEnvelope,
+        refreshToken: refreshEnvelope,
+        externalAccountId: String(identity.id),
+        externalAccountLogin: identity.login,
+      });
+      return context.json({
+        refreshed: true,
+        provider: 'github',
+        account: { id: identity.id, login: identity.login },
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
+    } catch {
+      if (lease) await grants.releaseRefreshLease(userId, grantId, lease.lockToken).catch(() => false);
+      return context.json({ error: 'github_refresh_failed' }, 502);
     }
   });
 
