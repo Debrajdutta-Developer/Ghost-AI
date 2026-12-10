@@ -148,8 +148,7 @@ export function createControlPlaneApp() {
     const repository = env.GHOST_GITHUB_REPOSITORY;
     const workflowId = Number(env.GITHUB_SECURITY_GATE_WORKFLOW_ID);
     if (!connectionString || !repository || !Number.isSafeInteger(workflowId) || workflowId <= 0 ||
-        !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
-        !/^[A-Za-z0-9_./-]{1,128}$/.test(dispatchRef)) {
+        !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)
       return context.json({ error: 'security_gate_unavailable' }, 503);
     }
     const body = await readJsonBody(context);
