@@ -802,3 +802,29 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - Added authenticated Worker refresh route; plaintext tokens stay server-side and failures release the lease for retry.
 - Added PostgreSQL integration coverage for single-winner lease acquisition, atomic credential replacement, and persisted identity metadata.
 - Added an authenticated route boundary test. CI validation is pending for the latest commit.
+
+
+## 2026-12-10 — Cloud-Mesh OAuth, security gate, deployment and backup increment (PR #15)
+
+- GitHub OAuth Worker routes now include authenticated connect, callback, refresh and explicit disconnect. GitHub access/refresh credentials remain encrypted in the server-side vault. Disconnect refreshes an expired access token if needed before remote grant revocation.
+- Provider grants persist verified GitHub account ID/login. Migration 005 adds owner-scoped metadata and refresh lease fields. Refresh tokens remain usable after access-token expiry; access-token reads remain expiry-aware.
+- Google Drive OAuth adapter and Worker routes added for S256 PKCE, offline consent, `drive.file` scope, callback, refresh, explicit remote disconnect and user-confirmed backup upload/update.
+- Google Drive backup currently accepts a caller-supplied JSON snapshot up to 12 KB, rejects obvious credential-bearing key names, and stores one app-created Drive JSON file. It does not yet automatically export all app tables/files or implement restore/retention validation.
+- GitHub App token issuer added. It mints short-lived installation tokens scoped to Actions:write and Contents:write, with in-memory caching.
+- Security gate dispatch and webhook flow added: explicit authenticated approval, exact SHA verification, temporary branch at the exact commit, database-backed dispatch lease, durable expected-run record, raw-body webhook HMAC verification and independent GitHub Actions API verification.
+- Migration 006 adds security-gate run records, owner RLS and narrow webhook correlation/verification functions.
+- Added exact-SHA Gitleaks, Semgrep, OSV-Scanner, TypeScript, build and Python gate workflow.
+- Added separate manual Cloudflare Pages deployment workflow. Build runs without Cloudflare credentials; a separate protected production job uploads the static artifact.
+- Added separate manual Cloudflare Pages rollback workflow. It checks deployment UUID, production environment, successful deployment stage and exact commit SHA before invoking rollback.
+- Added tests for OAuth adapters, PKCE provider parameters, route authentication, token rotation leases, GitHub App JWT issuance and security-gate correlation.
+- Latest CI must be checked against the latest branch SHA before calling this increment green. Earlier runs failed during the security-gate migration because a dollar-quote delimiter was malformed; that migration was corrected and re-run is pending.
+- PR #15 remains draft and unmerged. No GitHub App, Google OAuth application, webhook secret, Cloudflare secret, production environment approval rule, Worker deployment, Pages deployment, production Neon migration or production action was configured or performed.
+
+### Remaining before production use
+
+1. Complete latest CI and live PostgreSQL integration checks on the latest PR head.
+2. Configure GitHub App, GitHub webhook, OAuth app credentials, Cloudflare Worker secrets, Hyperdrive and vault keys in a disposable environment.
+3. Run GitHub and Google OAuth end-to-end tests against disposable provider applications.
+4. Build an allowlisted server-side snapshot exporter, backup retention and restore validation.
+5. Implement Cloudflare and Neon provider adapters.
+6. Merge the reviewed PR chain only after explicit authorization; then configure protected production environment and perform a separately approved deployment.
