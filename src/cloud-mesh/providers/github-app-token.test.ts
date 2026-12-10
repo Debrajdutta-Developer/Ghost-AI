@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportPKCS8, generateKeyPair, importSPKI, jwtVerify } from 'jose';
+import { exportPKCS8, generateKeyPair, jwtVerify } from 'jose';
 import { GitHubAppInstallationTokenProvider } from './github-app-token';
 
 test('mints and caches a short-lived GitHub App token with least-privilege permissions', async () => {
