@@ -134,3 +134,14 @@ test('Google Drive backup route requires an authenticated session', async () => 
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error, 'unauthorized');
 });
+
+
+test('Google Drive restore validation requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/backups/google-drive/validate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, grantId: 'grant-123', fileId: 'backup-file-123' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});

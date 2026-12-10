@@ -37,3 +37,8 @@ Dispatch uses a short-lived GitHub App installation token scoped to Actions:writ
 No GitHub App, webhook secret, Cloudflare secret, protected environment, Worker deployment, Pages deployment, production database migration, merge or production action was performed.
 
 Cloudflare's documented rollback endpoint is a destructive production operation requiring Pages Write permission: https://developers.cloudflare.com/api/pages/deployments/methods/rollback/.
+
+
+## Privileged database function execution
+
+Migration `008_restrict_security_definer_execution.sql` revokes PUBLIC execution on the OAuth-state and security-gate `SECURITY DEFINER` functions, then grants execution only to the restricted `ghost_approval_runtime` role when that role exists. CI asserts that PUBLIC has no execute grant while the runtime role retains the required access. Provision the same restricted role before applying production migrations; do not grant these functions to broad or browser-facing roles.

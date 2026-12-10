@@ -26,7 +26,7 @@
 
 - `ProviderExecutionAdapter.execute` performs one provider operation.
 - `ProviderExecutionAdapter.verify` independently checks the postcondition.
-- `ProviderExecutionAudit.record` persists the minimal audit event.
+- `ProviderExecutionAudit.record` persists the minimal audit event. `PostgresProviderExecutionAudit` is the durable RLS-scoped implementation.
 - `IdempotencyLedger` must be a transactional durable implementation in production. The in-memory ledger is test/development only.
 
 ## Not yet complete
@@ -34,9 +34,14 @@
 - The Worker routes do not invoke this runner.
 - Cloudflare and Neon provider API adapters are not implemented.
 - Provider quota observation and explicit cross-provider data-transfer consent are not wired into execution.
-- Production audit persistence, durable reconciliation and provider-native idempotency are not configured.
+- Durable owner-scoped PostgreSQL audit persistence is implemented in migration 007. Durable reconciliation and provider-native idempotency are still pending.
 - No live provider operation or production database change has been performed.
 
 ## Tests
 
 `src/cloud-mesh/core/provider-execution.test.ts` covers authorization-before-execution, scope checks, write approval, verification failure, completed replay, and protection against duplicate execution after persistence failure.
+
+
+## Durable audit implementation
+
+Migration `007_execution_audit_events.sql` adds an owner-scoped, RLS-enforced audit table. The repository records only owner, provider, capability, idempotency key, phase, outcome code and timestamp. It deliberately excludes payloads, prompts, provider responses and credentials. The CI PostgreSQL integration test verifies inserts and cross-owner invisibility.

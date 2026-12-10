@@ -5,6 +5,7 @@ import {
   type ManagedAuthVariables,
 } from './auth';
 import { PostgresCloudMeshTaskRepository } from '../db/postgres-task-repository';
+import { PostgresCloudMeshBackupRepository, validateCloudMeshBackupSnapshot } from '../db/postgres-backup-repository';
 import { PostgresOAuthStateStore } from '../db/postgres-oauth-state-store';
 import { PostgresProviderGrantRepository } from '../db/postgres-provider-grant-repository';
 import { EncryptedCredentialVault } from '../security/credential-vault';
@@ -497,24 +498,11 @@ export function createControlPlaneApp() {
     const body = await readJsonBody(context);
     if (!body.ok) return body.response;
     if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    if (Object.keys(body.value).some((key) => !['confirm', 'grantId'].includes(key))) {
+      return context.json({ error: 'unsupported_backup_input' }, 400);
+    }
     const grantId = typeof body.value.grantId === 'string' ? body.value.grantId : '';
-    const snapshot = body.value.snapshot;
-    if (!grantId || !snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
-      return context.json({ error: 'invalid_backup_request' }, 400);
-    }
-    const serialized = JSON.stringify(snapshot);
-    if (!serialized || new TextEncoder().encode(serialized).byteLength > 12_000) {
-      return context.json({ error: 'backup_snapshot_too_large' }, 413);
-    }
-    const sensitiveKey = /(token|secret|password|api[_-]?key|private[_-]?key|credential|authorization|cookie|verifier)/i;
-    const containsSensitiveKey = (value: unknown, depth = 0): boolean => {
-      if (depth > 12) return true;
-      if (Array.isArray(value)) return value.some((item) => containsSensitiveKey(item, depth + 1));
-      if (!value || typeof value !== 'object') return false;
-      return Object.entries(value as Record<string, unknown>).some(([key, child]) =>
-        sensitiveKey.test(key) || containsSensitiveKey(child, depth + 1));
-    };
-    if (containsSensitiveKey(snapshot)) return context.json({ error: 'backup_contains_sensitive_fields' }, 400);
+    if (!grantId) return context.json({ error: 'invalid_backup_request' }, 400);
 
     const userId = context.get('authenticatedUserId');
     const grants = new PostgresProviderGrantRepository(connectionString);
@@ -523,21 +511,79 @@ export function createControlPlaneApp() {
       if (!grant || grant.providerId !== 'google-drive' || grant.status !== 'active') {
         return context.json({ error: 'google_drive_grant_not_found' }, 404);
       }
+      if (!grant.scopes.includes('https://www.googleapis.com/auth/drive.file')) {
+        return context.json({ error: 'google_drive_scope_missing' }, 403);
+      }
       const envelope = await grants.getCredential(userId, grantId, 'access_token');
       if (!envelope) return context.json({ error: 'google_drive_token_expired_refresh_required' }, 409);
       const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
       const accessToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, envelope);
-      const backup = {
-        schemaVersion: 1,
-        product: 'Ghost AI Personal Cloud-Mesh',
-        ownerUserId: userId,
-        exportedAt: new Date().toISOString(),
-        snapshot,
-      };
-      const result = await new GoogleDriveBackupClient().saveSnapshot(accessToken, backup);
-      return context.json({ backedUp: true, file: result }, 200);
+      const snapshot = await new PostgresCloudMeshBackupRepository(connectionString).exportUserSnapshot(userId);
+      const result = await new GoogleDriveBackupClient().saveVersionedSnapshot(accessToken, snapshot, 5);
+      return context.json({
+        backedUp: true,
+        file: { fileId: result.fileId, fileName: result.fileName, modifiedTime: result.modifiedTime },
+        retention: { retainedCount: result.retainedCount, pruned: result.retentionPruned },
+        exported: {
+          tasks: snapshot.datasets.tasks.length,
+          taskEvents: snapshot.datasets.taskEvents.length,
+          securityGateRuns: snapshot.datasets.securityGateRuns.length,
+          executionAuditEvents: snapshot.datasets.executionAuditEvents.length,
+        },
+        excluded: ['provider_grants', 'encrypted_credentials', 'oauth_pending_states', 'idempotency_records'],
+      }, 200);
     } catch {
       return context.json({ error: 'google_drive_backup_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/backups/google-drive/validate', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    if (Object.keys(body.value).some((key) => !['confirm', 'grantId', 'fileId'].includes(key))) {
+      return context.json({ error: 'unsupported_restore_validation_input' }, 400);
+    }
+    const grantId = typeof body.value.grantId === 'string' ? body.value.grantId : '';
+    const fileId = typeof body.value.fileId === 'string' ? body.value.fileId : '';
+    if (!grantId || !fileId) return context.json({ error: 'invalid_restore_validation_request' }, 400);
+
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== 'google-drive' || grant.status !== 'active') {
+        return context.json({ error: 'google_drive_grant_not_found' }, 404);
+      }
+      if (!grant.scopes.includes('https://www.googleapis.com/auth/drive.file')) {
+        return context.json({ error: 'google_drive_scope_missing' }, 403);
+      }
+      const envelope = await grants.getCredential(userId, grantId, 'access_token');
+      if (!envelope) return context.json({ error: 'google_drive_token_expired_refresh_required' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const accessToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, envelope);
+      let snapshot: unknown;
+      try {
+        snapshot = await new GoogleDriveBackupClient().readOwnedSnapshot(accessToken, fileId, userId);
+      } catch {
+        return context.json({ error: 'google_drive_backup_read_failed' }, 502);
+      }
+      try {
+        const validation = validateCloudMeshBackupSnapshot(snapshot, userId);
+        return context.json({
+          validated: true,
+          restoreAvailable: false,
+          validation,
+          note: 'Snapshot structure and owner binding are valid. Database restore is not enabled by this endpoint.',
+        }, 200);
+      } catch {
+        return context.json({ error: 'backup_snapshot_invalid' }, 422);
+      }
+    } catch {
+      return context.json({ error: 'google_drive_restore_validation_failed' }, 502);
     }
   });
 
