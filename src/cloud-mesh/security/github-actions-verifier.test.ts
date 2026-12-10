@@ -230,3 +230,17 @@ test('verifies an exact-SHA workflow_dispatch gate event', async () => {
   });
   assert.equal(api.ok, true);
 });
+
+
+test('classifies an exact but failed GitHub Actions API run as run_not_successful', async () => {
+  const result = await verifyGitHubActionsRunWithApi({
+    expected: { ...expected, event: 'workflow_dispatch' },
+    token: 'test-token',
+    fetchImpl: async () => Response.json({
+      id: expected.runId, workflow_id: expected.workflowId, status: 'completed',
+      conclusion: 'failure', event: 'workflow_dispatch', head_sha: expected.headSha,
+      repository: { full_name: expected.repository },
+    }),
+  });
+  assert.deepEqual(result, { ok: false, reason: 'run_not_successful' });
+});
