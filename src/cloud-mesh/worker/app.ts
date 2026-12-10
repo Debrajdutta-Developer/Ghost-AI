@@ -1,12 +1,19 @@
 import { Hono } from 'hono';
+import {
+  createManagedAuthMiddleware,
+  type ManagedAuthBindings,
+  type ManagedAuthVariables,
+} from './auth';
 
-export interface ControlPlaneBindings {
+export interface ControlPlaneBindings extends ManagedAuthBindings {
   APP_ORIGIN?: string;
-  BETTER_AUTH_SECRET?: string;
-  DATABASE_URL?: string;
+  HYPERDRIVE?: { connectionString: string };
 }
 
-type WorkerEnv = { Bindings: ControlPlaneBindings };
+type WorkerEnv = {
+  Bindings: ControlPlaneBindings;
+  Variables: ManagedAuthVariables;
+};
 
 const securityHeaders: Record<string, string> = {
   'Cache-Control': 'no-store',
@@ -65,36 +72,40 @@ export function createControlPlaneApp() {
 
   app.get('/readyz', (context) => {
     const missing: string[] = [];
-    if (!context.env?.DATABASE_URL) missing.push('database_binding');
-    if (!context.env?.BETTER_AUTH_SECRET) missing.push('authentication_secret');
+    if (!context.env?.HYPERDRIVE) missing.push('hyperdrive_binding');
+    if (!context.env?.NEON_AUTH_BASE_URL) missing.push('neon_auth_base_url');
+    if (!context.env?.NEON_AUTH_JWKS_URL) missing.push('neon_auth_jwks_url');
     if (!context.env?.APP_ORIGIN) missing.push('origin_allowlist');
 
     if (missing.length > 0) {
-      return context.json(
-        { status: 'blocked', missing },
-        503,
-      );
+      return context.json({ status: 'blocked', missing }, 503);
     }
 
-    // Readiness remains blocked until the auth and database adapters are implemented.
+    // Readiness remains blocked until the durable task repository is implemented.
     return context.json(
-      { status: 'blocked', missing: ['auth_and_database_adapters_not_implemented'] },
+      { status: 'blocked', missing: ['durable_task_repository_not_implemented'] },
       503,
     );
   });
+
+  app.use('/api/v1/*', createManagedAuthMiddleware());
+
+  app.get('/api/v1/me', (context) =>
+    context.json({ userId: context.get('authenticatedUserId') }),
+  );
 
   app.post('/api/v1/tasks', (context) =>
     context.json(
       {
         error: 'control_plane_not_configured',
-        message: 'Task writes are disabled until authentication, authorization, and durable storage are implemented.',
+        message: 'Task writes are disabled until durable storage and authorization policy are implemented.',
       },
       503,
     ),
   );
 
   app.notFound((context) =>
-    context.json({ error: 'not_found', requestId: context.req.header('X-Request-Id') ?? null }, 404),
+    context.json({ error: 'not_found' }, 404),
   );
 
   app.onError((error, context) => {
