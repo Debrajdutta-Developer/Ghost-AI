@@ -147,7 +147,6 @@ export function createControlPlaneApp() {
     const connectionString = env.HYPERDRIVE?.connectionString;
     const repository = env.GHOST_GITHUB_REPOSITORY;
     const workflowId = Number(env.GITHUB_SECURITY_GATE_WORKFLOW_ID);
-    const dispatchRef = env.GITHUB_SECURITY_GATE_REF ?? 'main';
     if (!connectionString || !repository || !Number.isSafeInteger(workflowId) || workflowId <= 0 ||
         !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
         !/^[A-Za-z0-9_./-]{1,128}$/.test(dispatchRef)) {
