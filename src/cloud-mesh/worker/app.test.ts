@@ -68,3 +68,14 @@ test('GitHub OAuth callback rejects malformed state without touching providers',
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, 'invalid_oauth_state');
 });
+
+test('GitHub disconnect route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/github/grant-123/disconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
