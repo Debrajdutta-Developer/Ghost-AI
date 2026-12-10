@@ -18,6 +18,9 @@ const migrations = [
   '001_cloud_mesh_core.sql',
   '002_provider_grants_vault.sql',
   '003_oauth_state_store.sql',
+  '004_oauth_grant_binding.sql',
+  '005_provider_identity_refresh_lease.sql',
+  '006_security_gate_runs.sql',
 ];
 const client = new Client({
   connectionString,

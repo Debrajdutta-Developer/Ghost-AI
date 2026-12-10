@@ -128,7 +128,7 @@ test('rejects unsuccessful or non-push workflow runs', async () => {
   });
 
   assert.deepEqual(failed, { ok: false, reason: 'run_not_successful' });
-  assert.deepEqual(prRun, { ok: false, reason: 'run_not_successful' });
+  assert.deepEqual(prRun, { ok: false, reason: 'webhook_mismatch' });
 });
 
 test('independently verifies exact run, workflow, repository, event, conclusion, and SHA via GitHub API', async () => {
@@ -201,4 +201,46 @@ test('rejects weak webhook secrets and malformed expected run metadata', async (
     expected: { ...expected, headSha: 'not-a-commit-sha' },
   });
   assert.deepEqual(invalid, { ok: false, reason: 'invalid_expectation' });
+});
+
+
+test('verifies an exact-SHA workflow_dispatch gate event', async () => {
+  const expectedDispatch = { ...expected, event: 'workflow_dispatch' as const };
+  const rawBody = JSON.stringify({
+    action: 'completed',
+    repository: { full_name: expected.repository },
+    workflow_run: {
+      id: expected.runId, workflow_id: expected.workflowId, status: 'completed',
+      conclusion: 'success', event: 'workflow_dispatch', head_sha: expected.headSha,
+      head_repository: { full_name: expected.repository },
+    },
+  });
+  const signature = await sign(rawBody);
+  const result = await verifyGitHubActionsWebhook({
+    rawBody, signature, eventName: 'workflow_run', secret, expected: expectedDispatch,
+  });
+  assert.equal(result.ok, true);
+  const api = await verifyGitHubActionsRunWithApi({
+    expected: expectedDispatch, token: 'test-token',
+    fetchImpl: async () => Response.json({
+      id: expected.runId, workflow_id: expected.workflowId, status: 'completed',
+      conclusion: 'success', event: 'workflow_dispatch', head_sha: expected.headSha,
+      repository: { full_name: expected.repository },
+    }),
+  });
+  assert.equal(api.ok, true);
+});
+
+
+test('classifies an exact but failed GitHub Actions API run as run_not_successful', async () => {
+  const result = await verifyGitHubActionsRunWithApi({
+    expected: { ...expected, event: 'workflow_dispatch' },
+    token: 'test-token',
+    fetchImpl: async () => Response.json({
+      id: expected.runId, workflow_id: expected.workflowId, status: 'completed',
+      conclusion: 'failure', event: 'workflow_dispatch', head_sha: expected.headSha,
+      repository: { full_name: expected.repository },
+    }),
+  });
+  assert.deepEqual(result, { ok: false, reason: 'run_not_successful' });
 });

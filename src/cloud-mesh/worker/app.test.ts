@@ -54,3 +54,83 @@ test('CORS reflects only an exact configured origin', async () => {
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://app.example');
   assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true');
 });
+
+test('GitHub connect route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/github/connect', { method: 'POST' });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('GitHub OAuth callback rejects malformed state without touching providers', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/oauth/github/callback?state=bad&code=sample');
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'invalid_oauth_state');
+});
+
+test('GitHub disconnect route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/github/grant-123/disconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('GitHub refresh route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/github/grant-123/refresh', { method: 'POST' });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+
+test('security gate dispatch requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/security-gates/dispatch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, commitSha: 'a'.repeat(40), idempotencyKey: 'gate-idempotency-1234' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('GitHub Actions webhook fails closed when no webhook secret is configured', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/webhooks/github/actions', {
+    method: 'POST',
+    headers: { 'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': 'sha256=' + '0'.repeat(64) },
+    body: JSON.stringify({ action: 'completed' }),
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'webhook_unavailable');
+});
+
+
+test('Google Drive connect route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/google-drive/connect', { method: 'POST' });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Google Drive callback rejects malformed state before provider access', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/oauth/google-drive/callback?state=bad&code=sample');
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'invalid_oauth_state');
+});
+
+test('Google Drive backup route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/backups/google-drive', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, grantId: 'grant-123', snapshot: { data: [] } }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
