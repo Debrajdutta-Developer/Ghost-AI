@@ -32,8 +32,8 @@
 ## Not yet complete
 
 - The Worker routes do not invoke this runner.
-- Cloudflare and Neon provider API adapters are not implemented.
-- Provider quota observation and explicit cross-provider data-transfer consent are not wired into execution.
+- Cloudflare Pages and Neon Management read-only adapters are implemented with bounded requests and sanitized response fields; they are not yet wired into Worker capability routes. No write-capable Cloudflare/Neon adapter is enabled.
+- Provider quota observation and explicit cross-provider data-transfer consent are not wired into Worker execution.
 - Durable owner-scoped PostgreSQL audit persistence is implemented in migration 007. Durable reconciliation and provider-native idempotency are still pending.
 - No live provider operation or production database change has been performed.
 

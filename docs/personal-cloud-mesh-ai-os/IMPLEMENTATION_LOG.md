@@ -193,3 +193,13 @@ The core foundation is CI-verified on its exact observed head. This does not mea
 - Main CI run 48582336464 passed on main SHA 15fabba53e0d72b9c2ce8f65bf5652d3aa88187f before the live-data PR merge. Re-check CI for the post-merge main head.
 - No production Neon migration, OAuth secret configuration, Worker deployment, Pages deployment, or Render change was performed.
 - Remaining blockers: provider execution not wired to Worker; no Cloudflare/Neon live provider adapters; no disposable OAuth E2E; Drive export/retention/restore incomplete; production bindings/secrets/protected environment not configured.
+
+
+## 2026-12-10 — Documentation and runtime-role consolidation
+
+- Merged PR #20, adding migration 009 for restricted runtime-role schema/table/sequence/function grants. The roles do not receive BYPASSRLS; CI adds an effective-privilege integration check.
+- Merged PR #21, preserving the Personal Cloud-Mesh AI-OS architecture dossier and updating the continuity record on current main.
+- Re-inspected the live Worker and provider tree. Cloudflare Pages and Neon Management read-only adapters already exist with bounded request/response handling and secret-field filtering; they are not yet exposed through Worker capability routes and no account connection flow exists for these providers.
+- Re-inspected Google Drive backup routes: export is server-side and owner-scoped for tasks, task events, security-gate runs and execution audit events; Drive upload supports versioned backups, retention pruning and owner-bound snapshot validation. Restore remains validation-only; no database restore or cryptographic checksum is implemented.
+- Main commit after PR #21: 6aef059a30f49c74dac18186903b9df1cc43e356. Main CI run 48583848209 was in progress at the time of this log update; re-check exact SHA.
+- No production Neon migration, Worker/Pages deployment, Render configuration change or production secret provisioning occurred.
