@@ -14,7 +14,7 @@ export interface SecurityGateRun {
 
 type Row = {
   id: string; user_id: string; repository: string; workflow_id: string | number;
-  run_id: string | number | null; head_sha: string; event_name: 'workflow_dispatch'; status: SecurityGateRun['status'];
+  run_id: string | number | null; head_sha: string; event_name: 'workflow_dispatch'; dispatch_ref: string; status: SecurityGateRun['status'];
 };
 type QueryResult<T> = { rows: T[] };
 interface PgClientLike {
