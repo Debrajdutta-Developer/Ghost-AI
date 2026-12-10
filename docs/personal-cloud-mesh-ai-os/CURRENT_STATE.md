@@ -1,0 +1,147 @@
+# Verified Current State
+
+**Inspection date:** 2026-12-10  
+**Repository:** `Debrajdutta-Developer/Ghost-AI`  
+**Default branch:** `main`  
+**Observed main commit:** `5ee28eef7bfc29f27f7e4b8c01c5edc7e626dca3`  
+**Cloud-Mesh implementation status:** Not started. This dossier is documentation only.
+
+> This file records observed state, not intended state. Re-check all live systems before implementation because deployments, provider plans, and branches can change.
+
+## 1. GitHub repository
+
+- Existing product is GHOST AI, a React + TypeScript + Vite frontend with an Express server.
+- Existing research intelligence includes intent routing, model provider abstraction, source retrieval, citation integrity, evidence graphs, human approval primitives, and a preserved Python learning/research subproject.
+- Existing directories include `src/`, `ghost-ai/`, `os/`, and `docs/`.
+- The repository already has a continuity file at `docs/PROJECT_STATE.md`; it must be updated after each completed task.
+- Main branch protection was observed as disabled. Do not treat direct pushes to main as safe.
+- Existing chat UI is intended to remain unchanged. New Cloud-Mesh capability should be introduced as an additive module and routed workspace, not by replacing the existing composer.
+
+### Open live-data PR
+
+- PR: [#8 — keyless live news and weather APIs](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/8)
+- Branch: `feature/live-news-weather-api`
+- Latest observed head: `777ff9f00e9d7e210cfc3cbd09fb6e591b154259`
+- State: open, draft, not merged.
+- It adds GDELT news and Open-Meteo weather APIs/panel and automatic current-data context.
+- It must not be treated as deployed production code.
+
+### PR #8 CI observation
+
+Workflow run [48475958824](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48475958824):
+- TypeScript validation: success.
+- `postgres-approval-integration`: success.
+- `python-learning`: success.
+- `gpt-candidate`: success.
+- `validate`: failure in Unit and API tests; production build was skipped.
+- Test summary: 184 total, 181 passed, 1 failed, 2 skipped.
+- Failed test: `research questions automatically discover web results and retrieve only exact allowlisted hosts` in `src/lib/ai/server.test.ts`.
+- Failure: expected fetch count 1, actual 3. The new automatic live-data fetches appear to affect the test's mocked fetch counter. Confirm the precise cause in the current diff before changing the test or implementation.
+- Do not mark PR #8 green until a new run for the latest head SHA succeeds.
+
+## 2. Render production service
+
+Observed service:
+- Name: `ghost-ai`
+- URL: https://ghost-ai-omkf.onrender.com
+- Plan: Free
+- Runtime: Node.js web service
+- Connected repository: `Debrajdutta-Developer/Ghost-AI`
+- Deployment branch: `main`
+- Auto-deploy: enabled on commit
+- Region: Singapore
+- Current observed live deployment commit: `5ee28eef7bfc29f27f7e4b8c01c5edc7e626dca3`
+- Latest observed deployment status: `live`
+- Actual configured start command: `npx tsx server.ts`
+- Actual configured build command: `npm install && npm run build`
+- Service was not suspended at inspection.
+- Render service's configured health-check path was empty, while repository `render.yaml` declares `/api/health`. This is a configuration mismatch to review; do not modify production settings without approval.
+
+Environment variable names observed (values were not retrieved):
+- `FREEMODEL_ADVANCED_API_KEY`
+- `FREEMODEL_DEFAULT_API_KEY`
+- `GHOST_AI_COMPLEX_MODEL`
+- `GHOST_AI_MODEL`
+- `GHOST_AI_PROVIDER`
+- `GHOST_AI_REVIEW_MODEL`
+- `GHOST_SANDBOX_MODE`
+- `GHOST_SEMANTIC_EVIDENCE_ENABLED`
+- `GHOST_SOURCE_SNAPSHOT_DATABASE_URL`
+- `GHOST_SOURCE_SNAPSHOT_RETENTION_DAYS`
+- `NODE_ENV`
+
+No environment variable values or secrets were read or recorded.
+
+## 3. Neon production database
+
+Observed project:
+- Name: `Ghost-AI`
+- PostgreSQL version: 18
+- Region: `aws-ap-southeast-1`
+- Only observed branch: `main`
+- Branch state: ready at the time of inspection; compute endpoint was idle/suspended (scale-to-zero state).
+- Logical size observed: approximately 32 MB.
+- Project storage limit reported by project metadata: 1 GiB.
+
+Observed application tables in schema `public`:
+- `ghost_source_snapshots`
+
+Observed table columns:
+- `source_id`
+- `version`
+- `title`
+- `locator`
+- `publisher`
+- `published_at`
+- `retrieved_at`
+- `expires_at`
+- `rights_basis`
+- `content_sha256`
+- `content`
+- `created_at`
+
+Observed row count in `ghost_source_snapshots`: 0.
+
+### Approval storage gap
+
+The repository contains migration `docs/migrations/001_human_approval.sql` and a PostgreSQL approval repository implementation. However:
+- The live Neon schema inspection returned only `public.ghost_source_snapshots`.
+- No `ghost_approval_requests` or `ghost_approval_audit_events` tables were present.
+- Render's observed environment-variable names did not include `GHOST_APPROVAL_DATABASE_URL`.
+- Therefore persistent approval storage is not configured on the observed Render service. Approval routes are expected to fail closed when the store is absent.
+
+Do not apply the approval migration automatically. First design a safe migration plan, backup/restore verification, role privileges, and explicit user approval.
+
+## 4. Existing app architecture and configuration
+
+- Frontend: React 19 + TypeScript + Vite.
+- Server: Express 4, running in the same Node service as the frontend.
+- Database client: `pg`.
+- AI providers: Gemini and FreeModel behind a server-side provider boundary.
+- FreeModel base URL: `https://freemodel.in/v1`.
+- Browser calls server API; provider credentials are intended to remain server-side.
+- Python subproject `ghost-ai/` contains learning, benchmark, evidence, and worker-protocol foundations; it is not a deployed inference service.
+- `render.yaml` declares `npm start`, while the actual Render service currently uses `npx tsx server.ts`. Review before changing either.
+- README contains historical statements that need reconciliation with the current deployment state and current integrations. In particular, Drive OAuth/Picker is not implemented in the existing GHOST AI baseline.
+
+## 5. Cloud-Mesh baseline
+
+None of the following have been implemented in the existing repository as of this inspection:
+- Better Auth.
+- Cloud-Mesh OAuth connector vault.
+- GitHub repository provisioning/automation for arbitrary user-owned repositories.
+- CloudProvider adapter registry.
+- MCP capability router for BYOC providers.
+- Cloud-Mesh task ledger.
+- GitHub Actions security-gate template for generated user projects.
+- Cloudflare Pages deployment adapter.
+- Google Drive backup adapter.
+
+## 6. Inspection actions completed in this session
+
+- Read GitHub main tree and repository README, package manifest, Render blueprint, server entry point, architecture and project-state documents.
+- Read the approval router/repository and source-snapshot repository/migration.
+- Inspected Render service configuration, recent deployments, environment variable names, and recent logs.
+- Inspected Neon project, branch, endpoint, table list, table columns, and snapshot row count using read-only queries.
+- Inspected PR #8 metadata and the failing GitHub Actions job logs.
+- No application code, production configuration, environment variable, database schema, database row, or deployment was modified.
