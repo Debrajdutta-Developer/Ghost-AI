@@ -136,7 +136,7 @@ export function createControlPlaneApp() {
   );
 
   app.post('/api/v1/providers/github/connect', async (context) => {
-    const env = context.env;
+    const env = context.env ?? {};
     const connectionString = env.HYPERDRIVE?.connectionString;
     const clientId = env.GITHUB_OAUTH_CLIENT_ID;
     const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
@@ -192,7 +192,7 @@ export function createControlPlaneApp() {
     const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
     const state = context.req.query('state') ?? '';
     const code = context.req.query('code') ?? '';
-    if (!state || state.length > 128) return context.json({ error: 'invalid_oauth_state' }, 400);
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return context.json({ error: 'invalid_oauth_state' }, 400);
     if (!connectionString || !clientId || !clientSecret || !controlPlaneOrigin) {
       return context.json({ error: 'github_oauth_unavailable' }, 503);
     }
