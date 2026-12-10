@@ -59,16 +59,16 @@ export class GitHubOAuthClient {
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': 'Ghost-AI-Cloud-Mesh',
       },
-      body: JSON.stringify({
+      body: new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
         code,
         code_verifier: codeVerifier,
         redirect_uri: redirect.toString(),
-      }),
+      }).toString(),
       redirect: 'error',
     });
     if (!response.ok) throw new Error('GitHub OAuth token exchange failed.');
