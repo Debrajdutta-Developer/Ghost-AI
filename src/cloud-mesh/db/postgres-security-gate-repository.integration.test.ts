@@ -19,7 +19,13 @@ test('PostgreSQL security gate records are owner-scoped and bind one exact workf
   });
   assert.equal(created.status, 'dispatching');
   assert.equal(created.headSha, headSha);
-  assert.equal(await repository.markDispatch(userId, created.id, true), true);
+  const dispatchLeases = await Promise.all([
+    repository.acquireDispatchLease(userId, created.id),
+    repository.acquireDispatchLease(userId, created.id),
+  ]);
+  assert.equal(dispatchLeases.filter(Boolean).length, 1);
+  const dispatchLease = dispatchLeases.find(Boolean)!;
+  assert.equal(await repository.markDispatch(userId, created.id, dispatchLease, true), true);
 
   const correlated = await repository.bindRunFromWebhook({
     repository: created.repository, workflowId: created.workflowId,
