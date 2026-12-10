@@ -65,3 +65,48 @@ test('PostgreSQL OAuth state rejects expired consume attempts', {
   assert.equal(await store.consume(stateHash, now + 61_000), null);
   assert.equal(await store.consume(stateHash, now + 61_001), null);
 });
+
+
+test('PostgreSQL provider refresh lease allows one rotator and atomically replaces both credentials', {
+  skip: !connectionString,
+}, async () => {
+  const userId = 'oauth-refresh-integration-user';
+  const grants = new PostgresProviderGrantRepository(connectionString!);
+  const vault = await makeVault();
+  const grant = await grants.createPending(userId, 'github', ['read:user']);
+  const context = { userId, providerId: 'github' as const, grantId: grant.id };
+  const initialAccess = await vault.encrypt(context, 'gho-initial-access');
+  const initialRefresh = await vault.encrypt(context, 'ghr-initial-refresh');
+  const active = await grants.activateWithCredentials({
+    userId, grantId: grant.id,
+    expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+    accessToken: initialAccess, refreshToken: initialRefresh,
+    externalAccountId: '123456', externalAccountLogin: 'ghost-user',
+  });
+  assert.equal(active.externalAccountId, '123456');
+  assert.equal(active.externalAccountLogin, 'ghost-user');
+
+  const leases = await Promise.all([
+    grants.acquireRefreshLease(userId, grant.id),
+    grants.acquireRefreshLease(userId, grant.id),
+  ]);
+  assert.equal(leases.filter(Boolean).length, 1);
+  const lease = leases.find(Boolean)!;
+
+  const nextAccess = await vault.encrypt(context, 'gho-rotated-access');
+  const nextRefresh = await vault.encrypt(context, 'ghr-rotated-refresh');
+  const updated = await grants.completeRefresh({
+    userId, grantId: grant.id, lockToken: lease.lockToken,
+    expiresAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+    accessToken: nextAccess, refreshToken: nextRefresh,
+  });
+  assert.equal(updated.status, 'active');
+  assert.equal(updated.externalAccountLogin, 'ghost-user');
+
+  const storedAccess = await grants.getCredential(userId, grant.id, 'access_token');
+  const storedRefresh = await grants.getCredential(userId, grant.id, 'refresh_token');
+  assert.ok(storedAccess);
+  assert.ok(storedRefresh);
+  assert.equal(await vault.decrypt(context, storedAccess!), 'gho-rotated-access');
+  assert.equal(await vault.decrypt(context, storedRefresh!), 'ghr-rotated-refresh');
+});
