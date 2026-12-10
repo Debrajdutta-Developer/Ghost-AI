@@ -29,7 +29,8 @@ CREATE POLICY security_gate_runs_owner_policy ON cloud_mesh.security_gate_runs
   USING (user_id = current_setting('cloud_mesh.user_id', true))
   WITH CHECK (user_id = current_setting('cloud_mesh.user_id', true));
 
-CREATE OR REPLACE FUNCTION cloud_mesh.bind_security_gate_run(
+DROP FUNCTION IF EXISTS cloud_mesh.bind_security_gate_run(text, bigint, text, bigint);
+CREATE FUNCTION cloud_mesh.bind_security_gate_run(
   p_repository text, p_workflow_id bigint, p_head_sha text, p_run_id bigint
 )
 RETURNS TABLE (
@@ -68,7 +69,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION cloud_mesh.get_security_gate_run_by_id(p_run_id bigint)
+DROP FUNCTION IF EXISTS cloud_mesh.get_security_gate_run_by_id(bigint);
+CREATE FUNCTION cloud_mesh.get_security_gate_run_by_id(p_run_id bigint)
 RETURNS TABLE (
   id uuid, user_id text, repository text, workflow_id bigint, run_id bigint,
   head_sha text, event_name text, status text, dispatch_ref text
@@ -84,7 +86,8 @@ AS $$
   LIMIT 1
 $$;
 
-CREATE OR REPLACE FUNCTION cloud_mesh.record_security_gate_verification(
+DROP FUNCTION IF EXISTS cloud_mesh.record_security_gate_verification(bigint, boolean, text, text);
+CREATE FUNCTION cloud_mesh.record_security_gate_verification(
   p_run_id bigint, p_success boolean, p_conclusion text, p_reason text
 )
 RETURNS boolean
