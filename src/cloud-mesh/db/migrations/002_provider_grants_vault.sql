@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS cloud_mesh.provider_grants (
   expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, provider_id, id)
+  UNIQUE (user_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS provider_grants_user_provider_status_idx
