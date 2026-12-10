@@ -4,7 +4,7 @@ import { exportPKCS8, generateKeyPair, jwtVerify } from 'jose';
 import { GitHubAppInstallationTokenProvider } from './github-app-token';
 
 test('mints and caches a short-lived GitHub App token with least-privilege permissions', async () => {
-  const pair = await generateKeyPair('RS256');
+  const pair = await generateKeyPair('RS256', { extractable: true });
   const privateKey = await exportPKCS8(pair.privateKey);
   let calls = 0;
   const provider = new GitHubAppInstallationTokenProvider({
@@ -39,7 +39,7 @@ test('fails closed for missing key material or overbroad token permissions', asy
   const missing = new GitHubAppInstallationTokenProvider({});
   await assert.rejects(missing.getToken(), /unavailable/);
 
-  const pair = await generateKeyPair('RS256');
+  const pair = await generateKeyPair('RS256', { extractable: true });
   const privateKey = await exportPKCS8(pair.privateKey);
   const overbroad = new GitHubAppInstallationTokenProvider({
     GITHUB_APP_ID: '12345',
