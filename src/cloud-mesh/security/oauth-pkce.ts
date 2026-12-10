@@ -2,6 +2,7 @@ export interface OAuthPendingAuthorization {
   stateHash: string;
   userId: string;
   providerId: 'github' | 'cloudflare' | 'google-drive' | 'neon';
+  grantId: string;
   redirectUri: string;
   codeVerifier: string;
   nonce: string;
@@ -55,10 +56,12 @@ export class OAuthPkceService {
   async begin(input: {
     userId: string;
     providerId: OAuthPendingAuthorization['providerId'];
+    grantId: string;
     config: OAuthProviderConfig;
     now?: number;
   }): Promise<{ authorizationUrl: string }> {
     if (!input.userId.trim() || input.userId.length > 256) throw new Error('A valid user ID is required.');
+    if (!input.grantId.trim() || input.grantId.length > 128) throw new Error('A valid pending grant ID is required.');
     const endpoint = validateHttpsUrl(input.config.authorizationEndpoint);
     const redirect = validateHttpsUrl(input.config.redirectUri);
     const allowed = input.config.allowedRedirectUris.map((uri) => validateHttpsUrl(uri).toString());
@@ -76,7 +79,7 @@ export class OAuthPkceService {
     const now = input.now ?? Date.now();
     await this.store.put({
       stateHash, userId: input.userId, providerId: input.providerId,
-      redirectUri: redirect.toString(), codeVerifier, nonce,
+      grantId: input.grantId, redirectUri: redirect.toString(), codeVerifier, nonce,
       expiresAt: now + this.ttlSeconds * 1000,
     });
 
@@ -95,7 +98,7 @@ export class OAuthPkceService {
     if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return null;
     const stateHash = base64Url(await sha256(state));
     const record = await this.store.consume(stateHash, now);
-    if (!record || record.expiresAt <= now) return null;
+    if (!record || record.expiresAt <= now || !record.grantId) return null;
     return record;
   }
 }
