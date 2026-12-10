@@ -14,12 +14,15 @@ export interface ProviderGrant {
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
+  externalAccountId: string | null;
+  externalAccountLogin: string | null;
 }
 
 type Row = {
   id: string; user_id: string; provider_id: ProviderId; scopes: string[];
   status: ProviderGrantStatus; expires_at: Date | string | null;
   created_at: Date | string; updated_at: Date | string;
+  external_account_id: string | null; external_account_login: string | null;
 };
 type CredentialRow = {
   id: string; user_id: string; provider_grant_id: string; credential_kind: CredentialKind;
@@ -44,6 +47,8 @@ const toGrant = (row: Row): ProviderGrant => ({
   id: row.id, userId: row.user_id, providerId: row.provider_id, scopes: row.scopes,
   status: row.status, expiresAt: row.expires_at ? iso(row.expires_at) : null,
   createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
+  externalAccountId: row.external_account_id ?? null,
+  externalAccountLogin: row.external_account_login ?? null,
 });
 
 /** Owner-scoped Neon repository; all SQL executes inside a transaction-local RLS identity. */
@@ -79,6 +84,7 @@ export class PostgresProviderGrantRepository {
   async activateWithCredentials(input: {
     userId: string; grantId: string; expiresAt: string | null;
     accessToken: EncryptedCredential; refreshToken?: EncryptedCredential;
+    externalAccountId?: string; externalAccountLogin?: string;
   }): Promise<ProviderGrant> {
     this.validateUser(input.userId);
     if (input.expiresAt && Number.isNaN(Date.parse(input.expiresAt))) throw new Error('Invalid grant expiry.');
@@ -93,8 +99,10 @@ export class PostgresProviderGrantRepository {
       if (input.refreshToken) await this.saveCredential(client, input.userId, input.grantId, 'refresh_token', input.refreshToken);
       const updated = await client.query<Row>(
         `UPDATE cloud_mesh.provider_grants SET status = 'active', expires_at = $3::timestamptz,
+         external_account_id = $4, external_account_login = $5,
          updated_at = now() WHERE id = $1 AND user_id = $2 AND status <> 'revoked' RETURNING *`,
-        [input.grantId, input.userId, input.expiresAt]);
+        [input.grantId, input.userId, input.expiresAt,
+          input.externalAccountId ?? null, input.externalAccountLogin ?? null]);
       if (!updated.rows[0]) throw new Error('Provider grant activation failed.');
       return toGrant(updated.rows[0]);
     });
@@ -114,6 +122,97 @@ export class PostgresProviderGrantRepository {
       const row = result.rows[0];
       return row ? { algorithm: row.algorithm, keyVersion: row.key_version, ciphertext: row.ciphertext,
         nonce: row.nonce, wrappedDataKey: row.wrapped_data_key, wrappingNonce: row.wrapping_nonce } : null;
+    });
+  }
+
+  /** Acquire a short database-backed lease so only one request rotates a provider refresh token. */
+  async acquireRefreshLease(userId: string, grantId: string): Promise<{
+    lockToken: string;
+    refreshToken: EncryptedCredential;
+  } | null> {
+    this.validateUser(userId);
+    return this.transaction(userId, async (client) => {
+      const claimed = await client.query<{ refresh_lock_token: string }>(
+        `UPDATE cloud_mesh.provider_grants
+         SET refresh_lock_token = gen_random_uuid(),
+             refresh_lock_expires_at = now() + interval '90 seconds',
+             updated_at = now()
+         WHERE id = $1 AND user_id = $2 AND status = 'active'
+           AND (refresh_lock_token IS NULL OR refresh_lock_expires_at <= now())
+           AND (expires_at IS NULL OR expires_at > now())
+         RETURNING refresh_lock_token::text`,
+        [grantId, userId],
+      );
+      const lockToken = claimed.rows[0]?.refresh_lock_token;
+      if (!lockToken) return null;
+      const credential = await client.query<CredentialRow>(
+        `SELECT * FROM cloud_mesh.encrypted_credentials
+         WHERE provider_grant_id = $1 AND user_id = $2 AND credential_kind = 'refresh_token'
+         LIMIT 1`,
+        [grantId, userId],
+      );
+      const row = credential.rows[0];
+      if (!row) {
+        await client.query(
+          `UPDATE cloud_mesh.provider_grants SET refresh_lock_token = NULL,
+           refresh_lock_expires_at = NULL WHERE id = $1 AND user_id = $2 AND refresh_lock_token = $3::uuid`,
+          [grantId, userId, lockToken],
+        );
+        return null;
+      }
+      return {
+        lockToken,
+        refreshToken: {
+          algorithm: row.algorithm, keyVersion: row.key_version, ciphertext: row.ciphertext,
+          nonce: row.nonce, wrappedDataKey: row.wrapped_data_key, wrappingNonce: row.wrapping_nonce,
+        },
+      };
+    });
+  }
+
+  /** Atomically replace both rotated credentials and clear the lease only for its current owner. */
+  async completeRefresh(input: {
+    userId: string; grantId: string; lockToken: string; expiresAt: string | null;
+    accessToken: EncryptedCredential; refreshToken: EncryptedCredential;
+    externalAccountId?: string; externalAccountLogin?: string;
+  }): Promise<ProviderGrant> {
+    this.validateUser(input.userId);
+    if (input.expiresAt && Number.isNaN(Date.parse(input.expiresAt))) throw new Error('Invalid grant expiry.');
+    return this.transaction(input.userId, async (client) => {
+      const selected = await client.query<Row>(
+        `SELECT * FROM cloud_mesh.provider_grants
+         WHERE id = $1 AND user_id = $2 AND status = 'active'
+           AND refresh_lock_token = $3::uuid AND refresh_lock_expires_at > now()
+         FOR UPDATE`,
+        [input.grantId, input.userId, input.lockToken],
+      );
+      if (!selected.rows[0]) throw new Error('Refresh lease expired or no longer belongs to this request.');
+      await this.saveCredential(client, input.userId, input.grantId, 'access_token', input.accessToken);
+      await this.saveCredential(client, input.userId, input.grantId, 'refresh_token', input.refreshToken);
+      const updated = await client.query<Row>(
+        `UPDATE cloud_mesh.provider_grants SET expires_at = $4::timestamptz,
+         external_account_id = COALESCE($5, external_account_id),
+         external_account_login = COALESCE($6, external_account_login),
+         refresh_lock_token = NULL, refresh_lock_expires_at = NULL, updated_at = now()
+         WHERE id = $1 AND user_id = $2 AND refresh_lock_token = $3::uuid RETURNING *`,
+        [input.grantId, input.userId, input.lockToken, input.expiresAt,
+          input.externalAccountId ?? null, input.externalAccountLogin ?? null],
+      );
+      if (!updated.rows[0]) throw new Error('Atomic credential rotation failed.');
+      return toGrant(updated.rows[0]);
+    });
+  }
+
+  async releaseRefreshLease(userId: string, grantId: string, lockToken: string): Promise<boolean> {
+    this.validateUser(userId);
+    return this.transaction(userId, async (client) => {
+      const result = await client.query(
+        `UPDATE cloud_mesh.provider_grants SET refresh_lock_token = NULL,
+         refresh_lock_expires_at = NULL, updated_at = now()
+         WHERE id = $1 AND user_id = $2 AND refresh_lock_token = $3::uuid RETURNING id`,
+        [grantId, userId, lockToken],
+      );
+      return result.rows.length === 1;
     });
   }
 
