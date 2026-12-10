@@ -220,3 +220,10 @@ Follow-on implementation is in [PR #12](https://github.com/Debrajdutta-Developer
 - No provider execution is enabled. Provider grant checks, quota-aware scheduling at runtime, external idempotent writes, CI-gated deployment, and verification remain unfinished.
 - Latest observed workflow run for the exact head: [48487042667](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487042667), queued/in progress at this update. Verify its final conclusion before calling the increment green.
 - No production Neon `main` schema/data changes, Render changes, secrets committed, or deployment.
+
+
+### PR #12 verification update
+
+- Exact head `a49333398c53685e3e5cff6df8b03224a4e0065a` completed CI successfully.
+- Run [48487042667](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487042667): all jobs passed, including validate/build, Python learning, GPT candidate, PostgreSQL migration, idempotency/RLS integration, task repository integration, and backup/restore verification.
+- PR #12 remains draft/open and based on PR #11. No merge or deployment.
