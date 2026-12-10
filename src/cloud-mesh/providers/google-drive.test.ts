@@ -102,3 +102,17 @@ test('rejects backup snapshots above one megabyte before network access', async 
   await assert.rejects(client.saveSnapshot('ya29-token', { data: 'x'.repeat(1_000_100) }), /under 1 MB/);
   assert.equal(called, false);
 });
+
+
+test('revokes Google OAuth token through the fixed revocation endpoint', async () => {
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+  const client = new GoogleOAuthClient(async (url, init) => {
+    requestUrl = String(url); requestInit = init;
+    return new Response(null, { status: 200 });
+  });
+  await client.revokeToken('1//refresh-token-value');
+  assert.equal(requestUrl, 'https://oauth2.googleapis.com/revoke');
+  assert.equal(requestInit?.method, 'POST');
+  assert.equal(new URLSearchParams(String(requestInit?.body)).get('token'), '1//refresh-token-value');
+});
