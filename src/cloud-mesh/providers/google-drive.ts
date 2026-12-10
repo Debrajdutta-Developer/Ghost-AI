@@ -110,6 +110,11 @@ export class GoogleOAuthClient {
   }
 }
 
+function ownerBindingHash(value: string): Promise<string> {
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)).then((digest) =>
+    Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join(''));
+}
+
 export interface GoogleDriveBackupResult {
   fileId: string;
   fileName: string;
@@ -136,6 +141,7 @@ export class GoogleDriveBackupClient {
       throw new Error('Backup snapshot must contain an owner binding.');
     }
     const ownerUserId = (snapshot as { ownerUserId: string }).ownerUserId;
+    const ownerHash = await ownerBindingHash(ownerUserId);
     const json = JSON.stringify(snapshot);
     if (!json || new TextEncoder().encode(json).byteLength > 1_000_000) {
       throw new Error('Google Drive backup snapshot must be valid JSON under 1 MB.');
@@ -150,7 +156,7 @@ export class GoogleDriveBackupClient {
     const metadata = JSON.stringify({
       name: fileName,
       mimeType: 'application/json',
-      appProperties: { ghostAiBackup: 'true', ownerUserId },
+      appProperties: { ghostAiBackup: 'true', ownerHash },
     });
     const multipart = '--' + boundary + '\r\n' +
       'Content-Type: application/json; charset=UTF-8\r\n\r\n' + metadata + '\r\n' +
@@ -199,7 +205,7 @@ export class GoogleDriveBackupClient {
         ? file.appProperties as Record<string, unknown> : {};
       return typeof file.id === 'string' && typeof file.name === 'string' &&
         file.name.startsWith('Ghost AI Cloud-Mesh Backup ') &&
-        props.ghostAiBackup === 'true' && props.ownerUserId === ownerUserId;
+        props.ghostAiBackup === 'true' && props.ownerHash === ownerHash;
     });
     if (!owned.some((file) => file.id === uploadedFile.id)) {
       owned.unshift({ id: uploadedFile.id, name: uploadedFile.name ?? fileName });
@@ -247,9 +253,10 @@ export class GoogleDriveBackupClient {
     const file = metadata as { id?: unknown; name?: unknown; mimeType?: unknown; trashed?: unknown; appProperties?: unknown };
     const props = file.appProperties && typeof file.appProperties === 'object'
       ? file.appProperties as Record<string, unknown> : {};
+    const expectedOwnerHash = await ownerBindingHash(expectedOwnerId);
     if (file.id !== fileId || typeof file.name !== 'string' ||
         !file.name.startsWith('Ghost AI Cloud-Mesh Backup ') || file.mimeType !== 'application/json' ||
-        file.trashed === true || props.ghostAiBackup !== 'true' || props.ownerUserId !== expectedOwnerId) {
+        file.trashed === true || props.ghostAiBackup !== 'true' || props.ownerHash !== expectedOwnerHash) {
       throw new Error('Google Drive file is not an owner-bound Ghost AI backup.');
     }
     const mediaResponse = await this.fetcher(
