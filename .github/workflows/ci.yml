@@ -209,6 +209,9 @@ jobs:
       - name: Run GitHub OAuth adapter unit tests
         run: npx tsx --test src/cloud-mesh/providers/github-oauth.test.ts
 
+      - name: Run GitHub App token issuer tests
+        run: npx tsx --test src/cloud-mesh/providers/github-app-token.test.ts
+
       - name: Create a PostgreSQL 16 custom-format backup
         run: |
           docker run --rm --network host -e PGPASSWORD=postgres postgres:16 \
