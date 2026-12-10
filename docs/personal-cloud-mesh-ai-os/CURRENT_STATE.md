@@ -46,3 +46,10 @@ The repository contains:
 6. Only then prepare production configuration and a separately approved release.
 
 Render configuration and production Neon main remain untouched. Never expose credentials.
+
+
+## Production database correction — 2026-12-10
+
+Neon Cloud-Mesh migrations 001–009 have been applied to production `Ghost-AI/main` after creating `pre-cloud-mesh-migrations-2026-12-10`. The `ghost_ai_source_runtime` role has the required Cloud-Mesh grants; RLS is enforced, and the privileged OAuth/security-gate functions are not executable by PUBLIC. See `docs/cloud-mesh/PRODUCTION_MIGRATION_RECORD.md` for verification details.
+
+Cloudflare currently has no Ghost AI Hyperdrive, Worker or Pages project configured. No Worker deployment or OAuth secret provisioning has occurred. This supersedes older statements in this file that say production Neon migrations have not occurred.
