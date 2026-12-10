@@ -499,6 +499,7 @@ test('source retrieval rejects malformed and excessive locator lists before prov
 test('research questions automatically discover web results and retrieve only exact allowlisted hosts', async () => {
   let receivedContext = '';
   let searchCalls = 0;
+  const searchHosts: string[] = [];
   let retrievalCalls = 0;
   const provider = makeProvider((request) => { receivedContext = request.contextSummary; });
   const retrievalAdapter: KnowledgeRetrievalAdapter = {
@@ -521,6 +522,7 @@ test('research questions automatically discover web results and retrieve only ex
     searchFetch: async (input) => {
       searchCalls += 1;
       const url = new URL(String(input));
+      searchHosts.push(url.hostname);
       assert.match(url.searchParams.get('search') ?? url.searchParams.get('query.bibliographic') ?? url.searchParams.get('q') ?? '', /NIST AI risk management/i);
       if (url.hostname === 'api.openalex.org') {
         return new Response(JSON.stringify({ results: [{
@@ -561,10 +563,11 @@ test('research questions automatically discover web results and retrieve only ex
       };
     };
     assert.equal(response.status, 200);
-    assert.equal(searchCalls, 1);
+    assert.equal(searchCalls, 3);
+    assert.deepEqual(searchHosts.sort(), ['api.crossref.org', 'api.openalex.org', 'en.wikipedia.org']);
     assert.equal(retrievalCalls, 1);
     assert.equal(payload.sourceEvidence?.searchDiscovery.status, 'completed');
-    assert.equal(payload.sourceEvidence?.searchDiscovery.results.length, 2);
+    assert.equal(payload.sourceEvidence?.searchDiscovery.results.length, 3);
     assert.equal(payload.sourceEvidence?.searchDiscovery.autoSelectedCount, 1);
     assert.equal(payload.sourceEvidence?.sources[0]?.id, 'auto-nist-source');
     assert.match(receivedContext, /governance, mapping, measurement and management/);
