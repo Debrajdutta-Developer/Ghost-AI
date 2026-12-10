@@ -152,6 +152,9 @@ jobs:
       GHOST_APPROVAL_ALLOW_LOCAL_PLAINTEXT: "true"
       GHOST_APPROVAL_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
       GHOST_APPROVAL_TEST_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_test
+      CLOUD_MESH_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
+      CLOUD_MESH_TEST_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_test
+      CLOUD_MESH_ALLOW_MIGRATION: "true"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -176,6 +179,16 @@ jobs:
       - name: Apply approval schema with migration identity
         run: npm run db:migrate:approval
 
+      - name: Apply Cloud-Mesh schema in the isolated CI database
+        run: npm run db:migrate:cloud-mesh
+
+      - name: Grant Cloud-Mesh runtime access
+        run: |
+          PGPASSWORD=postgres psql "postgresql://postgres:postgres@localhost:5432/ghost_approval_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "GRANT USAGE ON SCHEMA cloud_mesh TO ghost_approval_runtime" \
+            -c "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA cloud_mesh TO ghost_approval_runtime"
+
       - name: Run approval database preflight with restricted runtime role
         env:
           GHOST_APPROVAL_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_test
@@ -183,6 +196,9 @@ jobs:
 
       - name: Run live PostgreSQL repository integration test
         run: npx tsx --test src/lib/security/postgres-approval-repository.integration.test.ts
+
+      - name: Run Cloud-Mesh PostgreSQL idempotency and RLS integration test
+        run: npx tsx --test src/cloud-mesh/db/postgres-idempotency-ledger.integration.test.ts
 
       - name: Create a PostgreSQL 16 custom-format backup
         run: |
