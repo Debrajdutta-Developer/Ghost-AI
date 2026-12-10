@@ -71,7 +71,12 @@ export async function executeCapability(input: ExecuteCapabilityInput): Promise<
     return { status: 'blocked', code: 'capability_not_authorized' };
   }
 
-  const claim = await ledger.claim(idempotency, input.now);
+  let claim: Awaited<ReturnType<IdempotencyLedger['claim']>>;
+  try {
+    claim = await ledger.claim(idempotency, input.now);
+  } catch {
+    return { status: 'blocked', code: 'idempotency_unavailable' };
+  }
   if (claim.outcome === 'completed') {
     return { status: 'succeeded', result: claim.record.result, replayed: true };
   }
@@ -121,6 +126,12 @@ export async function executeCapability(input: ExecuteCapabilityInput): Promise<
     return { status: 'pending', code: 'audit_recording_failed' };
   }
 
-  await ledger.complete(idempotency, result, input.now);
+  try {
+    await ledger.complete(idempotency, result, input.now);
+  } catch {
+    // The provider action and audit are already confirmed. Leave the claim
+    // locked for reconciliation instead of risking a duplicate execution.
+    return { status: 'pending', code: 'audit_recording_failed' };
+  }
   return { status: 'succeeded', result, replayed: false };
 }
