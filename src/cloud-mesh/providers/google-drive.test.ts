@@ -132,8 +132,8 @@ test('creates owner-bound versioned backups and prunes beyond retention', async 
     }
     if (urlText.startsWith('https://www.googleapis.com/drive/v3/files?')) {
       return Response.json({ files: [
-        { id: 'new-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', appProperties: { ghostAiBackup: 'true', ownerUserId: 'owner-1' } },
-        { id: 'old-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2025.json', appProperties: { ghostAiBackup: 'true', ownerUserId: 'owner-1' } },
+        { id: 'new-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', appProperties: { ghostAiBackup: 'true', ownerHash: '391887cbcf922e19d672df700739c4a3c74e35ee3d57e7ad97506cd331cd953c' } },
+        { id: 'old-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2025.json', appProperties: { ghostAiBackup: 'true', ownerHash: '391887cbcf922e19d672df700739c4a3c74e35ee3d57e7ad97506cd331cd953c' } },
       ] });
     }
     if (method === 'DELETE') return new Response(null, { status: 204 });
