@@ -237,6 +237,7 @@ export function createControlPlaneApp() {
         codeVerifier: pending.codeVerifier,
         redirectUri: pending.redirectUri,
       });
+      if (!tokens.scopes.includes('read:user')) throw new Error('GitHub did not grant the required read:user scope.');
       const identity = await github.getAccountIdentity(tokens.accessToken);
       const accessToken = await vault.encrypt(
         { userId: pending.userId, providerId: 'github', grantId: pending.grantId },
