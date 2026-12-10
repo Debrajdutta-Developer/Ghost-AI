@@ -127,7 +127,7 @@ test('creates owner-bound versioned backups and prunes beyond retention', async 
     requests.push({ url: urlText, method, body });
     if (urlText.startsWith('https://www.googleapis.com/upload/drive/v3/files')) {
       assert.match(body, /ghostAiBackup/);
-      assert.match(body, /owner-1/);
+      assert.match(body, /391887cbcf922e19d672df700739c4a3c74e35ee3d57e7ad97506cd331cd953c/);
       return Response.json({ id: 'new-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', modifiedTime: '2026-12-10T00:00:00Z' });
     }
     if (urlText.startsWith('https://www.googleapis.com/drive/v3/files?')) {
@@ -154,7 +154,7 @@ test('reads only owner-bound Ghost AI backup files', async () => {
     if (value.includes('?fields=id,name,mimeType,appProperties,trashed')) {
       return Response.json({
         id: 'backup-file-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', mimeType: 'application/json',
-        trashed: false, appProperties: { ghostAiBackup: 'true', ownerUserId: 'owner-1' },
+        trashed: false, appProperties: { ghostAiBackup: 'true', ownerHash: '391887cbcf922e19d672df700739c4a3c74e35ee3d57e7ad97506cd331cd953c' },
       });
     }
     if (value.includes('?alt=media')) return Response.json(snapshot);
