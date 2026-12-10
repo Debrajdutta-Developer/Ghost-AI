@@ -166,7 +166,10 @@ export function createControlPlaneApp() {
     let run;
     let dispatchLease: string | null = null;
     let tokenForCleanup: string | null = null;
-    const dispatchRef = 'ghost-security-gate-' + idempotencyKey;
+    const dispatchDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(userId + ':' + idempotencyKey));
+    const dispatchSuffix = Array.from(new Uint8Array(dispatchDigest).slice(0, 16))
+      .map((value) => value.toString(16).padStart(2, '0')).join('');
+    const dispatchRef = 'ghost-security-gate-' + dispatchSuffix;
     try {
       run = await gateRuns.createDispatch({
         userId, idempotencyKey, repository, workflowId, dispatchRef, headSha: commitSha,
