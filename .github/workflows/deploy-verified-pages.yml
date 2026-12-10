@@ -1,0 +1,87 @@
+name: Deploy Verified Commit to Cloudflare Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact commit SHA from the successful Cloud-Mesh Security Gate
+        required: true
+        type: string
+      gate_run_id:
+        description: Successful Cloud-Mesh Security Gate run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Verify successful gate run and exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EXPECTED_SHA: ${{ inputs.commit_sha }}
+          GATE_RUN_ID: ${{ inputs.gate_run_id }}
+        run: |
+          if ! [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}([a-f0-9]{24})?$ ]]; then
+            echo "Invalid commit SHA"; exit 1
+          fi
+          if ! [[ "$GATE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid gate run ID"; exit 1
+          fi
+          RESPONSE="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPOSITORY/actions/runs/$GATE_RUN_ID")"
+          echo "$RESPONSE" | jq -e \
+            --arg repo "$REPOSITORY" \
+            --arg sha "$EXPECTED_SHA" \
+            '.status == "completed" and
+             .conclusion == "success" and
+             .event == "workflow_dispatch" and
+             .head_sha == $sha and
+             .repository.full_name == $repo and
+             (.path | endswith("/cloud-mesh-security-gate.yml"))' >/dev/null
+
+      - name: Check out the exact verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+
+      - name: Verify checkout SHA again
+        env:
+          EXPECTED_SHA: ${{ inputs.commit_sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+
+      - name: Install dependencies and build
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npm run build
+
+      - name: Deploy exact verified build to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ secrets.CLOUDFLARE_PAGES_PROJECT }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          GATE_RUN_ID: ${{ inputs.gate_run_id }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_PAGES_PROJECT"
+          npx wrangler pages deploy dist \
+            --project-name "$CLOUDFLARE_PAGES_PROJECT" \
+            --branch main \
+            --commit-hash "$COMMIT_SHA" \
+            --commit-message "Verified Cloud-Mesh gate run $GATE_RUN_ID"
