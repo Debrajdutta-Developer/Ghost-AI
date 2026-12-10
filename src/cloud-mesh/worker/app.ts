@@ -13,8 +13,11 @@ import { OAuthPkceService } from '../security/oauth-pkce';
 import { GitHubOAuthClient } from '../providers/github-oauth';
 import type { CloudMeshProviderId } from '../core/types';
 
-export interface ControlPlaneBindings extends ManagedAuthBindings {
+export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings {
   APP_ORIGIN?: string;
+  CONTROL_PLANE_ORIGIN?: string;
+  GITHUB_OAUTH_CLIENT_ID?: string;
+  GITHUB_OAUTH_CLIENT_SECRET?: string;
   HYPERDRIVE?: { connectionString: string };
 }
 
