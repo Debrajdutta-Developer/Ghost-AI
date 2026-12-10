@@ -97,6 +97,17 @@ export class GoogleOAuthClient {
       scopes: parseScopes(data.scope),
     };
   }
+
+  async revokeToken(token: string): Promise<void> {
+    const accessOrRefreshToken = required(token, 'token');
+    const response = await this.fetcher('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: accessOrRefreshToken }).toString(),
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error('Google OAuth token revocation failed.');
+  }
 }
 
 export interface GoogleDriveBackupResult {
