@@ -133,3 +133,37 @@ The core foundation is CI-verified on its exact observed head. This does not mea
 - CI run [48485848296](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48485848296) was still in progress. Verify exact SHA and all jobs before claiming green.
 - Render: no changes. Neon: no schema/data changes. Secrets: none read, created, or changed. No deployment.
 - Remaining: Better Auth + disposable Neon proof, transactional task/idempotency persistence, encrypted OAuth vault, GitHub connector and independent Actions verification, protected Pages deploy, Drive backup and end-to-end proof.
+
+
+## 2026-12-10 — Managed Auth and durable task foundation
+
+**Status:** Implementation in PR #12; latest exact-head CI run was queued/in progress when recorded.
+
+### Neon isolation
+- Created `cloud-mesh-auth-poc` as a separate child branch of the existing Ghost-AI Neon `main`.
+- Enabled Managed Better Auth on the test branch only. Its `neon_auth` schema is separate from production.
+- Applied the Cloud-Mesh schema migration to the test branch only. Verified the three application tables exist in `cloud_mesh`.
+- No migration was applied to Neon `main`.
+
+### Worker identity and API
+- Added `jose`-based EdDSA JWT verification using Managed Auth's public JWKS and issuer origin.
+- Protected all `/api/v1/*` routes. No bearer tokens or server keys are logged or committed.
+- Added task creation, owner-scoped task retrieval, submission for approval, and an explicit approval endpoint. These routes do not execute provider operations.
+
+### Durable database layer
+- Added `001_cloud_mesh_core.sql` for tasks, task events, idempotency records, constraints, indexes, and forced RLS.
+- Added `PostgresCloudMeshTaskRepository` and `PostgresIdempotencyLedger`; each uses a transaction-local verified user identity.
+- Added a guarded migration runner that refuses `NODE_ENV=production` and requires explicit opt-in.
+- Added CI PostgreSQL migration, restricted-role grants, concurrent idempotency, task transition, and RLS integration tests.
+
+### CI history
+- Earlier auth test runs failed because the bearer-token regex was over-escaped; this was corrected in commit `8a617cea9fcd7db7dcf29684b98b90490401cb97`.
+- Latest observed head: `a49333398c53685e3e5cff6df8b03224a4e0065a`.
+- Workflow run [48487042667](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487042667) was queued/in progress at the time of this entry. Do not report it green until all jobs complete.
+
+### Still not implemented
+- Cloudflare Hyperdrive binding and live Worker configuration.
+- Provider grant persistence and OAuth vault.
+- GitHub Actions security-gate verification and exact-SHA deployment.
+- Provider execution adapters, quota fallback, rollback/recovery, and end-to-end evidence report.
+- Production migration/deployment. Both remain blocked pending explicit approval.
