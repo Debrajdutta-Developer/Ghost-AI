@@ -270,7 +270,7 @@ export function createControlPlaneApp() {
     const webhook = await verifyGitHubActionsWebhook({
       rawBody, signature, eventName, secret: webhookSecret, expected,
     });
-    if (!webhook.ok) {
+    if (!webhook.ok && webhook.reason !== 'run_not_successful') {
       await gateRuns.recordVerification(workflow.id, false, 'failure', webhook.reason).catch(() => false);
       return context.json({ verified: false, reason: webhook.reason }, 202);
     }
@@ -278,19 +278,29 @@ export function createControlPlaneApp() {
     try {
       const token = await new GitHubAppInstallationTokenProvider(env).getToken();
       const api = await verifyGitHubActionsRunWithApi({ expected, token });
-      await gateRuns.recordVerification(workflow.id, api.ok, api.ok ? 'success' : 'failure',
-        api.ok ? 'verified' : api.reason);
-      await fetch('https://api.github.com/repos/' + encodeURIComponent(bound.repository.split('/')[0]) +
-        '/' + encodeURIComponent(bound.repository.split('/')[1]) + '/git/refs/heads/' + bound.dispatchRef, {
-        method: 'DELETE',
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28' },
-        redirect: 'error',
-      }).catch(() => undefined);
-      return context.json({ verified: api.ok, reason: api.ok ? 'verified' : api.reason }, api.ok ? 200 : 202);
+      if (!api.ok && api.reason === 'github_api_unavailable') {
+        return context.json({ verified: false, reason: api.reason }, 503);
+      }
+
+      const success = webhook.ok && api.ok;
+      const confirmedFailure = !webhook.ok && webhook.reason === 'run_not_successful' &&
+        !api.ok && api.reason === 'run_not_successful';
+      const reason = success ? 'verified' : confirmedFailure ? 'run_not_successful' : 'webhook_api_disagreement';
+      await gateRuns.recordVerification(workflow.id, success, success ? 'success' : 'failure',
+        success ? 'verified' : reason);
+
+      if (success || confirmedFailure) {
+        await fetch('https://api.github.com/repos/' + encodeURIComponent(bound.repository.split('/')[0]) +
+          '/' + encodeURIComponent(bound.repository.split('/')[1]) + '/git/refs/heads/' + bound.dispatchRef, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28' },
+          redirect: 'error',
+        }).catch(() => undefined);
+      }
+      return context.json({ verified: success, reason }, success ? 200 : 202);
     } catch {
-      await gateRuns.recordVerification(workflow.id, false, 'failure', 'github_api_unavailable').catch(() => false);
-      return context.json({ verified: false, reason: 'github_api_unavailable' }, 202);
+      return context.json({ verified: false, reason: 'github_api_unavailable' }, 503);
     }
   });
 
