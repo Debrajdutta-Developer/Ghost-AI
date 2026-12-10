@@ -23,7 +23,7 @@ test('creates authorization URL with state and S256 PKCE', async () => {
 
 test('consumes state once and rejects replay or malformed values', async () => {
   const service = new OAuthPkceService(new InMemoryOAuthStateStore());
-  const { authorizationUrl } = await service.begin({ userId: 'user-1', providerId: 'github', config, now: 1000 });
+  const { authorizationUrl } = await service.begin({ userId: 'user-1', providerId: 'github', grantId: 'grant-1', config, now: 1000 });
   const state = new URL(authorizationUrl).searchParams.get('state')!;
   const first = await service.consume(state, 2000);
   assert.equal(first?.userId, 'user-1');
@@ -36,6 +36,6 @@ test('rejects unapproved and insecure redirect URIs', async () => {
   const service = new OAuthPkceService(new InMemoryOAuthStateStore());
   await assert.rejects(service.begin({ userId: 'user-1', providerId: 'github', grantId: 'grant-1',
     config: { ...config, redirectUri: 'https://evil.example/callback' } }), /not allowlisted/);
-  await assert.rejects(service.begin({ userId: 'user-1', providerId: 'github',
+  await assert.rejects(service.begin({ userId: 'user-1', providerId: 'github', grantId: 'grant-1',
     config: { ...config, redirectUri: 'http://ghost.example.com/callback' } }), /HTTPS/);
 });
