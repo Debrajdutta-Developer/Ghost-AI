@@ -267,6 +267,38 @@ export function createControlPlaneApp() {
     }
   });
 
+  app.post('/api/v1/providers/github/:grantId/disconnect', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== 'github') return context.json({ error: 'grant_not_found' }, 404);
+      const envelope = await grants.getCredential(userId, grantId, 'access_token');
+      if (envelope) {
+        if (!clientId || !clientSecret) return context.json({ error: 'github_revocation_unavailable' }, 503);
+        const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+        const accessToken = await vault.decrypt(
+          { userId, providerId: 'github', grantId },
+          envelope,
+        );
+        await new GitHubOAuthClient().revokeGrant({ clientId, clientSecret, accessToken });
+      }
+      const revoked = await grants.revoke(userId, grantId);
+      return context.json({ disconnected: revoked || grant.status === 'revoked', provider: 'github' }, 200);
+    } catch {
+      // Keep the local grant active if remote revocation failed; the user can safely retry.
+      return context.json({ error: 'github_disconnect_failed' }, 502);
+    }
+  });
   app.post('/api/v1/tasks', async (context) => {
     const repository = getTaskRepository(context);
     if (!repository) return context.json({ error: 'database_unavailable' }, 503);
