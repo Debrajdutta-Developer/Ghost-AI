@@ -35,7 +35,7 @@
 - Cloudflare Pages and Neon Management read-only adapters are implemented with bounded requests and sanitized response fields; they are not yet wired into Worker capability routes. No write-capable Cloudflare/Neon adapter is enabled.
 - Provider quota observation and explicit cross-provider data-transfer consent are not wired into Worker execution.
 - Durable owner-scoped PostgreSQL audit persistence is implemented in migration 007. Durable reconciliation and provider-native idempotency are still pending.
-- No live provider operation or production database change has been performed.
+- No live provider operation or Cloudflare Worker deployment has been performed. Neon production schema migrations 001–009 have been applied after a pre-migration backup branch was created and the same migrations were validated on the isolated test branch.
 
 ## Tests
 
