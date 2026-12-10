@@ -14,11 +14,10 @@ if (!connectionString) {
   throw new Error('CLOUD_MESH_DATABASE_URL is required.');
 }
 
-const migrationPath = resolve(
-  process.cwd(),
-  'src/cloud-mesh/db/migrations/001_cloud_mesh_core.sql',
-);
-const migrationSql = await readFile(migrationPath, 'utf8');
+const migrations = [
+  '001_cloud_mesh_core.sql',
+  '002_provider_grants_vault.sql',
+];
 const client = new Client({
   connectionString,
   connectionTimeoutMillis: 5_000,
@@ -27,9 +26,13 @@ const client = new Client({
 await client.connect();
 try {
   await client.query('BEGIN');
-  await client.query(migrationSql);
+  for (const filename of migrations) {
+    const migrationPath = resolve(process.cwd(), 'src/cloud-mesh/db/migrations', filename);
+    const migrationSql = await readFile(migrationPath, 'utf8');
+    await client.query(migrationSql);
+    process.stdout.write(`Applied Cloud-Mesh migration: ${filename}\n`);
+  }
   await client.query('COMMIT');
-  process.stdout.write('Cloud-Mesh core migration applied successfully.\n');
 } catch (error) {
   await client.query('ROLLBACK').catch(() => undefined);
   throw error;
