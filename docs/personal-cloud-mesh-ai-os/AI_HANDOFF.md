@@ -86,3 +86,27 @@ For all new work, the authoritative v1.1 documents are:
 - `MVP_ACCEPTANCE_V1.1.md`
 
 These supersede earlier v1.0 wording where they differ. The first runtime milestone must be an isolated foundation, not a production migration. The latest known CI blocker is documented in CURRENT_STATE.md; re-check the live run before assuming it remains current.
+
+
+## Handoff update — 2026-12-10
+
+Current implementation chain:
+1. PR #10: research-discovery provider-count test correction.
+2. PR #11: Cloud-Mesh domain/core foundation, based on PR #10.
+3. PR #12: Workers control plane, Managed Auth JWT verification, PostgreSQL task repository, idempotency ledger, RLS migration, and authenticated task approval routes; based on PR #11.
+4. PR #9: architecture documentation, currently separate from the runtime chain.
+
+PR #12 latest recorded head: `a49333398c53685e3e5cff6df8b03224a4e0065a`. CI run `48487042667` was still in progress at this handoff update; verify the exact head's run before claiming green.
+
+Neon test branch: `cloud-mesh-auth-poc` (`br-summer-butterfly-bidqw4b6`), project `lively-night-98953647`, database `ghost_ai`. Managed Better Auth and the `cloud_mesh` tables exist only on this disposable child branch. Do not copy any returned secret key into GitHub, Worker vars, docs, or chat.
+
+Next implementation order:
+- Verify current CI and fix all failures.
+- Add provider grant persistence and encrypted OAuth credential vault with key rotation.
+- Configure Cloudflare Hyperdrive binding for a non-production branch and verify Worker-to-Neon queries.
+- Add GitHub connector, signed webhook verification, and GitHub API run/commit/conclusion verification.
+- Add exact-tested-SHA Pages deployment behind explicit approval.
+- Add Google Drive backup excluding credentials and secrets.
+- Add end-to-end tests and evidence report.
+
+Hard boundaries: do not merge PRs, deploy production, alter Neon `main`, or change Render without explicit user authorization. Do not enable provider execution until authorization, idempotency, quota policy, and verification gates are complete.
