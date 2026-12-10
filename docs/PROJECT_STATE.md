@@ -1,52 +1,73 @@
+# GHOST AI — Project State & Continuity Log
+
+> Durable hand-off record. Read this before changing code; inspect live repository and CI state rather than trusting historical entries.
+
+Last updated: 2026-12-10  
+Repository: https://github.com/Debrajdutta-Developer/Ghost-AI  
+Default branch: main  
+Latest verified main commit at this update: 6aef059a30f49c74dac18186903b9df1cc43e356
+
+## Current Cloud-Mesh status
+
 # Cloud-Mesh current state — 2026-12-10
 
 **Repository:** `Debrajdutta-Developer/Ghost-AI`  
 **Default branch:** `main`  
-**Current main commit at this update:** `568d328308a3fda776c5f78dbe5bea8f8eb7a1e6`
+**Current main commit at this update:** `6aef059a30f49c74dac18186903b9df1cc43e356`
 
 ## Verified merged work
-- PR #10 — search-discovery provider-count regression fix.
-- PR #11 — Cloud-Mesh orchestration core, capability registry, task state machine, idempotency model, quota scheduler.
-- PR #12 — Hono Worker control plane, Managed Auth JWT verification, task approval routes, PostgreSQL task/idempotency repositories, RLS, GitHub Actions verification.
-- PR #14 — encrypted provider vault, owner-scoped grants, OAuth state persistence.
-- PR #15 — GitHub and Google Drive OAuth routes, refresh/revocation, Drive snapshot upload, GitHub App token issuer, security-gate dispatch/webhook/API verification, exact-SHA Pages deployment and rollback workflows.
-- PR #16 — provider execution boundary with input/grant/scope/approval checks, idempotency replay, independent verification and minimal audit events.
 - PR #8 — GDELT live news and Open-Meteo weather API routes and manual Live Data panel.
+- PR #10 — search-discovery provider-count regression fix.
+- PR #11 — Cloud-Mesh orchestration core, capability registry, task state machine, idempotency model and quota scheduler.
+- PR #12 — Hono Worker control plane, Managed Auth JWT verification, task approval routes, PostgreSQL task/idempotency repositories, RLS and GitHub Actions verification.
+- PR #14 — encrypted provider vault, owner-scoped grants and OAuth state persistence.
+- PR #15 — GitHub and Google Drive OAuth routes, refresh/revocation, Google Drive backup, GitHub App token issuer, security-gate dispatch/webhook/API verification, exact-SHA Pages deployment and rollback workflows.
+- PR #16 — provider execution boundary with grant/scope/approval checks, idempotency replay, independent verification and audit hooks.
+- PR #20 — restricted runtime-role grants and migration 009; runtime roles retain RLS and do not receive BYPASSRLS.
+- PR #21 — architecture dossier, roadmap, acceptance criteria, and refreshed project continuity documentation.
 
 ## CI evidence
-- Cloud-Mesh merged chain main CI: [48582336464](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48582336464) passed on main SHA `15fabba53e0d72b9c2ce8f65bf5652d3aa88187f`.
-- Live-data PR #8 exact head had successful validation, PostgreSQL integration, Python and GPT candidate jobs before merge. Re-check main CI after merge.
-- Documentation PR #9 has not been merged. A clean documentation-only replacement branch is being prepared because its original branch conflicts with the updated main continuity log.
+- Main CI run [48583514903](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583514903) passed on main SHA `ad2a6753411fa2de28ef8ed8ca2d81a53b9efb95`.
+- PR #21 documentation CI run [48583399242](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583399242) passed on its exact head.
+- Main CI run [48583848209](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583848209) was in progress for the PR #21 merge commit when last checked; re-check before treating current main as green.
 
-## Explicit production limitations
-- Provider execution boundary is a core primitive and is not yet wired into the Worker task routes.
-- Cloudflare and Neon live provider-operation adapters are not implemented.
-- Disposable GitHub/Google OAuth end-to-end tests have not been performed.
-- Full application snapshot export, retention, restore and checksum validation are not implemented. Current Drive route accepts a caller-supplied bounded JSON snapshot only.
-- Cloudflare Worker production bindings, Hyperdrive, OAuth app secrets, GitHub App/webhook credentials, vault keys and protected production environment are not configured.
-- No production Neon migration or Cloudflare/Pages deployment has been performed.
-- Do not mark `/readyz` healthy or enable provider writes until adapter, audit, durable reconciliation, quota and end-to-end verification gates pass.
+## Implemented but not yet wired/production-configured
+- Shared provider execution runner, durable PostgreSQL idempotency ledger and RLS-scoped execution audit repository exist. The runner is not yet invoked by Worker task routes.
+- Cloudflare Pages and Neon Management adapters exist as bounded, sanitized read-only adapters. They are not yet exposed through Worker capability routes and there are no Cloudflare/Neon account connection flows.
+- Google Drive backup performs server-side owner-scoped export of tasks, task events, security-gate runs and execution audit events; the Drive client supports versioned upload, retention pruning and owner-bound snapshot validation.
+- Restore endpoint validates a Drive snapshot and owner binding only. It does not restore database rows. No cryptographic checksum or restore transaction is implemented.
+- Runtime role migration 009 is in the repository and CI-tested. Production database roles, migrations and bindings have not been provisioned.
 
-## Next implementation sequence
-1. Complete Cloud-Mesh provider execution wiring with production-safe durable audit and reconciliation.
-2. Implement narrowly scoped Cloudflare and Neon adapters with bounded network calls, provider-native idempotency and independent postcondition checks.
-3. Complete disposable OAuth end-to-end tests.
-4. Build allowlisted application snapshot export, backup retention, restore validation and checksums.
-5. Configure non-production Worker/Hyperdrive and run end-to-end deployment dry-run.
-6. Only then consider protected production setup and deployment.
+## Remaining blockers before production use
+1. Wire the provider execution runner to authenticated Worker routes with explicit capability registry entries and owner-scoped grant resolution.
+2. Add Cloudflare and Neon account connection/onboarding and expose only the currently implemented read-only operations first.
+3. Add disposable GitHub and Google OAuth end-to-end tests.
+4. Add safe, transactional, owner-only restore with a non-empty-target policy and independent verification; add a content checksum before claiming backup integrity.
+5. Configure non-production Worker/Hyperdrive and restricted database roles, then perform OAuth and end-to-end deployment dry-runs.
+6. Configure production secrets/protected environment and deploy only after successful non-production evidence and explicit release approval.
 
-## Safety
-No production secrets were read or recorded. Production Neon main and Render configuration remain untouched. Never place tokens, private keys, webhook secrets, or database URLs in Git or model context.
-
----
+## Production safety
+No production Neon migration, Cloudflare Worker/Pages deployment, GitHub OAuth app secret, Google OAuth app secret, GitHub App key, webhook secret or vault key was configured in this work. Render configuration remains unchanged. Never place credentials in Git, logs, prompts or project documentation. Keep `/readyz` fail-closed until execution wiring, provider verification, durable audit/reconciliation and end-to-end checks are complete.
 
 
-> This file is the durable hand-off record for every ChatGPT / coding-agent session. Read it before planning or changing code, and update it after every completed task.
+## Product vision and working roles
 
-Last updated: 2026-11-30
-Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
-Default branch: main
-Latest observed main commit before this continuity update: 666ff636f209d5ee273d022d21962683fe59cedf
+GHOST AI is intended to become a Frontier Research Intelligence platform, not merely a chatbot. It distinguishes facts, hypotheses, evidence, experiments, proofs and verified discoveries. Its long-term scope includes scientific research, engineering, design and defensive cybersecurity under strict authorization.
+
+ChatGPT acts as architecture/review partner; Google AI Studio may implement bounded changes when available. All changes must be inspected, tested, and recorded. Preserve the existing chat UI unless explicitly asked to change it.
+
+## Technical foundation
+
+- React + TypeScript + Vite with Express API.
+- Gemini and FreeModel provider boundary.
+- Python learning prototype under `ghost-ai/`.
+- Cloud-Mesh under `src/cloud-mesh/`: Hono Worker control plane, Managed Auth JWT verification, Neon/PostgreSQL RLS repositories, encrypted provider vault, OAuth and GitHub Actions gate workflows.
+- Secrets remain server-side. Never commit keys or ask the user to paste secrets into chat.
+- Defensive cybersecurity and authorized testing only.
+
+## Historical continuity
+
+The earlier sections below record the product direction and previous milestones. Their dated statuses are historical; the Current Cloud-Mesh status above is authoritative for the current implementation.
 
 ## 1. Product vision
 
