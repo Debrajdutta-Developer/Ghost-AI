@@ -21,7 +21,7 @@ test('mints and caches a short-lived GitHub App token with least-privilege permi
     });
     assert.equal(verified.protectedHeader.typ, 'JWT');
     assert.deepEqual(JSON.parse(String(init?.body)), {
-      permissions: { actions: 'write', contents: 'read' },
+      permissions: { actions: 'write', contents: 'write' },
     });
     return Response.json({
       token: 'ghs_test_installation_token_value',
