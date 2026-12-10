@@ -88,3 +88,78 @@ test('optional Brave results can be appended but are not required', async () => 
     assert.equal(JSON.stringify(body).includes('secret-test-key'), false);
   }, router);
 });
+
+test('live news validates query and normalizes GDELT article links', async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async (input) => {
+    calls += 1;
+    assert.equal(new URL(String(input)).hostname, 'api.gdeltproject.org');
+    return new Response(JSON.stringify({ articles: [
+      { title: 'Example headline', url: 'https://news.example.org/story', domain: 'news.example.org', seendate: '20261210100000', language: 'English', sourcecountry: 'India' },
+      { title: 'Unsafe link', url: 'http://news.example.org/insecure' },
+      { title: 'Missing URL' },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const router = createWebSearchRouter({ fetcher });
+  await withServer(async (base) => {
+    assert.equal((await fetch(`${base}/api/search/news?q=x`)).status, 400);
+    assert.equal(calls, 0);
+    const response = await fetch(`${base}/api/search/news?q=India%20technology`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as { provider: string; resultCount: number; articles: Array<{ url: string }> };
+    assert.equal(body.provider, 'GDELT DOC 2.0');
+    assert.equal(body.resultCount, 1);
+    assert.equal(body.articles[0].url, 'https://news.example.org/story');
+    assert.equal(calls, 1);
+  }, router);
+});
+
+test('live news caches repeated queries to avoid upstream rate limits', async () => {
+  let calls = 0;
+  const router = createWebSearchRouter({ fetcher: async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ articles: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  } });
+  await withServer(async (base) => {
+    assert.equal((await fetch(`${base}/api/search/news?q=climate`)).status, 200);
+    assert.equal((await fetch(`${base}/api/search/news?q=climate`)).status, 200);
+    assert.equal(calls, 1);
+  }, router);
+});
+
+test('weather rejects invalid coordinates before making an upstream request', async () => {
+  let calls = 0;
+  const router = createWebSearchRouter({ fetcher: async () => {
+    calls += 1;
+    throw new Error('unexpected');
+  } });
+  await withServer(async (base) => {
+    assert.equal((await fetch(`${base}/api/search/weather?latitude=91&longitude=0`)).status, 400);
+    assert.equal((await fetch(`${base}/api/search/weather?latitude=0`)).status, 400);
+    assert.equal(calls, 0);
+  }, router);
+});
+
+test('weather returns normalized current conditions and a short forecast without an API key', async () => {
+  let calls = 0;
+  const router = createWebSearchRouter({ fetcher: async (input) => {
+    calls += 1;
+    assert.equal(new URL(String(input)).hostname, 'api.open-meteo.com');
+    return new Response(JSON.stringify({
+      latitude: 22.57,
+      longitude: 88.36,
+      timezone: 'Asia/Kolkata',
+      current: { temperature_2m: 28, relative_humidity_2m: 60 },
+      daily: { time: ['2026-12-10'], temperature_2m_max: [30], temperature_2m_min: [20] },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  } });
+  await withServer(async (base) => {
+    const response = await fetch(`${base}/api/search/weather?latitude=22.57&longitude=88.36`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as { provider: string; current: { temperature_2m: number }; timezone: string };
+    assert.equal(body.provider, 'Open-Meteo');
+    assert.equal(body.current.temperature_2m, 28);
+    assert.equal(body.timezone, 'Asia/Kolkata');
+    assert.equal(calls, 1);
+  }, router);
+});
