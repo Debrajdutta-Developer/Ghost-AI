@@ -73,4 +73,3 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION cloud_mesh.consume_oauth_state(text, timestamptz) FROM PUBLIC;
