@@ -71,7 +71,7 @@ $$;
 CREATE OR REPLACE FUNCTION cloud_mesh.get_security_gate_run_by_id(p_run_id bigint)
 RETURNS TABLE (
   id uuid, user_id text, repository text, workflow_id bigint, run_id bigint,
-  head_sha text, event_name text, status text
+  head_sha text, event_name text, status text, dispatch_ref text
 )
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, cloud_mesh
