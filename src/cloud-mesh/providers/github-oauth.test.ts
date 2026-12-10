@@ -109,3 +109,29 @@ test('rejects malformed GitHub account identity', async () => {
   const client = new GitHubOAuthClient(async () => Response.json({ id: '123', login: 'bad login' }));
   await assert.rejects(client.getAccountIdentity('gho-test-token'), /invalid account identity/);
 });
+
+test('revokes a GitHub OAuth grant through the fixed API endpoint', async () => {
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+  const client = new GitHubOAuthClient(async (url, init) => {
+    requestUrl = String(url);
+    requestInit = init;
+    return new Response(null, { status: 204 });
+  });
+  await client.revokeGrant({ clientId: 'client-id', clientSecret: 'client-secret', accessToken: 'gho-revoke-token' });
+  assert.equal(requestUrl, 'https://api.github.com/applications/client-id/grant');
+  assert.equal(requestInit?.method, 'DELETE');
+  assert.equal(requestInit?.redirect, 'error');
+  assert.equal((requestInit?.headers as Record<string, string>).Authorization, 'Basic ' + btoa('client-id:client-secret'));
+  assert.deepEqual(JSON.parse(String(requestInit?.body)), { access_token: 'gho-revoke-token' });
+});
+
+test('treats an already absent GitHub OAuth grant as revoked', async () => {
+  const client = new GitHubOAuthClient(async () => new Response(null, { status: 404 }));
+  await client.revokeGrant({ clientId: 'client-id', clientSecret: 'client-secret', accessToken: 'gho-token' });
+});
+
+test('fails closed when GitHub OAuth grant revocation fails', async () => {
+  const client = new GitHubOAuthClient(async () => new Response(null, { status: 503 }));
+  await assert.rejects(client.revokeGrant({ clientId: 'client-id', clientSecret: 'client-secret', accessToken: 'gho-token' }), /revocation failed/);
+});
