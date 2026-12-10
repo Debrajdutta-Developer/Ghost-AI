@@ -201,6 +201,9 @@ export class GoogleDriveBackupClient {
         file.name.startsWith('Ghost AI Cloud-Mesh Backup ') &&
         props.ghostAiBackup === 'true' && props.ownerUserId === ownerUserId;
     });
+    if (!owned.some((file) => file.id === uploadedFile.id)) {
+      owned.unshift({ id: uploadedFile.id, name: uploadedFile.name ?? fileName });
+    }
     const ordered = owned.sort((a, b) => {
       if (a.id === uploadedFile.id) return -1;
       if (b.id === uploadedFile.id) return 1;
@@ -222,7 +225,7 @@ export class GoogleDriveBackupClient {
       fileId: uploadedFile.id,
       fileName: uploadedFile.name ?? fileName,
       modifiedTime: uploadedFile.modifiedTime ?? null,
-      retainedCount: Math.min(ordered.length, keep),
+      retainedCount: ordered.length - deletions.filter(Boolean).length,
       retentionPruned: deletions.every(Boolean),
     };
   }
