@@ -25,7 +25,7 @@ The repository contains:
 
 - Main run [48583514903](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583514903) passed on commit `ad2a6753411fa2de28ef8ed8ca2d81a53b9efb95`.
 - Documentation PR #21 run [48583399242](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583399242) passed on its exact head.
-- Post-PR #21 merge run [48583848209](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583848209) was running at last inspection. Re-check its result before reporting latest main green.
+- Post-PR #21 main run [48583848209](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583848209) passed on `6aef059a30f49c74dac18186903b9df1cc43e356`.
 
 ## Not production-ready
 
@@ -33,8 +33,8 @@ The repository contains:
 - Cloudflare/Neon read adapters are not exposed through authenticated capability endpoints; account connection flows are missing.
 - Disposable GitHub and Google OAuth E2E tests are missing.
 - Restore is validation-only; transactional restore and checksum verification are not implemented.
-- Production Hyperdrive, runtime roles, OAuth credentials, GitHub App/webhook credentials, vault keys and protected environment are not configured.
-- No production Neon migration or Cloudflare Worker/Pages deployment has occurred.
+- The existing `ghost_ai_source_runtime` database role has Cloud-Mesh schema/table/function grants with RLS enforced. Cloudflare Hyperdrive is not configured; no Ghost AI Worker or Pages project exists in the connected account. OAuth credentials, GitHub App/webhook credentials, vault keys and protected environment are not configured.
+- Neon production schema migrations 001–009 have been applied and verified. No Cloudflare Worker/Pages deployment has occurred.
 
 ## Next sequence
 
