@@ -95,6 +95,55 @@ export class GitHubOAuthClient {
     };
   }
 
+  async refreshAccessToken(input: {
+    clientId: string;
+    clientSecret: string;
+    refreshToken: string;
+    now?: number;
+  }): Promise<GitHubOAuthTokenSet> {
+    const clientId = requiredSecret(input.clientId, 'client ID', 512);
+    const clientSecret = requiredSecret(input.clientSecret, 'client secret');
+    const refreshToken = requiredSecret(input.refreshToken, 'refresh token');
+    const response = await this.fetcher('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'Ghost-AI-Cloud-Mesh',
+      },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }).toString(),
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error('GitHub OAuth token refresh failed.');
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new Error('GitHub OAuth returned an invalid refresh response.');
+    }
+    const data = payload as Record<string, unknown>;
+    if (typeof data.error === 'string') throw new Error('GitHub OAuth rejected the refresh token.');
+    const accessToken = requiredSecret(typeof data.access_token === 'string' ? data.access_token : '', 'access token');
+    const nextRefreshToken = requiredSecret(
+      typeof data.refresh_token === 'string' ? data.refresh_token : '',
+      'rotated refresh token',
+    );
+    if (typeof data.token_type !== 'string' || data.token_type.toLowerCase() !== 'bearer') {
+      throw new Error('GitHub OAuth returned an unsupported token type.');
+    }
+    const now = input.now ?? Date.now();
+    return {
+      accessToken,
+      refreshToken: nextRefreshToken,
+      accessTokenExpiresAt: parseExpiry(data.expires_in, now),
+      refreshTokenExpiresAt: parseExpiry(data.refresh_token_expires_in, now),
+      scopes: parseScopes(data.scope),
+    };
+  }
+
   async getAccountIdentity(accessToken: string): Promise<GitHubAccountIdentity> {
     const token = requiredSecret(accessToken, 'access token');
     const response = await this.fetcher('https://api.github.com/user', {
