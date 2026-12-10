@@ -159,3 +159,24 @@ It incorporates independent GitHub API verification after webhook receipt, Bette
 
 ### Current CI blocker
 PR #9's latest observed run at the time of this update is run `48481155213`, conclusion `failure`. The same pre-existing test fails as in PR #8: `src/lib/ai/server.test.ts`, test “research questions automatically discover web results and retrieve only exact allowlisted hosts”, expected fetch count 1, actual 3. The documentation-only changes did not introduce this failure; it must be fixed in the live-data feature branch with a meaningful regression-safe change, not by weakening the assertion.
+
+
+## 8. Initial Cloud-Mesh core foundation — 2026-12-10
+
+A first isolated runtime foundation now exists on branch `feature/cloud-mesh-core-foundation`, proposed in [PR #11](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/11). It is stacked on the test-fix branch from PR #10 and is not merged.
+
+Added under `src/cloud-mesh/core/`:
+- `types.ts` — task, provider grant, quota, capability, and idempotency domain contracts.
+- `task-state-machine.ts` — explicit approval-aware lifecycle transitions; approval transition requires an explicit approval flag.
+- `capability-registry.ts` — versioned registry, input validation, user/provider/scope/expiry checks, and approval enforcement for writes/high-risk actions.
+- `idempotency-ledger.ts` — ledger interface and in-memory test/development adapter. This is not production persistence; a transactional Neon adapter is still required.
+- `quota-scheduler.ts` — authorized capability/quota selection; fallback requires explicit data-transfer approval; unknown quota requires acceptance.
+- unit tests for the above and exports in `index.ts`.
+
+PR #11 currently has no provider API integration, Workers runtime, Better Auth, Neon migration, OAuth vault, Pages deployment, or Drive backup. It does not change Render or production Neon.
+
+## 9. CI regression repair
+
+[PR #10](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/10) fixes a pre-existing incorrect test expectation. The implementation queries three independent discovery providers (OpenAlex, Crossref, Wikipedia), but the test asserted one call and two results despite fixtures for all three. The revised test asserts all three exact hosts and three discovered results while preserving the exact-host allowlist retrieval assertions.
+
+Latest verified run for PR #10 head `e49270dac1439b17625c7d2ce57ced6d1121105d`: success, run [48482767614](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482767614). Re-check newer head/run before treating PR #10 as current.
