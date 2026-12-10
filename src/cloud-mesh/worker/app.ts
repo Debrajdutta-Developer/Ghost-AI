@@ -4,6 +4,8 @@ import {
   type ManagedAuthBindings,
   type ManagedAuthVariables,
 } from './auth';
+import { PostgresCloudMeshTaskRepository } from '../db/postgres-task-repository';
+import type { CloudMeshProviderId } from '../core/types';
 
 export interface ControlPlaneBindings extends ManagedAuthBindings {
   APP_ORIGIN?: string;
@@ -15,6 +17,13 @@ type WorkerEnv = {
   Variables: ManagedAuthVariables;
 };
 
+const PROVIDERS = new Set<CloudMeshProviderId>([
+  'github',
+  'cloudflare',
+  'google-drive',
+  'neon',
+]);
+
 const securityHeaders: Record<string, string> = {
   'Cache-Control': 'no-store',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
@@ -22,6 +31,29 @@ const securityHeaders: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
 };
+
+async function readJsonBody(context: Parameters<Parameters<Hono<WorkerEnv>['post']>[1]>[0]) {
+  const raw = await context.req.text();
+  if (new TextEncoder().encode(raw).byteLength > 16_384) {
+    return { ok: false as const, response: context.json({ error: 'payload_too_large' }, 413) };
+  }
+
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { ok: false as const, response: context.json({ error: 'invalid_json_body' }, 400) };
+    }
+    return { ok: true as const, value: value as Record<string, unknown> };
+  } catch {
+    return { ok: false as const, response: context.json({ error: 'invalid_json_body' }, 400) };
+  }
+}
+
+function getTaskRepository(context: { env: ControlPlaneBindings }) {
+  const connectionString = context.env.HYPERDRIVE?.connectionString;
+  if (!connectionString) return null;
+  return new PostgresCloudMeshTaskRepository(connectionString);
+}
 
 export function createControlPlaneApp() {
   const app = new Hono<WorkerEnv>();
@@ -81,9 +113,9 @@ export function createControlPlaneApp() {
       return context.json({ status: 'blocked', missing }, 503);
     }
 
-    // Readiness remains blocked until the durable task repository is implemented.
+    // Task planning and approval are available; external provider execution is not.
     return context.json(
-      { status: 'blocked', missing: ['durable_task_repository_not_implemented'] },
+      { status: 'blocked', missing: ['provider_execution_and_verification_not_implemented'] },
       503,
     );
   });
@@ -94,15 +126,95 @@ export function createControlPlaneApp() {
     context.json({ userId: context.get('authenticatedUserId') }),
   );
 
-  app.post('/api/v1/tasks', (context) =>
-    context.json(
-      {
-        error: 'control_plane_not_configured',
-        message: 'Task writes are disabled until durable storage and authorization policy are implemented.',
-      },
-      503,
-    ),
-  );
+  app.post('/api/v1/tasks', async (context) => {
+    const repository = getTaskRepository(context);
+    if (!repository) return context.json({ error: 'database_unavailable' }, 503);
+
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+
+    const goal = body.value.goal;
+    const providerId = body.value.providerId;
+    const capabilityId = body.value.capabilityId;
+
+    if (typeof goal !== 'string' || !goal.trim() || goal.length > 4_000) {
+      return context.json({ error: 'invalid_goal' }, 400);
+    }
+    if (providerId !== undefined && (typeof providerId !== 'string' || !PROVIDERS.has(providerId as CloudMeshProviderId))) {
+      return context.json({ error: 'invalid_provider' }, 400);
+    }
+    if (capabilityId !== undefined && (typeof capabilityId !== 'string' || capabilityId.length > 256)) {
+      return context.json({ error: 'invalid_capability' }, 400);
+    }
+
+    try {
+      const task = await repository.createTask({
+        userId: context.get('authenticatedUserId'),
+        goal,
+        ...(providerId ? { providerId: providerId as CloudMeshProviderId } : {}),
+        ...(capabilityId ? { capabilityId } : {}),
+      });
+      return context.json({ task }, 201);
+    } catch {
+      return context.json({ error: 'task_creation_failed' }, 500);
+    }
+  });
+
+  app.get('/api/v1/tasks/:taskId', async (context) => {
+    const repository = getTaskRepository(context);
+    if (!repository) return context.json({ error: 'database_unavailable' }, 503);
+
+    try {
+      const task = await repository.getTask(
+        context.get('authenticatedUserId'),
+        context.req.param('taskId'),
+      );
+      if (!task) return context.json({ error: 'task_not_found' }, 404);
+      return context.json({ task });
+    } catch {
+      return context.json({ error: 'task_lookup_failed' }, 500);
+    }
+  });
+
+  app.post('/api/v1/tasks/:taskId/submit-for-approval', async (context) => {
+    const repository = getTaskRepository(context);
+    if (!repository) return context.json({ error: 'database_unavailable' }, 503);
+
+    try {
+      const task = await repository.transitionTask({
+        userId: context.get('authenticatedUserId'),
+        taskId: context.req.param('taskId'),
+        nextStatus: 'awaiting_approval',
+      });
+      return context.json({ task });
+    } catch {
+      return context.json({ error: 'task_transition_rejected' }, 409);
+    }
+  });
+
+  app.post('/api/v1/tasks/:taskId/approve', async (context) => {
+    const repository = getTaskRepository(context);
+    if (!repository) return context.json({ error: 'database_unavailable' }, 503);
+
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) {
+      return context.json({ error: 'explicit_approval_required' }, 400);
+    }
+
+    try {
+      const task = await repository.transitionTask({
+        userId: context.get('authenticatedUserId'),
+        taskId: context.req.param('taskId'),
+        nextStatus: 'approved',
+        approvalGranted: true,
+        metadata: { approvalSource: 'explicit-user-action' },
+      });
+      return context.json({ task });
+    } catch {
+      return context.json({ error: 'task_approval_rejected' }, 409);
+    }
+  });
 
   app.notFound((context) =>
     context.json({ error: 'not_found' }, 404),
