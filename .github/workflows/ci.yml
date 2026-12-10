@@ -209,6 +209,9 @@ jobs:
       - name: Verify SECURITY DEFINER grants are restricted
         run: npx tsx --test src/cloud-mesh/db/security-definer-privileges.integration.test.ts
 
+      - name: Verify Cloud-Mesh runtime role grants
+        run: npx tsx --test src/cloud-mesh/db/runtime-role-privileges.integration.test.ts
+
       - name: Run Cloud-Mesh backup export integration test
         run: npx tsx --test src/cloud-mesh/db/postgres-backup-repository.integration.test.ts
 
