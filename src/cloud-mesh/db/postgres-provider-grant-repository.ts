@@ -123,7 +123,12 @@ export class PostgresProviderGrantRepository {
       const result = await client.query<Row>(
         `UPDATE cloud_mesh.provider_grants SET status = 'revoked', updated_at = now()
          WHERE id = $1 AND user_id = $2 AND status <> 'revoked' RETURNING *`, [grantId, userId]);
-      return result.rows.length === 1;
+      if (result.rows.length !== 1) return false;
+      await client.query(
+        'DELETE FROM cloud_mesh.encrypted_credentials WHERE provider_grant_id = $1 AND user_id = $2',
+        [grantId, userId],
+      );
+      return true;
     });
   }
 
