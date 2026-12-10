@@ -79,3 +79,10 @@ test('GitHub disconnect route requires an authenticated session', async () => {
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error, 'unauthorized');
 });
+
+test('GitHub refresh route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/github/grant-123/refresh', { method: 'POST' });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
