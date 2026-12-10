@@ -23,7 +23,6 @@ CREATE INDEX IF NOT EXISTS security_gate_runs_expected_idx
   WHERE status = 'dispatched' AND run_id IS NULL;
 
 ALTER TABLE cloud_mesh.security_gate_runs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE cloud_mesh.security_gate_runs FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS security_gate_runs_owner_policy ON cloud_mesh.security_gate_runs;
 CREATE POLICY security_gate_runs_owner_policy ON cloud_mesh.security_gate_runs
   USING (user_id = current_setting('cloud_mesh.user_id', true))
