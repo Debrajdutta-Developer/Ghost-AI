@@ -204,3 +204,19 @@ A follow-on implementation is proposed in [PR #12](https://github.com/Debrajdutt
 - Latest observed workflow run for this exact head: [48485848296](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48485848296), still in progress at documentation update time. Re-check before claiming success.
 - PR #12 is open/draft/unmerged. No production routes, bindings, secrets, Render changes, Neon schema/data changes, or deployment.
 - Better Auth, Neon durable storage, OAuth vault, GitHub Actions verification, Pages deployment, and Drive backup remain unimplemented.
+
+
+## 12. Managed Auth, durable task storage, and approval API — 2026-12-10
+
+Follow-on implementation is in [PR #12](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/12), branch `feature/cloud-mesh-worker-control-plane`, based on PR #11's core foundation.
+
+- Latest observed head: `a49333398c53685e3e5cff6df8b03224a4e0065a`.
+- A disposable Neon branch `cloud-mesh-auth-poc` (`br-summer-butterfly-bidqw4b6`) was created from `main`; Managed Better Auth is enabled there only, with its own `neon_auth` schema.
+- Worker JWT validation uses `jose`, Managed Auth's public JWKS, HTTPS-only URLs, EdDSA algorithm restriction, issuer-origin validation, and the verified `sub` claim.
+- Added PostgreSQL migration for `cloud_mesh.tasks`, `task_events`, and `idempotency_records`, with forced RLS policies.
+- Added transactional task repository and idempotency ledger. Every operation sets transaction-local `cloud_mesh.user_id`; RLS scopes records to that identity.
+- Added a guarded migration runner requiring `CLOUD_MESH_ALLOW_MIGRATION=true` and rejecting `NODE_ENV=production`.
+- Added authenticated task routes: create planned task, read own task, submit for approval, and approve only through an explicit confirmation route.
+- No provider execution is enabled. Provider grant checks, quota-aware scheduling at runtime, external idempotent writes, CI-gated deployment, and verification remain unfinished.
+- Latest observed workflow run for the exact head: [48487042667](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487042667), queued/in progress at this update. Verify its final conclusion before calling the increment green.
+- No production Neon `main` schema/data changes, Render changes, secrets committed, or deployment.
