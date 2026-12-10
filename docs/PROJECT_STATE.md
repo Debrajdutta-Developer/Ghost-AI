@@ -735,3 +735,11 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - `/readyz` remains blocked until the Hyperdrive binding and durable task repository exist.
 - Current code and tests are in PR #12; CI for the newest commit must be checked before reporting.
 - No production Neon `main` changes, Render changes, secrets committed, or deployments.
+
+
+### GitHub Actions evidence verifier — 2026-12-10
+
+- Added a pure verifier for GitHub `workflow_run` webhooks: raw-body HMAC-SHA256 verification, expected repository/workflow/run/commit correlation, and success/push-event checks.
+- Added independent GitHub Actions API verification for exact run ID, workflow ID, repository, event, conclusion, and head SHA.
+- Added tests for valid and invalid signatures, mismatched SHA, failed/non-push runs, API mismatches, and API errors.
+- This module is not yet connected to a webhook endpoint, expected-run database table, GitHub App token issuer, or deployment controller. A webhook cannot trigger deployment at this stage.
