@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Client } from 'pg';
 import { EncryptedCredentialVault } from '../security/credential-vault';
 import { PostgresOAuthStateStore } from './postgres-oauth-state-store';
 import { PostgresProviderGrantRepository } from './postgres-provider-grant-repository';
@@ -109,4 +110,45 @@ test('PostgreSQL provider refresh lease allows one rotator and atomically replac
   assert.ok(storedRefresh);
   assert.equal(await vault.decrypt(context, storedAccess!), 'gho-rotated-access');
   assert.equal(await vault.decrypt(context, storedRefresh!), 'ghr-rotated-refresh');
+});
+
+
+test('expired access token remains refreshable through its active refresh credential', {
+  skip: !connectionString,
+}, async () => {
+  const userId = 'oauth-expired-access-user';
+  const grants = new PostgresProviderGrantRepository(connectionString!);
+  const vault = await makeVault();
+  const grant = await grants.createPending(userId, 'github', ['read:user']);
+  const context = { userId, providerId: 'github' as const, grantId: grant.id };
+  const access = await vault.encrypt(context, 'gho-expiring-access');
+  const refresh = await vault.encrypt(context, 'ghr-still-valid-refresh');
+  await grants.activateWithCredentials({
+    userId, grantId: grant.id,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    accessToken: access, refreshToken: refresh,
+  });
+
+  const client = new Client({ connectionString: connectionString! });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('cloud_mesh.user_id', $1, true)", [userId]);
+    await client.query(
+      "UPDATE cloud_mesh.provider_grants SET expires_at = now() - interval '1 second' WHERE id = $1 AND user_id = $2",
+      [grant.id, userId],
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    await client.end();
+  }
+
+  assert.equal(await grants.getCredential(userId, grant.id, 'access_token'), null);
+  assert.ok(await grants.getCredential(userId, grant.id, 'refresh_token'));
+  const lease = await grants.acquireRefreshLease(userId, grant.id);
+  assert.ok(lease);
+  assert.equal(await grants.releaseRefreshLease(userId, grant.id, lease!.lockToken), true);
 });
