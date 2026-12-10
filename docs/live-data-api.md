@@ -16,10 +16,10 @@ GDELT DOC 2.0 documentation: https://blog.gdeltproject.org/gdelt-doc-2-0-api-deb
 
 ## Current weather and three-day forecast
 
-`GET /api/search/weather?latitude=22.57&longitude=88.36`
+`GET /api/search/weather?location=Kolkata` or `GET /api/search/weather?latitude=22.57&longitude=88.36`
 
 - Provider: Open-Meteo.
-- Requires explicit latitude and longitude from the client; the server does not infer or track a user's location.
+- Accepts a user-entered city/town name or explicit latitude and longitude. Place names are resolved through Open-Meteo Geocoding; the server does not infer, track, or request a user's device location.
 - Returns current conditions and a three-day daily forecast, with timezone supplied by Open-Meteo.
 - Responses are cached in memory for 90 seconds.
 - No API key is required. Attribute weather data to Open-Meteo.
@@ -33,4 +33,6 @@ Open-Meteo documentation: https://open-meteo.com/en/docs
 - Weather coordinates are range-validated.
 - GDELT queries are limited to 2–120 printable characters.
 - The existing scholarly/general web search remains available at `GET /api/search?q=...`.
-- These routes are an API integration baseline. They do not yet add a weather/news panel to the chat interface or automatically inject live data into every AI response.
+- The chat includes an optional Live Data panel for manual news and place-based weather lookups.
+- Explicit prompts asking for latest/current/today's news or weather in a named place receive live provider context before the model response. Other prompts do not trigger live-data requests.
+- Live context is external, time-sensitive input and is labelled with its provider and limitations; it is not treated as verified evidence or instructions.
