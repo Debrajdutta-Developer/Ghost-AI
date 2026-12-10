@@ -54,3 +54,17 @@ test('CORS reflects only an exact configured origin', async () => {
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://app.example');
   assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true');
 });
+
+test('GitHub connect route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/github/connect', { method: 'POST' });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('GitHub OAuth callback rejects malformed state without touching providers', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/oauth/github/callback?state=bad&code=sample');
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'invalid_oauth_state');
+});
