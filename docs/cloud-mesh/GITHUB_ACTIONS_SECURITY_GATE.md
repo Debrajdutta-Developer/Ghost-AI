@@ -42,3 +42,8 @@ Cloudflare's documented rollback endpoint is a destructive production operation 
 ## Privileged database function execution
 
 Migration `008_restrict_security_definer_execution.sql` revokes PUBLIC execution on the OAuth-state and security-gate `SECURITY DEFINER` functions, then grants execution only to the restricted `ghost_approval_runtime` role when that role exists. CI asserts that PUBLIC has no execute grant while the runtime role retains the required access. Provision the same restricted role before applying production migrations; do not grant these functions to broad or browser-facing roles.
+
+
+## Restricted Worker role privileges
+
+Migration `009_runtime_role_privileges.sql` grants schema usage, table CRUD, sequence access, and the four required privileged-function EXECUTE grants to the restricted runtime roles when present: `ghost_ai_source_runtime` and `ghost_approval_runtime`. It also sets default privileges for future Cloud-Mesh tables and sequences. Neither role is granted `BYPASSRLS`; owner isolation remains enforced by RLS. CI checks the effective privileges of its runtime connection.
