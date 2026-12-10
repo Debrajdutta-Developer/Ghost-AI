@@ -752,3 +752,12 @@ Read `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md` before future work. The v1.1
 ## 2026-12-10 — Core foundation CI verified
 
 PR #11 core foundation head `4e4abba07b177e1788f2924cd2e94544d6e40222` passed GitHub Actions run [48483037821](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48483037821). PR #10 test-fix head `e49270dac1439b17625c7d2ce57ced6d1121105d` passed run [48482767614](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482767614). PR #8 live-data branch latest observed head `0d884e0e6ad4248b41cad6f1f7b35235035736e2` passed runs 48482775490 and 48482768085. All remain open/draft/unmerged. PR #11 is stacked on PR #10's branch. PR #9 documentation CI run 48483179805 was in progress at the last check. No Render or Neon production changes.
+
+
+## 2026-12-10 — Cloud-Mesh runtime progress
+
+- PR #12 now includes Cloudflare Workers + Hono, Managed Auth JWT verification, task planning/approval API, PostgreSQL task/event/idempotency tables with forced RLS, and transactional repository adapters.
+- Neon `cloud-mesh-auth-poc` branch contains the Managed Auth test setup and Cloud-Mesh schema. Production `main` is unchanged.
+- Latest recorded PR #12 head: `a49333398c53685e3e5cff6df8b03224a4e0065a`; CI run `48487042667` was in progress at the time of this entry.
+- Provider grants, encrypted OAuth vault, GitHub security gate, Hyperdrive production configuration, Pages deployment, Drive backup, and provider execution remain pending.
+- No PR has been merged and no production deployment or migration has occurred.
