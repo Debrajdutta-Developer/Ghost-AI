@@ -780,3 +780,13 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - Added PKCE grant-binding and Worker route access-boundary tests; migration runner now registers migration 004.
 - Required non-production Worker bindings and remaining gaps are documented in `docs/cloud-mesh/GITHUB_OAUTH_WORKER_ROUTES.md`.
 - Pending CI validation. This is not deployed. No production Neon migration, secrets, OAuth connection, merge, or deployment occurred.
+
+
+## 2026-12-10 — GitHub OAuth disconnect and scope hardening (PR #15)
+
+- Added authenticated `POST /api/v1/providers/github/:grantId/disconnect` with explicit confirmation and owner/provider checks.
+- The disconnect route calls GitHub's fixed OAuth App grant-revocation endpoint before local revocation. If remote revocation fails, the local grant remains active so the user can retry rather than receiving a misleading success.
+- Local revocation now deletes the grant's encrypted access/refresh credential rows in the same owner-scoped transaction.
+- Added adapter tests for successful revocation, already-absent grants, and provider failures; added a Worker auth-boundary test.
+- The callback now rejects a successful token exchange if the requested `read:user` scope was not actually granted.
+- CI status must be checked against the latest PR head SHA before declaring this slice green.
