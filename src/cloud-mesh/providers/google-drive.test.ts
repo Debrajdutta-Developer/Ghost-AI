@@ -116,3 +116,50 @@ test('revokes Google OAuth token through the fixed revocation endpoint', async (
   assert.equal(requestInit?.method, 'POST');
   assert.equal(new URLSearchParams(String(requestInit?.body)).get('token'), '1//refresh-token-value');
 });
+
+
+test('creates owner-bound versioned backups and prunes beyond retention', async () => {
+  const requests: Array<{ url: string; method: string; body: string }> = [];
+  const client = new GoogleDriveBackupClient(async (url, init) => {
+    const urlText = String(url);
+    const method = init?.method ?? 'GET';
+    const body = String(init?.body ?? '');
+    requests.push({ url: urlText, method, body });
+    if (urlText.startsWith('https://www.googleapis.com/upload/drive/v3/files')) {
+      assert.match(body, /ghostAiBackup/);
+      assert.match(body, /owner-1/);
+      return Response.json({ id: 'new-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', modifiedTime: '2026-12-10T00:00:00Z' });
+    }
+    if (urlText.startsWith('https://www.googleapis.com/drive/v3/files?')) {
+      return Response.json({ files: [
+        { id: 'new-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', appProperties: { ghostAiBackup: 'true', ownerUserId: 'owner-1' } },
+        { id: 'old-backup-123', name: 'Ghost AI Cloud-Mesh Backup 2025.json', appProperties: { ghostAiBackup: 'true', ownerUserId: 'owner-1' } },
+      ] });
+    }
+    if (method === 'DELETE') return new Response(null, { status: 204 });
+    return Response.json({});
+  });
+  const result = await client.saveVersionedSnapshot('ya29-token', {
+    ownerUserId: 'owner-1', exportedAt: '2026-12-10T00:00:00Z', schemaVersion: 2,
+  }, 1);
+  assert.equal(result.fileId, 'new-backup-123');
+  assert.equal(result.retentionPruned, true);
+  assert.ok(requests.some((item) => item.method === 'DELETE' && item.url.includes('old-backup-123')));
+});
+
+test('reads only owner-bound Ghost AI backup files', async () => {
+  const snapshot = { schemaVersion: 2, ownerUserId: 'owner-1', product: 'Ghost AI Personal Cloud-Mesh' };
+  const client = new GoogleDriveBackupClient(async (url) => {
+    const value = String(url);
+    if (value.includes('?fields=id,name,mimeType,appProperties,trashed')) {
+      return Response.json({
+        id: 'backup-file-123', name: 'Ghost AI Cloud-Mesh Backup 2026.json', mimeType: 'application/json',
+        trashed: false, appProperties: { ghostAiBackup: 'true', ownerUserId: 'owner-1' },
+      });
+    }
+    if (value.includes('?alt=media')) return Response.json(snapshot);
+    return Response.json({});
+  });
+  assert.deepEqual(await client.readOwnedSnapshot('ya29-token', 'backup-file-123', 'owner-1'), snapshot);
+  await assert.rejects(() => client.readOwnedSnapshot('ya29-token', 'backup-file-123', 'different-owner'), /owner-bound/);
+});
