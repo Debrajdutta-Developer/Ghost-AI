@@ -110,3 +110,15 @@ Next implementation order:
 - Add end-to-end tests and evidence report.
 
 Hard boundaries: do not merge PRs, deploy production, alter Neon `main`, or change Render without explicit user authorization. Do not enable provider execution until authorization, idempotency, quota policy, and verification gates are complete.
+
+
+## Latest security-gate update — 2026-12-10
+
+PR #12 now includes a tested pure GitHub Actions verifier:
+- HMAC-SHA256 verification of the raw `workflow_run` webhook body.
+- Exact expected repository, workflow ID, run ID, push event, success conclusion, and commit SHA checks.
+- Independent GitHub Actions API lookup for the same evidence.
+
+Latest PR #12 head: `d4ef61f10bf63b6b2159d9139e0a900a262d6d7c`; CI run [48487513833](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487513833) passed all jobs.
+
+Still missing before deployment: expected-run database records and dispatch service, webhook route, GitHub App token issuance, OAuth vault, Hyperdrive production binding, and exact-SHA deployment. Keep PR #12 draft. No merge or production deployment.
