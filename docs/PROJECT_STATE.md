@@ -1,4 +1,45 @@
-# GHOST AI — Project State & Continuity Log
+# Cloud-Mesh current state — 2026-12-10
+
+**Repository:** `Debrajdutta-Developer/Ghost-AI`  
+**Default branch:** `main`  
+**Current main commit at this update:** `568d328308a3fda776c5f78dbe5bea8f8eb7a1e6`
+
+## Verified merged work
+- PR #10 — search-discovery provider-count regression fix.
+- PR #11 — Cloud-Mesh orchestration core, capability registry, task state machine, idempotency model, quota scheduler.
+- PR #12 — Hono Worker control plane, Managed Auth JWT verification, task approval routes, PostgreSQL task/idempotency repositories, RLS, GitHub Actions verification.
+- PR #14 — encrypted provider vault, owner-scoped grants, OAuth state persistence.
+- PR #15 — GitHub and Google Drive OAuth routes, refresh/revocation, Drive snapshot upload, GitHub App token issuer, security-gate dispatch/webhook/API verification, exact-SHA Pages deployment and rollback workflows.
+- PR #16 — provider execution boundary with input/grant/scope/approval checks, idempotency replay, independent verification and minimal audit events.
+- PR #8 — GDELT live news and Open-Meteo weather API routes and manual Live Data panel.
+
+## CI evidence
+- Cloud-Mesh merged chain main CI: [48582336464](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48582336464) passed on main SHA `15fabba53e0d72b9c2ce8f65bf5652d3aa88187f`.
+- Live-data PR #8 exact head had successful validation, PostgreSQL integration, Python and GPT candidate jobs before merge. Re-check main CI after merge.
+- Documentation PR #9 has not been merged. A clean documentation-only replacement branch is being prepared because its original branch conflicts with the updated main continuity log.
+
+## Explicit production limitations
+- Provider execution boundary is a core primitive and is not yet wired into the Worker task routes.
+- Cloudflare and Neon live provider-operation adapters are not implemented.
+- Disposable GitHub/Google OAuth end-to-end tests have not been performed.
+- Full application snapshot export, retention, restore and checksum validation are not implemented. Current Drive route accepts a caller-supplied bounded JSON snapshot only.
+- Cloudflare Worker production bindings, Hyperdrive, OAuth app secrets, GitHub App/webhook credentials, vault keys and protected production environment are not configured.
+- No production Neon migration or Cloudflare/Pages deployment has been performed.
+- Do not mark `/readyz` healthy or enable provider writes until adapter, audit, durable reconciliation, quota and end-to-end verification gates pass.
+
+## Next implementation sequence
+1. Complete Cloud-Mesh provider execution wiring with production-safe durable audit and reconciliation.
+2. Implement narrowly scoped Cloudflare and Neon adapters with bounded network calls, provider-native idempotency and independent postcondition checks.
+3. Complete disposable OAuth end-to-end tests.
+4. Build allowlisted application snapshot export, backup retention, restore validation and checksums.
+5. Configure non-production Worker/Hyperdrive and run end-to-end deployment dry-run.
+6. Only then consider protected production setup and deployment.
+
+## Safety
+No production secrets were read or recorded. Production Neon main and Render configuration remain untouched. Never place tokens, private keys, webhook secrets, or database URLs in Git or model context.
+
+---
+
 
 > This file is the durable hand-off record for every ChatGPT / coding-agent session. Read it before planning or changing code, and update it after every completed task.
 
