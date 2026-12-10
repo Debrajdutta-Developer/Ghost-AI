@@ -47,3 +47,8 @@ Migration `008_restrict_security_definer_execution.sql` revokes PUBLIC execution
 ## Restricted Worker role privileges
 
 Migration `009_runtime_role_privileges.sql` grants schema usage, table CRUD, sequence access, and the four required privileged-function EXECUTE grants to the restricted runtime roles when present: `ghost_ai_source_runtime` and `ghost_approval_runtime`. It also sets default privileges for future Cloud-Mesh tables and sequences. Neither role is granted `BYPASSRLS`; owner isolation remains enforced by RLS. CI checks the effective privileges of its runtime connection.
+
+
+## Restricted Worker database role
+
+Migration `009_runtime_role_privileges.sql` grants schema usage, table CRUD, sequence access and the required privileged-function execution to the restricted runtime roles when present: `ghost_ai_source_runtime` and `ghost_approval_runtime`. It also sets default privileges for future Cloud-Mesh tables and sequences. Row-level security remains enforced. CI checks the effective grants of its runtime connection.
