@@ -190,3 +190,17 @@ Latest verified run for PR #10 head `e49270dac1439b17625c7d2ce57ced6d1121105d`: 
 - PR #9 latest observed documentation head: `14f4de69e7de44ed684ad56f118678d03512d225`; run [48483179805](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48483179805) was in progress at the time of inspection. Re-check before reporting final status.
 
 All four PRs remain open/draft and unmerged. PR #11 is stacked on PR #10's branch; retarget it to main after PR #10 is merged. No production deployment or Neon migration has occurred.
+
+
+## 11. Cloud-Mesh Workers control-plane scaffold — 2026-12-10
+
+A follow-on implementation is proposed in [PR #12](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/12), based on the isolated core foundation in PR #11.
+
+- Branch: `feature/cloud-mesh-worker-control-plane`
+- Latest observed head: `5129612bca0e318a7d5cdb96a810f95871dc4a1a`
+- Runtime: Cloudflare Workers + Hono, local-only Wrangler config.
+- Added minimal `/healthz`, fail-closed `/readyz`, disabled `POST /api/v1/tasks`, exact-origin CORS, security headers, no-store caching, generated request IDs, and sanitized errors.
+- Added Worker tests to the main `npm test` suite.
+- Latest observed workflow run for this exact head: [48485848296](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48485848296), still in progress at documentation update time. Re-check before claiming success.
+- PR #12 is open/draft/unmerged. No production routes, bindings, secrets, Render changes, Neon schema/data changes, or deployment.
+- Better Auth, Neon durable storage, OAuth vault, GitHub Actions verification, Pages deployment, and Drive backup remain unimplemented.
