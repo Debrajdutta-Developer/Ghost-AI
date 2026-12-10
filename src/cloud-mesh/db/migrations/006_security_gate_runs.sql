@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS security_gate_runs_expected_idx
   ON cloud_mesh.security_gate_runs (repository, workflow_id, head_sha, created_at)
   WHERE status = 'dispatched' AND run_id IS NULL;
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -40,7 +40,7 @@ BEGIN
       CHECK ((dispatch_lock_token IS NULL) = (dispatch_lock_expires_at IS NULL));
   END IF;
 END;
-$;
+$$;
 
 
 ALTER TABLE cloud_mesh.security_gate_runs ENABLE ROW LEVEL SECURITY;
