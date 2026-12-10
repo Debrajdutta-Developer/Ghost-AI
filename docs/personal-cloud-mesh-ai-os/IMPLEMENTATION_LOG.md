@@ -67,3 +67,40 @@ This log is append-only in spirit: add a new dated entry; do not rewrite history
 1. Re-inspect live PR #8 diff and test harness; fix the fetch-count regression on its feature branch without weakening the assertion.
 2. Re-run CI for PR #8 and verify exact head SHA.
 3. Start isolated Cloud-Mesh domain foundation on a separate feature branch only after checking overlap and current repository state.
+
+
+## 2026-12-10 — Initial Cloud-Mesh core foundation
+
+**Status:** First isolated domain primitives implemented on a feature branch; PR #11 open/draft and not merged.
+
+### Added code
+- `src/cloud-mesh/core/types.ts`
+- `src/cloud-mesh/core/task-state-machine.ts`
+- `src/cloud-mesh/core/capability-registry.ts`
+- `src/cloud-mesh/core/idempotency-ledger.ts`
+- `src/cloud-mesh/core/quota-scheduler.ts`
+- `src/cloud-mesh/core/index.ts`
+- Four corresponding unit-test files included in npm test.
+
+### Safety properties in this first slice
+- A task cannot enter queued state without passing the approval state.
+- Transition to approved requires an explicit approval flag.
+- Capability execution requires a connected grant for the same user/provider, required scopes, valid expiry, valid input, and approval for writes/high-risk actions.
+- Reusing an idempotency key with a different request hash is a conflict.
+- In-memory idempotency adapter is explicitly test/development only; production needs a transactional database adapter.
+- Provider fallback cannot silently move data without user approval; unknown quota needs explicit acceptance.
+
+### Related CI repair
+- PR #10 fixes the discovery test's incorrect one-call/two-result expectation to match three implemented providers and asserts the exact host set.
+- Run 48482767614 for PR #10 head e49270dac1439b17625c7d2ce57ced6d1121105d succeeded.
+
+### PR and verification
+- Core foundation PR: [#11](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/11), stacked on PR #10 branch; open/draft, not merged.
+- Latest core branch head at log time: `4e4abba07b177e1788f2924cd2e94544d6e40222`; latest CI run [48483037821](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48483037821) was queued when inspected. Re-check exact head/run before claiming success.
+- No Render configuration/deployment or Neon schema/data changes.
+- No OAuth secrets or provider credentials were created or read.
+
+### Next
+1. Verify latest PR #11 CI; fix any type/test errors.
+2. Verify PR #10 latest CI and get user review before merge.
+3. Implement persistent Neon repository contracts only after schema isolation and disposable-branch migration tests.
