@@ -227,3 +227,13 @@ Follow-on implementation is in [PR #12](https://github.com/Debrajdutta-Developer
 - Exact head `a49333398c53685e3e5cff6df8b03224a4e0065a` completed CI successfully.
 - Run [48487042667](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487042667): all jobs passed, including validate/build, Python learning, GPT candidate, PostgreSQL migration, idempotency/RLS integration, task repository integration, and backup/restore verification.
 - PR #12 remains draft/open and based on PR #11. No merge or deployment.
+
+
+### GitHub Actions security-gate verifier — 2026-12-10
+
+- Added a pure verifier for signed GitHub `workflow_run` completion events.
+- It verifies raw-body HMAC-SHA256, then correlates repository, run ID, workflow ID, push event, success conclusion, and exact expected commit SHA.
+- A second function independently fetches the run from GitHub's Actions API and validates the same fields.
+- Tests cover signature failure, wrong event, wrong SHA, unsuccessful/non-push runs, API mismatch, and API errors.
+- This is not yet connected to a webhook route, expected-run database record, GitHub App token issuer, or deployment controller.
+- Latest code head: `d4ef61f10bf63b6b2159d9139e0a900a262d6d7c`. CI run [48487513833](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487513833) had validate, Python learning, and GPT candidate jobs successful; PostgreSQL integration job was still running at the time of this update.
