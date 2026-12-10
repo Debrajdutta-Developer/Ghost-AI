@@ -39,3 +39,13 @@ Also read the parent repository's [docs/PROJECT_STATE.md](../PROJECT_STATE.md) b
 
 **Phase 0 — repository, hosting, and database inspection completed.**  
 **Next:** review this dossier, then implement the smallest isolated foundation on a feature branch. No production changes are authorized by this documentation task.
+
+
+## Revised Architecture v1.1 — authoritative documents
+
+- [REVISED_ARCHITECTURE_V1.1.md](REVISED_ARCHITECTURE_V1.1.md) — full target architecture and security boundaries.
+- [DECISIONS_V1.1.md](DECISIONS_V1.1.md) — webhook verification, Better Auth lifecycle, protected deploy secrets, idempotency, quotas, rollback, admin RBAC, and Drive backup decisions.
+- [ROADMAP_V1.1.md](ROADMAP_V1.1.md) — revised 30-day delivery sequence.
+- [MVP_ACCEPTANCE_V1.1.md](MVP_ACCEPTANCE_V1.1.md) — measurable release gates.
+
+These v1.1 files supersede earlier v1.0 architecture/roadmap/acceptance wording where they differ. The target architecture is not yet implemented.
