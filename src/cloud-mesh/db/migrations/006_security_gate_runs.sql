@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS cloud_mesh.security_gate_runs (
   dispatch_ref text NOT NULL CHECK (dispatch_ref ~ '^[A-Za-z0-9_./-]{1,128}$'),
   head_sha text NOT NULL CHECK (head_sha ~ '^[a-f0-9]{40}([a-f0-9]{24})?$'),
   event_name text NOT NULL DEFAULT 'workflow_dispatch' CHECK (event_name = 'workflow_dispatch'),
+  dispatch_lock_token uuid,
+  dispatch_lock_expires_at timestamptz,
   run_id bigint UNIQUE,
   status text NOT NULL DEFAULT 'dispatching'
     CHECK (status IN ('dispatching', 'dispatch_failed', 'dispatched', 'requested', 'verified', 'failed')),
@@ -21,6 +23,21 @@ CREATE TABLE IF NOT EXISTS cloud_mesh.security_gate_runs (
 CREATE INDEX IF NOT EXISTS security_gate_runs_expected_idx
   ON cloud_mesh.security_gate_runs (repository, workflow_id, head_sha, created_at)
   WHERE status = 'dispatched' AND run_id IS NULL;
+
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'security_gate_runs_dispatch_lock_pair_check'
+      AND conrelid = 'cloud_mesh.security_gate_runs'::regclass
+  ) THEN
+    ALTER TABLE cloud_mesh.security_gate_runs
+      ADD CONSTRAINT security_gate_runs_dispatch_lock_pair_check
+      CHECK ((dispatch_lock_token IS NULL) = (dispatch_lock_expires_at IS NULL));
+  END IF;
+END;
+$;
+
 
 ALTER TABLE cloud_mesh.security_gate_runs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS security_gate_runs_owner_policy ON cloud_mesh.security_gate_runs;
