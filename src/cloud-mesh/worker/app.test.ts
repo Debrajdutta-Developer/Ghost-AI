@@ -24,16 +24,16 @@ test('readiness fails closed when identity and database bindings are absent', as
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     status: 'blocked',
-    missing: ['database_binding', 'authentication_secret', 'origin_allowlist'],
+    missing: ['hyperdrive_binding', 'neon_auth_base_url', 'neon_auth_jwks_url', 'origin_allowlist'],
   });
 });
 
-test('task writes remain disabled until secure adapters exist', async () => {
+test('task writes reject unauthenticated callers before reaching the disabled handler', async () => {
   const app = createControlPlaneApp();
   const response = await app.request('/api/v1/tasks', { method: 'POST' });
 
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, 'control_plane_not_configured');
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
 });
 
 test('CORS rejects origins not explicitly allowlisted', async () => {
