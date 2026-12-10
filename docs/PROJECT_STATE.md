@@ -29,7 +29,7 @@ Latest verified main commit at this update: 6aef059a30f49c74dac18186903b9df1cc43
 ## CI evidence
 - Main CI run [48583514903](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583514903) passed on main SHA `ad2a6753411fa2de28ef8ed8ca2d81a53b9efb95`.
 - PR #21 documentation CI run [48583399242](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583399242) passed on its exact head.
-- Main CI run [48583848209](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583848209) was in progress for the PR #21 merge commit when last checked; re-check before treating current main as green.
+- Main CI run [48583848209](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583848209) passed on main SHA `6aef059a30f49c74dac18186903b9df1cc43e356`.
 
 ## Implemented but not yet wired/production-configured
 - Shared provider execution runner, durable PostgreSQL idempotency ledger and RLS-scoped execution audit repository exist. The runner is not yet invoked by Worker task routes.
@@ -43,11 +43,11 @@ Latest verified main commit at this update: 6aef059a30f49c74dac18186903b9df1cc43
 2. Add Cloudflare and Neon account connection/onboarding and expose only the currently implemented read-only operations first.
 3. Add disposable GitHub and Google OAuth end-to-end tests.
 4. Add safe, transactional, owner-only restore with a non-empty-target policy and independent verification; add a content checksum before claiming backup integrity.
-5. Configure non-production Worker/Hyperdrive and restricted database roles, then perform OAuth and end-to-end deployment dry-runs.
-6. Configure production secrets/protected environment and deploy only after successful non-production evidence and explicit release approval.
+5. Create a dedicated non-production Cloudflare Worker and Hyperdrive binding, connect it to the test Neon branch, and run OAuth and end-to-end deployment dry-runs.
+6. Configure OAuth/GitHub App/vault secrets and a protected production environment; then deploy only after successful non-production evidence.
 
 ## Production safety
-No production Neon migration, Cloudflare Worker/Pages deployment, GitHub OAuth app secret, Google OAuth app secret, GitHub App key, webhook secret or vault key was configured in this work. Render configuration remains unchanged. Never place credentials in Git, logs, prompts or project documentation. Keep `/readyz` fail-closed until execution wiring, provider verification, durable audit/reconciliation and end-to-end checks are complete.
+Neon production schema migrations 001–009 were applied after creating the pre-migration backup branch and verifying the same migrations on `cloud-mesh-auth-poc`. The Cloudflare Worker/Pages deployment, Hyperdrive binding, GitHub OAuth app secret, Google OAuth app secret, GitHub App key, webhook secret and vault key are not configured. Render configuration remains unchanged. Never place credentials in Git, logs, prompts or project documentation. Keep `/readyz` fail-closed until execution wiring, provider verification, durable audit/reconciliation and end-to-end checks are complete.
 
 
 ## Product vision and working roles
