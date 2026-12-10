@@ -56,7 +56,7 @@ export class GitHubAppInstallationTokenProvider {
           'X-GitHub-Api-Version': '2022-11-28',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ permissions: { actions: 'write', contents: 'read' } }),
+        body: JSON.stringify({ permissions: { actions: 'write', contents: 'write' } }),
         redirect: 'error',
       },
     );
@@ -68,7 +68,7 @@ export class GitHubAppInstallationTokenProvider {
     const data = payload as TokenResponse;
     if (typeof data.token !== 'string' || data.token.length < 20 || data.token.length > 4096 ||
         typeof data.expires_at !== 'string' || !Number.isFinite(Date.parse(data.expires_at)) ||
-        data.permissions?.actions !== 'write' || data.permissions?.contents !== 'read') {
+        data.permissions?.actions !== 'write' || data.permissions?.contents !== 'write') {
       throw new Error('GitHub App token permissions or expiry are invalid.');
     }
     const expiresAt = Date.parse(data.expires_at);
