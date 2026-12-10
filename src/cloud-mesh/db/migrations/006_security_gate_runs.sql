@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS cloud_mesh.security_gate_runs (
   UNIQUE (user_id, idempotency_key)
 );
 
+ALTER TABLE cloud_mesh.security_gate_runs
+  ADD COLUMN IF NOT EXISTS dispatch_lock_token uuid,
+  ADD COLUMN IF NOT EXISTS dispatch_lock_expires_at timestamptz;
+
 CREATE INDEX IF NOT EXISTS security_gate_runs_expected_idx
   ON cloud_mesh.security_gate_runs (repository, workflow_id, head_sha, created_at)
   WHERE status = 'dispatched' AND run_id IS NULL;
