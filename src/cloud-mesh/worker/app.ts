@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import {
   createManagedAuthMiddleware,
   type ManagedAuthBindings,
@@ -32,7 +32,7 @@ const securityHeaders: Record<string, string> = {
   'X-Frame-Options': 'DENY',
 };
 
-async function readJsonBody(context: Parameters<Parameters<Hono<WorkerEnv>['post']>[1]>[0]) {
+async function readJsonBody(context: Context<WorkerEnv>) {
   const raw = await context.req.text();
   if (new TextEncoder().encode(raw).byteLength > 16_384) {
     return { ok: false as const, response: context.json({ error: 'payload_too_large' }, 413) };
