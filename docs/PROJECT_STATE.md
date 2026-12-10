@@ -724,3 +724,14 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - Design and limitations: `docs/cloud-mesh/WORKER_CONTROL_PLANE.md`.
 - This is a scaffold only. Better Auth, Neon, durable idempotency, OAuth vault, GitHub Actions verification, Pages deployment, and Drive backup remain unimplemented.
 - No production Render configuration, Neon schema/data, secrets, or deployment were changed. CI must be checked for the exact latest branch head before claiming verification.
+
+
+### Managed Auth proof-of-concept update — 2026-12-10
+
+- Created isolated Neon branch `cloud-mesh-auth-poc` in project `Ghost-AI`; enabled Managed Better Auth on that branch only, with its own `neon_auth` schema.
+- Confirmed the branch's public Auth base URL and JWKS endpoint; neither URL nor any server secret is committed as a deployment setting.
+- Worker now validates EdDSA bearer JWTs using the branch's JWKS URL and issuer origin. Protected `/api/v1/*` routes reject unauthenticated requests; `GET /api/v1/me` returns only the verified subject ID.
+- The Worker does not host Better Auth or store signing secrets. The browser will use Neon's managed client SDK.
+- `/readyz` remains blocked until the Hyperdrive binding and durable task repository exist.
+- Current code and tests are in PR #12; CI for the newest commit must be checked before reporting.
+- No production Neon `main` changes, Render changes, secrets committed, or deployments.
