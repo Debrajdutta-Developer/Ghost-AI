@@ -104,3 +104,13 @@ This log is append-only in spirit: add a new dated entry; do not rewrite history
 1. Verify latest PR #11 CI; fix any type/test errors.
 2. Verify PR #10 latest CI and get user review before merge.
 3. Implement persistent Neon repository contracts only after schema isolation and disposable-branch migration tests.
+
+
+### CI follow-up — 2026-12-10
+
+- PR #10 test-fix head e49270dac1439b17625c7d2ce57ced6d1121105d: run 48482767614 passed.
+- PR #8 live-data branch head 0d884e0e6ad4248b41cad6f1f7b35235035736e2: runs 48482775490 and 48482768085 passed.
+- PR #11 core foundation head 4e4abba07b177e1788f2924cd2e94544d6e40222: run 48483037821 passed all jobs.
+- PR #9 latest docs head 14f4de69e7de44ed684ad56f118678d03512d225: run 48483179805 was still in progress when checked.
+
+The core foundation is CI-verified on its exact observed head. This does not mean it is merged or deployed.
