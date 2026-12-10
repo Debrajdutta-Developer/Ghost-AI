@@ -18,5 +18,8 @@ test('fails closed for missing, malformed and unsupported key versions', async (
   const malformed = new CloudflareSecretKeyring({ VAULT_ACTIVE_KEY_VERSION: '1', VAULT_KEY_V1: 'not-base64' });
   await assert.rejects(malformed.getWrappingKey(1), /could not be loaded/);
   assert.equal(await malformed.getWrappingKey(4), null);
-  await assert.rejects(malformed.getActiveVersion(), /not configured/);
+  const missingActiveVersion = new CloudflareSecretKeyring({ VAULT_KEY_V1: key });
+  await assert.rejects(missingActiveVersion.getActiveVersion(), /not configured/);
+  const unsupportedActiveVersion = new CloudflareSecretKeyring({ VAULT_ACTIVE_KEY_VERSION: '4', VAULT_KEY_V1: key });
+  await assert.rejects(unsupportedActiveVersion.getActiveVersion(), /not configured/);
 });
