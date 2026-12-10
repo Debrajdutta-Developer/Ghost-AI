@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { GoogleDriveBackupClient, GoogleOAuthClient } from './google-drive';
+
+const input = {
+  clientId: 'google-client-id',
+  clientSecret: 'google-client-secret',
+  code: 'authorization-code',
+  codeVerifier: 'A'.repeat(43),
+  redirectUri: 'https://ghost.example.com/oauth/google-drive/callback',
+  now: 1_000,
+};
+
+test('exchanges Google authorization code with PKCE and requires offline Drive access', async () => {
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+  const client = new GoogleOAuthClient(async (url, init) => {
+    requestUrl = String(url); requestInit = init;
+    return Response.json({
+      access_token: 'ya29-test-access-token',
+      refresh_token: '1//test-refresh-token',
+      expires_in: 3600,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      token_type: 'Bearer',
+    });
+  });
+  const result = await client.exchangeCode(input);
+  assert.equal(requestUrl, 'https://oauth2.googleapis.com/token');
+  assert.equal(requestInit?.method, 'POST');
+  assert.equal(requestInit?.redirect, 'error');
+  const body = new URLSearchParams(String(requestInit?.body));
+  assert.equal(body.get('code_verifier'), input.codeVerifier);
+  assert.equal(body.get('grant_type'), 'authorization_code');
+  assert.equal(result.refreshToken, '1//test-refresh-token');
+  assert.equal(result.accessTokenExpiresAt, new Date(3_601_000).toISOString());
+  assert.deepEqual(result.scopes, ['https://www.googleapis.com/auth/drive.file']);
+});
+
+test('rejects unsafe redirect, malformed PKCE, and missing offline refresh token', async () => {
+  let calls = 0;
+  const client = new GoogleOAuthClient(async () => {
+    calls += 1;
+    return Response.json({ access_token: 'ya29-token', expires_in: 3600, token_type: 'Bearer' });
+  });
+  await assert.rejects(client.exchangeCode({ ...input, codeVerifier: 'short' }), /PKCE verifier/);
+  await assert.rejects(client.exchangeCode({ ...input, redirectUri: 'http://ghost.example/callback' }), /HTTPS/);
+  await assert.rejects(client.exchangeCode(input), /offline refresh token/);
+  assert.equal(calls, 1);
+});
+
+test('Google refresh preserves optional rotation semantics', async () => {
+  const client = new GoogleOAuthClient(async (_url, init) => {
+    const body = new URLSearchParams(String(init?.body));
+    assert.equal(body.get('grant_type'), 'refresh_token');
+    assert.equal(body.get('refresh_token'), '1//old-refresh');
+    return Response.json({
+      access_token: 'ya29-new-access', expires_in: 3600, token_type: 'Bearer',
+    });
+  });
+  const result = await client.refreshAccessToken({
+    clientId: 'client-id', clientSecret: 'client-secret',
+    refreshToken: '1//old-refresh', now: 10_000,
+  });
+  assert.equal(result.refreshToken, null);
+  assert.equal(result.accessToken, 'ya29-new-access');
+});
+
+test('creates a Drive backup file and updates the existing app-created file', async () => {
+  const requests: Array<{ url: string; method: string; body: string }> = [];
+  let listCalls = 0;
+  const client = new GoogleDriveBackupClient(async (url, init) => {
+    const urlText = String(url);
+    const method = init?.method ?? 'GET';
+    const body = String(init?.body ?? '');
+    requests.push({ url: urlText, method, body });
+    if (urlText.startsWith('https://www.googleapis.com/drive/v3/files?')) {
+      listCalls += 1;
+      return Response.json({ files: listCalls === 1 ? [] : [{ id: 'drive-file-123', name: 'Ghost AI Cloud-Mesh Backup.json' }] });
+    }
+    if (method === 'POST') return Response.json({
+      id: 'drive-file-123', name: 'Ghost AI Cloud-Mesh Backup.json', modifiedTime: '2026-12-10T00:00:00Z',
+    });
+    return Response.json({
+      id: 'drive-file-123', name: 'Ghost AI Cloud-Mesh Backup.json', modifiedTime: '2026-12-10T00:01:00Z',
+    });
+  });
+
+  const created = await client.saveSnapshot('ya29-test-token', { schemaVersion: 1, records: [{ id: 'one' }] });
+  const updated = await client.saveSnapshot('ya29-test-token', { schemaVersion: 1, records: [{ id: 'two' }] });
+  assert.equal(created.fileId, 'drive-file-123');
+  assert.equal(updated.fileId, 'drive-file-123');
+  assert.ok(requests.some((request) => request.method === 'POST' && request.body.includes('multipart/related') === false));
+  assert.ok(requests.some((request) => request.method === 'PATCH' && request.url.includes('/files/drive-file-123?uploadType=media')));
+});
+
+test('rejects backup snapshots above one megabyte before network access', async () => {
+  let called = false;
+  const client = new GoogleDriveBackupClient(async () => {
+    called = true;
+    return Response.json({});
+  });
+  await assert.rejects(client.saveSnapshot('ya29-token', { data: 'x'.repeat(1_000_100) }), /under 1 MB/);
+  assert.equal(called, false);
+});
