@@ -5,6 +5,12 @@ import {
   type ManagedAuthVariables,
 } from './auth';
 import { PostgresCloudMeshTaskRepository } from '../db/postgres-task-repository';
+import { PostgresOAuthStateStore } from '../db/postgres-oauth-state-store';
+import { PostgresProviderGrantRepository } from '../db/postgres-provider-grant-repository';
+import { EncryptedCredentialVault } from '../security/credential-vault';
+import { CloudflareSecretKeyring, type CloudflareVaultBindings } from '../security/cloudflare-secret-keyring';
+import { OAuthPkceService } from '../security/oauth-pkce';
+import { GitHubOAuthClient } from '../providers/github-oauth';
 import type { CloudMeshProviderId } from '../core/types';
 
 export interface ControlPlaneBindings extends ManagedAuthBindings {
@@ -125,6 +131,138 @@ export function createControlPlaneApp() {
   app.get('/api/v1/me', (context) =>
     context.json({ userId: context.get('authenticatedUserId') }),
   );
+
+  app.post('/api/v1/providers/github/connect', async (context) => {
+    const env = context.env;
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    if (!connectionString || !clientId || !controlPlaneOrigin) {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'github_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/github/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let grantId: string | null = null;
+    try {
+      const grant = await grants.createPending(userId, 'github', ['read:user']);
+      grantId = grant.id;
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const stateStore = new PostgresOAuthStateStore(connectionString, vault);
+      const pkce = new OAuthPkceService(stateStore);
+      const result = await pkce.begin({
+        userId,
+        providerId: 'github',
+        grantId,
+        config: {
+          authorizationEndpoint: 'https://github.com/login/oauth/authorize',
+          clientId,
+          redirectUri: callbackUri,
+          allowedRedirectUris: [callbackUri],
+          scopes: ['read:user'],
+        },
+      });
+      return context.json({ authorizationUrl: result.authorizationUrl }, 200);
+    } catch {
+      if (grantId) await grants.revoke(userId, grantId).catch(() => false);
+      return context.json({ error: 'github_oauth_start_failed' }, 503);
+    }
+  });
+
+  app.get('/oauth/github/callback', async (context) => {
+    const env = context.env;
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    const state = context.req.query('state') ?? '';
+    const code = context.req.query('code') ?? '';
+    if (!state || state.length > 128) return context.json({ error: 'invalid_oauth_state' }, 400);
+    if (!connectionString || !clientId || !clientSecret || !controlPlaneOrigin) {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'github_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/github/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+    const stateStore = new PostgresOAuthStateStore(connectionString, vault);
+    const pkce = new OAuthPkceService(stateStore);
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let pending;
+    try {
+      pending = await pkce.consume(state);
+    } catch {
+      return context.json({ error: 'oauth_callback_rejected' }, 400);
+    }
+    if (!pending || pending.providerId !== 'github' || pending.redirectUri !== callbackUri) {
+      return context.json({ error: 'oauth_callback_rejected' }, 400);
+    }
+
+    if (context.req.query('error') || !code || code.length > 2048) {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'github_authorization_denied' }, 400);
+    }
+
+    try {
+      const github = new GitHubOAuthClient();
+      const tokens = await github.exchangeCode({
+        clientId,
+        clientSecret,
+        code,
+        codeVerifier: pending.codeVerifier,
+        redirectUri: pending.redirectUri,
+      });
+      const identity = await github.getAccountIdentity(tokens.accessToken);
+      const accessToken = await vault.encrypt(
+        { userId: pending.userId, providerId: 'github', grantId: pending.grantId },
+        tokens.accessToken,
+      );
+      const refreshToken = tokens.refreshToken
+        ? await vault.encrypt(
+            { userId: pending.userId, providerId: 'github', grantId: pending.grantId },
+            tokens.refreshToken,
+          )
+        : undefined;
+      const grant = await grants.activateWithCredentials({
+        userId: pending.userId,
+        grantId: pending.grantId,
+        expiresAt: tokens.accessTokenExpiresAt,
+        accessToken,
+        ...(refreshToken ? { refreshToken } : {}),
+      });
+      return context.json({
+        connected: true,
+        provider: 'github',
+        account: { id: identity.id, login: identity.login },
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
+    } catch {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'github_oauth_exchange_failed' }, 400);
+    }
+  });
 
   app.post('/api/v1/tasks', async (context) => {
     const repository = getTaskRepository(context);
