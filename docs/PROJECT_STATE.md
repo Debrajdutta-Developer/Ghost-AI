@@ -743,3 +743,15 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - Added independent GitHub Actions API verification for exact run ID, workflow ID, repository, event, conclusion, and head SHA.
 - Added tests for valid and invalid signatures, mismatched SHA, failed/non-push runs, API mismatches, and API errors.
 - This module is not yet connected to a webhook endpoint, expected-run database table, GitHub App token issuer, or deployment controller. A webhook cannot trigger deployment at this stage.
+
+
+## 2026-12-10 — Encrypted durable OAuth state storage (PR #14)
+
+- Corrected the Cloudflare vault keyring test: an absent versioned binding returns `null` (fail closed), while malformed key material and missing/unsupported active versions reject.
+- Added migration `003_oauth_state_store.sql` with a digest-keyed OAuth pending-state table, RLS owner policy, expiry index, and narrowly scoped SECURITY DEFINER atomic consume function.
+- Added `PostgresOAuthStateStore`. It stores only the SHA-256 state digest and envelope-encrypted PKCE verifier; encryption is bound to user, provider, and state digest. Callback consumption uses one atomic delete-returning operation, preventing replay under concurrent callbacks.
+- Added PostgreSQL integration tests for concurrent one-time consumption and expiry. Registered migration 003 and added the test to CI.
+- Security design: the consume function uses a fixed search path and accepts only a 43-character base64url digest. The OAuth table is RLS-enabled but not FORCE-RLS so the migration/function owner can execute the narrowly scoped definer operation; application inserts still use transaction-local owner identity and RLS.
+- Documentation: `docs/cloud-mesh/OAUTH_STATE_STORE.md`.
+- The store is not wired into Worker routes. Provider token exchange, refresh rotation, revocation, Hyperdrive/keyring runtime wiring, and end-to-end provider tests remain unfinished.
+- No production Neon `main` migration, production secret provisioning, PR merge, or deployment occurred. CI must be checked against the latest branch head before claiming success.
