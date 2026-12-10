@@ -200,6 +200,9 @@ jobs:
       - name: Run Cloud-Mesh PostgreSQL idempotency and RLS integration test
         run: npx tsx --test src/cloud-mesh/db/postgres-idempotency-ledger.integration.test.ts
 
+      - name: Run Cloud-Mesh PostgreSQL task repository integration test
+        run: npx tsx --test src/cloud-mesh/db/postgres-task-repository.integration.test.ts
+
       - name: Create a PostgreSQL 16 custom-format backup
         run: |
           docker run --rm --network host -e PGPASSWORD=postgres postgres:16 \
