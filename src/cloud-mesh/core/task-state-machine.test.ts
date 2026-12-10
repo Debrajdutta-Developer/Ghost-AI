@@ -14,7 +14,16 @@ const task: CloudMeshTask = {
 
 test('requires approval before queueing and records approval time', () => {
   const awaiting = transitionCloudMeshTask(task, 'awaiting_approval', '2026-12-10T00:01:00.000Z');
-  const approved = transitionCloudMeshTask(awaiting, 'approved', '2026-12-10T00:02:00.000Z');
+  assert.throws(
+    () => transitionCloudMeshTask(awaiting, 'approved', '2026-12-10T00:02:00.000Z'),
+    /Explicit user approval/,
+  );
+  const approved = transitionCloudMeshTask(
+    awaiting,
+    'approved',
+    '2026-12-10T00:02:00.000Z',
+    { approvalGranted: true },
+  );
   const queued = transitionCloudMeshTask(approved, 'queued', '2026-12-10T00:03:00.000Z');
   assert.equal(approved.approvedAt, '2026-12-10T00:02:00.000Z');
   assert.equal(queued.status, 'queued');
