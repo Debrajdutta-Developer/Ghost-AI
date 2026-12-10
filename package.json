@@ -19,7 +19,9 @@
     "db:preflight:approval": "tsx scripts/verify-approval-db.ts",
     "db:migrate:source-snapshots": "tsx scripts/migrate-source-snapshots.ts",
     "db:purge:source-snapshots": "tsx scripts/purge-source-snapshots.ts",
-    "benchmark:semantic-evidence": "tsx scripts/run-semantic-evidence-benchmark.ts"
+    "benchmark:semantic-evidence": "tsx scripts/run-semantic-evidence-benchmark.ts",
+    "dev:cloud-mesh": "wrangler dev --config src/cloud-mesh/worker/wrangler.toml",
+    "test:cloud-mesh": "tsx --test src/cloud-mesh/worker/app.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -32,7 +34,8 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "hono": "^4.11.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -43,6 +46,7 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/pg": "^8.15.5"
+    "@types/pg": "^8.15.5",
+    "wrangler": "^4.56.0"
   }
 }
