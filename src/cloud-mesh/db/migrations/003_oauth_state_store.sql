@@ -18,7 +18,6 @@ CREATE INDEX IF NOT EXISTS oauth_pending_states_expiry_idx
   ON cloud_mesh.oauth_pending_states (expires_at);
 
 ALTER TABLE cloud_mesh.oauth_pending_states ENABLE ROW LEVEL SECURITY;
-ALTER TABLE cloud_mesh.oauth_pending_states FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS oauth_pending_states_owner_policy ON cloud_mesh.oauth_pending_states;
 CREATE POLICY oauth_pending_states_owner_policy ON cloud_mesh.oauth_pending_states
