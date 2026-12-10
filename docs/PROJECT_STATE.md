@@ -727,3 +727,14 @@ A dedicated architecture and continuity folder has been added:
 - `IMPLEMENTATION_LOG.md`
 
 Read `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md` before any future Cloud-Mesh work. The dossier records the verified GitHub, Render, and Neon baseline as of 2026-12-10. Cloud-Mesh runtime implementation has not started. No production code, Render configuration, or Neon schema was changed during this inspection/documentation task. PR #8 remains open/draft and has a failing unit/API test; see the dossier's CURRENT_STATE.md.
+
+
+## 2026-12-10 — Personal Cloud-Mesh AI-OS revised architecture v1.1
+
+The Cloud-Mesh dossier now has authoritative v1.1 documents under `docs/personal-cloud-mesh-ai-os/`:
+- `REVISED_ARCHITECTURE_V1.1.md`
+- `DECISIONS_V1.1.md`
+- `ROADMAP_V1.1.md`
+- `MVP_ACCEPTANCE_V1.1.md`
+
+Read `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md` before future work. The v1.1 plan requires GitHub webhook + independent GitHub API verification, Better Auth lifecycle testing on a disposable Neon branch, protected deployment secrets, server-side /admin RBAC, idempotency, quota-aware consent-preserving fallback, verified-release rollback, and checksum-verified secret-free Drive backup. The existing Render/Neon production setup remains unchanged. PR #9 is still a draft; its latest known CI failure is the same pre-existing fetch-count test failure documented in CURRENT_STATE.md.
