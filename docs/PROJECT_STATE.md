@@ -2,7 +2,7 @@
 
 > This file is the durable hand-off record for every ChatGPT / coding-agent session. Read it before planning or changing code, and update it after every completed task.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-10
 Repository: https://github.com/Debrajdutta-Developer/Ghost-AI
 Default branch: main
 Latest observed main commit before this continuity update: 666ff636f209d5ee273d022d21962683fe59cedf
@@ -712,3 +712,18 @@ Implemented in this increment:
 - Gemini structured response schema and FreeModel response mapping expose the new fields; provider test fixture asserts them.
 
 CI was triggered by the code commits. Check the latest run before claiming success. This increment does not implement live source retrieval, sandbox execution, formal proof verification, durable research memory, or a trained generative model. The OS prototype/design track is not being advanced during the AI-first phase.
+
+
+## 2026-12-10 — Personal Cloud-Mesh AI-OS dossier
+
+A dedicated architecture and continuity folder has been added:
+- `docs/personal-cloud-mesh-ai-os/README.md`
+- `CURRENT_STATE.md`
+- `ARCHITECTURE.md`
+- `DECISIONS.md`
+- `ROADMAP.md`
+- `MVP_ACCEPTANCE.md`
+- `AI_HANDOFF.md`
+- `IMPLEMENTATION_LOG.md`
+
+Read `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md` before any future Cloud-Mesh work. The dossier records the verified GitHub, Render, and Neon baseline as of 2026-12-10. Cloud-Mesh runtime implementation has not started. No production code, Render configuration, or Neon schema was changed during this inspection/documentation task. PR #8 remains open/draft and has a failing unit/API test; see the dossier's CURRENT_STATE.md.
