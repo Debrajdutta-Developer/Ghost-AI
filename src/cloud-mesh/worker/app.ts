@@ -164,6 +164,8 @@ export function createControlPlaneApp() {
     const userId = context.get('authenticatedUserId');
     const gateRuns = new PostgresSecurityGateRepository(connectionString);
     let run;
+    let dispatchLease: string | null = null;
+    let tokenForCleanup: string | null = null;
     const dispatchRef = 'ghost-security-gate-' + idempotencyKey;
     try {
       run = await gateRuns.createDispatch({
@@ -173,8 +175,11 @@ export function createControlPlaneApp() {
         return context.json({ accepted: true, gateRun: { id: run.id, status: run.status, headSha: run.headSha } }, 200);
       }
       if (run.status === 'dispatch_failed') return context.json({ error: 'dispatch_previously_failed', gateRunId: run.id }, 409);
+      dispatchLease = await gateRuns.acquireDispatchLease(userId, run.id);
+      if (!dispatchLease) return context.json({ error: 'security_gate_dispatch_already_running' }, 409);
 
       const token = await new GitHubAppInstallationTokenProvider(env).getToken();
+      tokenForCleanup = token;
       const [owner, name] = repository.split('/');
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(name);
       const commitResponse = await fetch(apiBase + '/commits/' + encodeURIComponent(commitSha), {
@@ -213,10 +218,22 @@ export function createControlPlaneApp() {
         redirect: 'error',
       });
       if (!dispatchResponse.ok) throw new Error('GitHub Actions workflow dispatch failed.');
-      await gateRuns.markDispatch(userId, run.id, true);
+      if (!await gateRuns.markDispatch(userId, run.id, dispatchLease, true)) {
+        throw new Error('Security gate dispatch lease was lost before commit.');
+      }
       return context.json({ accepted: true, gateRun: { id: run.id, status: 'dispatched', headSha: commitSha } }, 202);
     } catch {
-      if (run?.id) await gateRuns.markDispatch(userId, run.id, false).catch(() => false);
+      if (run?.id && dispatchLease) {
+        await gateRuns.markDispatch(userId, run.id, dispatchLease, false).catch(() => false);
+        if (tokenForCleanup) {
+          const [owner, name] = repository.split('/');
+          await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(name) +
+            '/git/refs/heads/' + dispatchRef, {
+            method: 'DELETE', headers: { Authorization: 'Bearer ' + tokenForCleanup,
+              Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, redirect: 'error',
+          }).catch(() => undefined);
+        }
+      }
       return context.json({ error: 'security_gate_dispatch_failed' }, 502);
     }
   });
