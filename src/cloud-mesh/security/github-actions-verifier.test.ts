@@ -128,7 +128,7 @@ test('rejects unsuccessful or non-push workflow runs', async () => {
   });
 
   assert.deepEqual(failed, { ok: false, reason: 'run_not_successful' });
-  assert.deepEqual(prRun, { ok: false, reason: 'run_not_successful' });
+  assert.deepEqual(prRun, { ok: false, reason: 'webhook_mismatch' });
 });
 
 test('independently verifies exact run, workflow, repository, event, conclusion, and SHA via GitHub API', async () => {
