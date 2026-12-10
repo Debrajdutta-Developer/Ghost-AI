@@ -38,6 +38,8 @@ This log is append-only in spirit: add a new dated entry; do not rewrite history
 - Secrets: no secret values were read, changed, or recorded.
 
 ### Verification
-- Documentation paths are committed to a feature branch.
+- Documentation paths are committed to branch `docs/personal-cloud-mesh-ai-os`.
+- Documentation PR: [#9](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/9), open and draft.
+- PR head commit after the initial dossier and project-state update: `559f42707d6d6c2a4682fa3ecc2201e79441ab18` (the implementation-log link update itself creates a newer commit).
 - No application tests were run because application code was not changed.
-- This entry must be updated with the final commit and PR link after the documentation PR is opened.
+- No Render or Neon changes were made.
