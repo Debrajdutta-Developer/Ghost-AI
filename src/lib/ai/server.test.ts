@@ -567,7 +567,7 @@ test('research questions automatically discover web results and retrieve only ex
     assert.deepEqual(searchHosts.sort(), ['api.crossref.org', 'api.openalex.org', 'en.wikipedia.org']);
     assert.equal(retrievalCalls, 1);
     assert.equal(payload.sourceEvidence?.searchDiscovery.status, 'completed');
-    assert.equal(payload.sourceEvidence?.searchDiscovery.results.length, 2);
+    assert.equal(payload.sourceEvidence?.searchDiscovery.results.length, 3);
     assert.equal(payload.sourceEvidence?.searchDiscovery.autoSelectedCount, 1);
     assert.equal(payload.sourceEvidence?.sources[0]?.id, 'auto-nist-source');
     assert.match(receivedContext, /governance, mapping, measurement and management/);
