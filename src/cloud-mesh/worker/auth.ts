@@ -38,7 +38,7 @@ function getRemoteKeySet(url: URL): JWTVerifyGetKey {
 export function createManagedAuthMiddleware(options: MiddlewareOptions = {}) {
   return createMiddleware<ManagedAuthEnvironment>(async (context, next) => {
     const authorization = context.req.header('Authorization') ?? '';
-    const match = authorization.match(/^Bearer ([^\s]+)$/i);
+    const match = authorization.match(/^Bearer ([^\\s]+)$/i);
 
     if (!match || match[1].length > 8192) {
       return context.json({ error: 'unauthorized' }, 401);
@@ -70,6 +70,7 @@ export function createManagedAuthMiddleware(options: MiddlewareOptions = {}) {
       return context.json({ error: 'authentication_unavailable' }, 503);
     }
 
+    let userId: string;
     try {
       const { payload } = await jwtVerify(match[1], keySet, {
         issuer,
@@ -79,12 +80,12 @@ export function createManagedAuthMiddleware(options: MiddlewareOptions = {}) {
       if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
         return context.json({ error: 'unauthorized' }, 401);
       }
-
-      context.set('authenticatedUserId', payload.sub);
-      await next();
-      return;
+      userId = payload.sub;
     } catch {
       return context.json({ error: 'unauthorized' }, 401);
     }
+
+    context.set('authenticatedUserId', userId);
+    await next();
   });
 }
