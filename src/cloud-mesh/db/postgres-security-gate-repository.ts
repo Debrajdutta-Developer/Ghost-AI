@@ -8,12 +8,13 @@ export interface SecurityGateRun {
   runId: number | null;
   headSha: string;
   eventName: 'workflow_dispatch';
+  dispatchRef: string;
   status: 'dispatching' | 'dispatch_failed' | 'dispatched' | 'requested' | 'verified' | 'failed';
 }
 
 type Row = {
-  id: string; user_id: string; repository: string; workflow_id: string | number; dispatch_ref?: string;
-  run_id: string | number | null; head_sha: string; event_name: 'workflow_dispatch'; status: SecurityGateRun['status'];
+  id: string; user_id: string; repository: string; workflow_id: string | number;
+  run_id: string | number | null; head_sha: string; event_name: 'workflow_dispatch'; dispatch_ref: string; status: SecurityGateRun['status'];
 };
 type QueryResult<T> = { rows: T[] };
 interface PgClientLike {
@@ -26,7 +27,7 @@ type ClientFactory = (connectionString: string) => PgClientLike;
 const toRun = (row: Row): SecurityGateRun => ({
   id: row.id, userId: row.user_id, repository: row.repository,
   workflowId: Number(row.workflow_id), runId: row.run_id === null ? null : Number(row.run_id),
-  headSha: row.head_sha, eventName: row.event_name, status: row.status,
+  headSha: row.head_sha, eventName: row.event_name, status: row.status, dispatchRef: row.dispatch_ref,
 });
 
 /** Owner-scoped dispatch records plus narrowly scoped SECURITY DEFINER webhook operations. */
@@ -69,14 +70,30 @@ export class PostgresSecurityGateRepository {
     });
   }
 
-  async markDispatch(userId: string, id: string, dispatched: boolean): Promise<boolean> {
+  async acquireDispatchLease(userId: string, id: string): Promise<string | null> {
+    return this.transaction(userId, async (client) => {
+      const result = await client.query<{ dispatch_lock_token: string }>(
+        `UPDATE cloud_mesh.security_gate_runs
+         SET dispatch_lock_token = gen_random_uuid(),
+             dispatch_lock_expires_at = now() + interval '120 seconds',
+             updated_at = now()
+         WHERE id = $1 AND user_id = $2 AND status = 'dispatching'
+           AND (dispatch_lock_token IS NULL OR dispatch_lock_expires_at <= now())
+         RETURNING dispatch_lock_token::text`,
+        [id, userId],
+      );
+      return result.rows[0]?.dispatch_lock_token ?? null;
+    });
+  }
+
+  async markDispatch(userId: string, id: string, lockToken: string, dispatched: boolean): Promise<boolean> {
     return this.transaction(userId, async (client) => {
       const result = await client.query(
         `UPDATE cloud_mesh.security_gate_runs
-         SET status = $3, updated_at = now()
-         WHERE id = $1 AND user_id = $2 AND status = 'dispatching'
+         SET status = $4, dispatch_lock_token = NULL, dispatch_lock_expires_at = NULL, updated_at = now()
+         WHERE id = $1 AND user_id = $2 AND status = 'dispatching' AND dispatch_lock_token = $3::uuid
          RETURNING id`,
-        [id, userId, dispatched ? 'dispatched' : 'dispatch_failed'],
+        [id, userId, lockToken, dispatched ? 'dispatched' : 'dispatch_failed'],
       );
       return result.rows.length === 1;
     });

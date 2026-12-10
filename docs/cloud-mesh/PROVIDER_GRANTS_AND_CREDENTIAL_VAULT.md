@@ -1,6 +1,6 @@
 # Provider Grants and Encrypted Credential Vault
 
-**Status:** Cryptographic primitive and isolated database migration are implemented in this PR. OAuth consent flows, provider API clients, key provisioning, and production persistence adapters are not yet complete.
+**Status:** Encrypted credential vault, Cloudflare secret keyring adapter, owner-scoped grant/credential repository, GitHub and Google OAuth Worker flows, and provider refresh/revocation paths are implemented in the draft PR chain. Production secrets and disposable OAuth end-to-end validation remain outstanding.
 
 ## Trust boundaries
 

@@ -144,6 +144,34 @@ export class GitHubOAuthClient {
     };
   }
 
+  async revokeGrant(input: {
+    clientId: string;
+    clientSecret: string;
+    accessToken: string;
+  }): Promise<void> {
+    const clientId = requiredSecret(input.clientId, 'client ID', 512);
+    const clientSecret = requiredSecret(input.clientSecret, 'client secret');
+    const accessToken = requiredSecret(input.accessToken, 'access token');
+    const basic = btoa(clientId + ':' + clientSecret);
+    const response = await this.fetcher(
+      'https://api.github.com/applications/' + encodeURIComponent(clientId) + '/grant',
+      {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Basic ' + basic,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json',
+          'User-Agent': 'Ghost-AI-Cloud-Mesh',
+        },
+        body: JSON.stringify({ access_token: accessToken }),
+        redirect: 'error',
+      },
+    );
+    if (!response.ok && response.status !== 404) {
+      throw new Error('GitHub OAuth grant revocation failed.');
+    }
+  }
   async getAccountIdentity(accessToken: string): Promise<GitHubAccountIdentity> {
     const token = requiredSecret(accessToken, 'access token');
     const response = await this.fetcher('https://api.github.com/user', {

@@ -2,6 +2,7 @@ export interface OAuthPendingAuthorization {
   stateHash: string;
   userId: string;
   providerId: 'github' | 'cloudflare' | 'google-drive' | 'neon';
+  grantId: string;
   redirectUri: string;
   codeVerifier: string;
   nonce: string;
@@ -19,6 +20,7 @@ export interface OAuthProviderConfig {
   redirectUri: string;
   allowedRedirectUris: string[];
   scopes: string[];
+  authorizationParams?: Record<string, string>;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -55,10 +57,12 @@ export class OAuthPkceService {
   async begin(input: {
     userId: string;
     providerId: OAuthPendingAuthorization['providerId'];
+    grantId: string;
     config: OAuthProviderConfig;
     now?: number;
   }): Promise<{ authorizationUrl: string }> {
     if (!input.userId.trim() || input.userId.length > 256) throw new Error('A valid user ID is required.');
+    if (!input.grantId.trim() || input.grantId.length > 128) throw new Error('A valid pending grant ID is required.');
     const endpoint = validateHttpsUrl(input.config.authorizationEndpoint);
     const redirect = validateHttpsUrl(input.config.redirectUri);
     const allowed = input.config.allowedRedirectUris.map((uri) => validateHttpsUrl(uri).toString());
@@ -76,7 +80,7 @@ export class OAuthPkceService {
     const now = input.now ?? Date.now();
     await this.store.put({
       stateHash, userId: input.userId, providerId: input.providerId,
-      redirectUri: redirect.toString(), codeVerifier, nonce,
+      grantId: input.grantId, redirectUri: redirect.toString(), codeVerifier, nonce,
       expiresAt: now + this.ttlSeconds * 1000,
     });
 
@@ -88,6 +92,17 @@ export class OAuthPkceService {
     endpoint.searchParams.set('nonce', nonce);
     endpoint.searchParams.set('code_challenge', challenge);
     endpoint.searchParams.set('code_challenge_method', 'S256');
+    const reserved = new Set([
+      'response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'nonce',
+      'code_challenge', 'code_challenge_method',
+    ]);
+    for (const [name, value] of Object.entries(input.config.authorizationParams ?? {})) {
+      if (!/^[a-z_]{1,40}$/.test(name) || reserved.has(name) ||
+          typeof value !== 'string' || !value.trim() || value.length > 256) {
+        throw new Error('Invalid provider-specific OAuth authorization parameter.');
+      }
+      endpoint.searchParams.set(name, value);
+    }
     return { authorizationUrl: endpoint.toString() };
   }
 
@@ -95,7 +110,7 @@ export class OAuthPkceService {
     if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return null;
     const stateHash = base64Url(await sha256(state));
     const record = await this.store.consume(stateHash, now);
-    if (!record || record.expiresAt <= now) return null;
+    if (!record || record.expiresAt <= now || !record.grantId) return null;
     return record;
   }
 }

@@ -5,10 +5,29 @@ import {
   type ManagedAuthVariables,
 } from './auth';
 import { PostgresCloudMeshTaskRepository } from '../db/postgres-task-repository';
+import { PostgresOAuthStateStore } from '../db/postgres-oauth-state-store';
+import { PostgresProviderGrantRepository } from '../db/postgres-provider-grant-repository';
+import { EncryptedCredentialVault } from '../security/credential-vault';
+import { CloudflareSecretKeyring, type CloudflareVaultBindings } from '../security/cloudflare-secret-keyring';
+import { OAuthPkceService } from '../security/oauth-pkce';
+import { GitHubOAuthClient } from '../providers/github-oauth';
+import { GoogleOAuthClient, GoogleDriveBackupClient } from '../providers/google-drive';
+import { GitHubAppInstallationTokenProvider, type GitHubAppTokenBindings } from '../providers/github-app-token';
+import { PostgresSecurityGateRepository } from '../db/postgres-security-gate-repository';
+import { verifyGitHubActionsWebhook, verifyGitHubWebhookSignature, verifyGitHubActionsRunWithApi } from '../security/github-actions-verifier';
 import type { CloudMeshProviderId } from '../core/types';
 
-export interface ControlPlaneBindings extends ManagedAuthBindings {
+export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings, GitHubAppTokenBindings {
   APP_ORIGIN?: string;
+  CONTROL_PLANE_ORIGIN?: string;
+  GITHUB_OAUTH_CLIENT_ID?: string;
+  GITHUB_OAUTH_CLIENT_SECRET?: string;
+  GHOST_GITHUB_REPOSITORY?: string;
+  GITHUB_SECURITY_GATE_WORKFLOW_ID?: string;
+  GITHUB_SECURITY_GATE_REF?: string;
+  GITHUB_WEBHOOK_SECRET?: string;
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
   HYPERDRIVE?: { connectionString: string };
 }
 
@@ -126,6 +145,632 @@ export function createControlPlaneApp() {
     context.json({ userId: context.get('authenticatedUserId') }),
   );
 
+  app.post('/api/v1/security-gates/dispatch', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const repository = env.GHOST_GITHUB_REPOSITORY;
+    const workflowId = Number(env.GITHUB_SECURITY_GATE_WORKFLOW_ID);
+    if (!connectionString || !repository || !Number.isSafeInteger(workflowId) || workflowId <= 0 ||
+        !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ) {
+      return context.json({ error: 'security_gate_unavailable' }, 503);
+    }
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    const commitSha = typeof body.value.commitSha === 'string' ? body.value.commitSha.toLowerCase() : '';
+    const idempotencyKey = typeof body.value.idempotencyKey === 'string' ? body.value.idempotencyKey : '';
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_approval_required' }, 400);
+    if (!/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(commitSha) ||
+        !/^[A-Za-z0-9_-]{16,80}$/.test(idempotencyKey)) {
+      return context.json({ error: 'invalid_security_gate_request' }, 400);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    const gateRuns = new PostgresSecurityGateRepository(connectionString);
+    let run;
+    let dispatchLease: string | null = null;
+    let tokenForCleanup: string | null = null;
+    const dispatchDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(userId + ':' + idempotencyKey));
+    const dispatchSuffix = Array.from(new Uint8Array(dispatchDigest).slice(0, 16))
+      .map((value) => value.toString(16).padStart(2, '0')).join('');
+    const dispatchRef = 'ghost-security-gate-' + dispatchSuffix;
+    try {
+      run = await gateRuns.createDispatch({
+        userId, idempotencyKey, repository, workflowId, dispatchRef, headSha: commitSha,
+      });
+      if (run.status === 'dispatched' || run.status === 'requested' || run.status === 'verified') {
+        return context.json({ accepted: true, gateRun: { id: run.id, status: run.status, headSha: run.headSha } }, 200);
+      }
+      if (run.status === 'dispatch_failed') return context.json({ error: 'dispatch_previously_failed', gateRunId: run.id }, 409);
+      dispatchLease = await gateRuns.acquireDispatchLease(userId, run.id);
+      if (!dispatchLease) return context.json({ error: 'security_gate_dispatch_already_running' }, 409);
+
+      const token = await new GitHubAppInstallationTokenProvider(env).getToken();
+      tokenForCleanup = token;
+      const [owner, name] = repository.split('/');
+      const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(name);
+      const commitResponse = await fetch(apiBase + '/commits/' + encodeURIComponent(commitSha), {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        redirect: 'error',
+      });
+      if (!commitResponse.ok) throw new Error('Requested commit is not available in the configured repository.');
+      const commit = await commitResponse.json() as { sha?: unknown };
+      if (typeof commit.sha !== 'string' || commit.sha.toLowerCase() !== commitSha) {
+        throw new Error('GitHub returned a different commit than the approved SHA.');
+      }
+      const refResponse = await fetch(apiBase + '/git/refs', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'refs/heads/' + dispatchRef, sha: commitSha }),
+        redirect: 'error',
+      });
+      if (!refResponse.ok) {
+        const existingRef = await fetch(apiBase + '/git/ref/heads/' + dispatchRef, {
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28' },
+          redirect: 'error',
+        });
+        if (!existingRef.ok) throw new Error('Could not create the exact-SHA security gate ref.');
+        const refData = await existingRef.json() as { object?: { sha?: unknown } };
+        if (typeof refData.object?.sha !== 'string' || refData.object.sha.toLowerCase() !== commitSha) {
+          throw new Error('Existing security gate ref points to a different commit.');
+        }
+      }
+      const dispatchResponse = await fetch(apiBase + '/actions/workflows/' + workflowId + '/dispatches', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: dispatchRef, inputs: { commit_sha: commitSha, gate_id: run.id } }),
+        redirect: 'error',
+      });
+      if (!dispatchResponse.ok) throw new Error('GitHub Actions workflow dispatch failed.');
+      if (!await gateRuns.markDispatch(userId, run.id, dispatchLease, true)) {
+        throw new Error('Security gate dispatch lease was lost before commit.');
+      }
+      return context.json({ accepted: true, gateRun: { id: run.id, status: 'dispatched', headSha: commitSha } }, 202);
+    } catch {
+      if (run?.id && dispatchLease) {
+        await gateRuns.markDispatch(userId, run.id, dispatchLease, false).catch(() => false);
+        if (tokenForCleanup) {
+          const [owner, name] = repository.split('/');
+          await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(name) +
+            '/git/refs/heads/' + dispatchRef, {
+            method: 'DELETE', headers: { Authorization: 'Bearer ' + tokenForCleanup,
+              Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, redirect: 'error',
+          }).catch(() => undefined);
+        }
+      }
+      return context.json({ error: 'security_gate_dispatch_failed' }, 502);
+    }
+  });
+
+  app.post('/webhooks/github/actions', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const webhookSecret = env.GITHUB_WEBHOOK_SECRET;
+    if (!connectionString || !webhookSecret) return context.json({ error: 'webhook_unavailable' }, 503);
+    const rawBody = await context.req.text();
+    const signature = context.req.header('x-hub-signature-256') ?? '';
+    if (!await verifyGitHubWebhookSignature({ rawBody, signature, secret: webhookSecret })) {
+      return context.json({ error: 'invalid_webhook_signature' }, 401);
+    }
+
+    let payload: {
+      action?: unknown;
+      repository?: { full_name?: unknown };
+      workflow_run?: { id?: unknown; workflow_id?: unknown; head_sha?: unknown; event?: unknown; status?: unknown; conclusion?: unknown };
+    };
+    try { payload = JSON.parse(rawBody) as typeof payload; }
+    catch { return context.json({ error: 'invalid_webhook_payload' }, 400); }
+
+    const eventName = context.req.header('x-github-event') ?? '';
+    const repository = payload.repository?.full_name;
+    const workflow = payload.workflow_run;
+    if (eventName !== 'workflow_run' || typeof repository !== 'string' ||
+        typeof workflow?.id !== 'number' || !Number.isSafeInteger(workflow.id) ||
+        typeof workflow.workflow_id !== 'number' || !Number.isSafeInteger(workflow.workflow_id) ||
+        typeof workflow.head_sha !== 'string' || !/^[a-f0-9]{40}([a-f0-9]{24})?$/i.test(workflow.head_sha) ||
+        workflow.event !== 'workflow_dispatch') {
+      return context.json({ error: 'unmatched_workflow_event' }, 400);
+    }
+
+    const gateRuns = new PostgresSecurityGateRepository(connectionString);
+    const bound = await gateRuns.bindRunFromWebhook({
+      repository, workflowId: workflow.workflow_id, headSha: workflow.head_sha,
+      runId: workflow.id,
+    }).catch(() => null);
+    if (!bound) return context.json({ error: 'no_matching_expected_run' }, 404);
+    if (payload.action !== 'completed') {
+      return context.json({ accepted: true, status: 'run_correlated' }, 202);
+    }
+
+    const expected = {
+      repository: bound.repository, workflowId: bound.workflowId,
+      runId: bound.runId!, headSha: bound.headSha, event: bound.eventName,
+    };
+    const webhook = await verifyGitHubActionsWebhook({
+      rawBody, signature, eventName, secret: webhookSecret, expected,
+    });
+    if (!webhook.ok && webhook.reason !== 'run_not_successful') {
+      await gateRuns.recordVerification(workflow.id, false, 'failure', webhook.reason).catch(() => false);
+      return context.json({ verified: false, reason: webhook.reason }, 202);
+    }
+
+    try {
+      const token = await new GitHubAppInstallationTokenProvider(env).getToken();
+      const api = await verifyGitHubActionsRunWithApi({ expected, token });
+      if (!api.ok && api.reason === 'github_api_unavailable') {
+        return context.json({ verified: false, reason: api.reason }, 503);
+      }
+
+      const success = webhook.ok && api.ok;
+      const confirmedFailure = !webhook.ok && webhook.reason === 'run_not_successful' &&
+        !api.ok && api.reason === 'run_not_successful';
+      const reason = success ? 'verified' : confirmedFailure ? 'run_not_successful' : 'webhook_api_disagreement';
+      await gateRuns.recordVerification(workflow.id, success, success ? 'success' : 'failure',
+        success ? 'verified' : reason);
+
+      if (success || confirmedFailure) {
+        await fetch('https://api.github.com/repos/' + encodeURIComponent(bound.repository.split('/')[0]) +
+          '/' + encodeURIComponent(bound.repository.split('/')[1]) + '/git/refs/heads/' + bound.dispatchRef, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28' },
+          redirect: 'error',
+        }).catch(() => undefined);
+      }
+      return context.json({ verified: success, reason }, success ? 200 : 202);
+    } catch {
+      return context.json({ verified: false, reason: 'github_api_unavailable' }, 503);
+    }
+  });
+
+  app.post('/api/v1/providers/google-drive/connect', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    if (!connectionString || !clientId || !controlPlaneOrigin) {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/google-drive/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let grantId: string | null = null;
+    try {
+      const grant = await grants.createPending(userId, 'google-drive', ['https://www.googleapis.com/auth/drive.file']);
+      grantId = grant.id;
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const stateStore = new PostgresOAuthStateStore(connectionString, vault);
+      const pkce = new OAuthPkceService(stateStore);
+      const result = await pkce.begin({
+        userId, providerId: 'google-drive', grantId,
+        config: {
+          authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+          clientId, redirectUri: callbackUri, allowedRedirectUris: [callbackUri],
+          scopes: ['https://www.googleapis.com/auth/drive.file'],
+          authorizationParams: { access_type: 'offline', prompt: 'consent' },
+        },
+      });
+      return context.json({ authorizationUrl: result.authorizationUrl }, 200);
+    } catch {
+      if (grantId) await grants.revoke(userId, grantId).catch(() => false);
+      return context.json({ error: 'google_drive_oauth_start_failed' }, 503);
+    }
+  });
+
+  app.get('/oauth/google-drive/callback', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    const state = context.req.query('state') ?? '';
+    const code = context.req.query('code') ?? '';
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return context.json({ error: 'invalid_oauth_state' }, 400);
+    if (!connectionString || !clientId || !clientSecret || !controlPlaneOrigin) {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/google-drive/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+    const pkce = new OAuthPkceService(new PostgresOAuthStateStore(connectionString, vault));
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let pending;
+    try { pending = await pkce.consume(state); }
+    catch { return context.json({ error: 'oauth_callback_rejected' }, 400); }
+    if (!pending || pending.providerId !== 'google-drive' || pending.redirectUri !== callbackUri) {
+      return context.json({ error: 'oauth_callback_rejected' }, 400);
+    }
+    if (context.req.query('error') || !code || code.length > 2048) {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'google_drive_authorization_denied' }, 400);
+    }
+    try {
+      const tokens = await new GoogleOAuthClient().exchangeCode({
+        clientId, clientSecret, code, codeVerifier: pending.codeVerifier, redirectUri: pending.redirectUri,
+      });
+      if (!tokens.scopes.includes('https://www.googleapis.com/auth/drive.file') || !tokens.refreshToken) {
+        throw new Error('Google did not grant the required Drive file scope and offline refresh token.');
+      }
+      const contextInfo = { userId: pending.userId, providerId: 'google-drive' as const, grantId: pending.grantId };
+      const accessToken = await vault.encrypt(contextInfo, tokens.accessToken);
+      const refreshToken = await vault.encrypt(contextInfo, tokens.refreshToken);
+      const grant = await grants.activateWithCredentials({
+        userId: pending.userId, grantId: pending.grantId,
+        expiresAt: tokens.accessTokenExpiresAt, accessToken, refreshToken,
+      });
+      return context.json({
+        connected: true, provider: 'google-drive',
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
+    } catch {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'google_drive_oauth_exchange_failed' }, 400);
+    }
+  });
+
+  app.post('/api/v1/providers/google-drive/:grantId/disconnect', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== 'google-drive') return context.json({ error: 'grant_not_found' }, 404);
+      const refreshEnvelope = await grants.getCredential(userId, grantId, 'refresh_token');
+      const accessEnvelope = refreshEnvelope ? null : await grants.getCredential(userId, grantId, 'access_token');
+      const envelope = refreshEnvelope ?? accessEnvelope;
+      if (envelope) {
+        const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+        const token = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, envelope);
+        await new GoogleOAuthClient().revokeToken(token);
+      }
+      const revoked = await grants.revoke(userId, grantId);
+      return context.json({ disconnected: revoked || grant.status === 'revoked', provider: 'google-drive' }, 200);
+    } catch {
+      return context.json({ error: 'google_drive_disconnect_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/google-drive/:grantId/refresh', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET;
+    if (!connectionString || !clientId || !clientSecret) {
+      return context.json({ error: 'google_drive_refresh_unavailable' }, 503);
+    }
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let lease: { lockToken: string; refreshToken: import('../security/credential-vault').EncryptedCredential } | null = null;
+    try {
+      lease = await grants.acquireRefreshLease(userId, grantId);
+      if (!lease) return context.json({ error: 'refresh_unavailable_or_already_running' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const refreshToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, lease.refreshToken);
+      const tokens = await new GoogleOAuthClient().refreshAccessToken({ clientId, clientSecret, refreshToken });
+      const nextRefreshToken = tokens.refreshToken ?? refreshToken;
+      const accessEnvelope = await vault.encrypt({ userId, providerId: 'google-drive', grantId }, tokens.accessToken);
+      const refreshEnvelope = await vault.encrypt({ userId, providerId: 'google-drive', grantId }, nextRefreshToken);
+      const grant = await grants.completeRefresh({
+        userId, grantId, lockToken: lease.lockToken, expiresAt: tokens.accessTokenExpiresAt,
+        accessToken: accessEnvelope, refreshToken: refreshEnvelope,
+      });
+      return context.json({ refreshed: true, provider: 'google-drive',
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt } }, 200);
+    } catch {
+      if (lease) await grants.releaseRefreshLease(userId, grantId, lease.lockToken).catch(() => false);
+      return context.json({ error: 'google_drive_refresh_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/backups/google-drive', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    const grantId = typeof body.value.grantId === 'string' ? body.value.grantId : '';
+    const snapshot = body.value.snapshot;
+    if (!grantId || !snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      return context.json({ error: 'invalid_backup_request' }, 400);
+    }
+    const serialized = JSON.stringify(snapshot);
+    if (!serialized || new TextEncoder().encode(serialized).byteLength > 12_000) {
+      return context.json({ error: 'backup_snapshot_too_large' }, 413);
+    }
+    const sensitiveKey = /(token|secret|password|api[_-]?key|private[_-]?key|credential|authorization|cookie|verifier)/i;
+    const containsSensitiveKey = (value: unknown, depth = 0): boolean => {
+      if (depth > 12) return true;
+      if (Array.isArray(value)) return value.some((item) => containsSensitiveKey(item, depth + 1));
+      if (!value || typeof value !== 'object') return false;
+      return Object.entries(value as Record<string, unknown>).some(([key, child]) =>
+        sensitiveKey.test(key) || containsSensitiveKey(child, depth + 1));
+    };
+    if (containsSensitiveKey(snapshot)) return context.json({ error: 'backup_contains_sensitive_fields' }, 400);
+
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== 'google-drive' || grant.status !== 'active') {
+        return context.json({ error: 'google_drive_grant_not_found' }, 404);
+      }
+      const envelope = await grants.getCredential(userId, grantId, 'access_token');
+      if (!envelope) return context.json({ error: 'google_drive_token_expired_refresh_required' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const accessToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, envelope);
+      const backup = {
+        schemaVersion: 1,
+        product: 'Ghost AI Personal Cloud-Mesh',
+        ownerUserId: userId,
+        exportedAt: new Date().toISOString(),
+        snapshot,
+      };
+      const result = await new GoogleDriveBackupClient().saveSnapshot(accessToken, backup);
+      return context.json({ backedUp: true, file: result }, 200);
+    } catch {
+      return context.json({ error: 'google_drive_backup_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/github/connect', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    if (!connectionString || !clientId || !controlPlaneOrigin) {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'github_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/github/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let grantId: string | null = null;
+    try {
+      const grant = await grants.createPending(userId, 'github', ['read:user']);
+      grantId = grant.id;
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const stateStore = new PostgresOAuthStateStore(connectionString, vault);
+      const pkce = new OAuthPkceService(stateStore);
+      const result = await pkce.begin({
+        userId,
+        providerId: 'github',
+        grantId,
+        config: {
+          authorizationEndpoint: 'https://github.com/login/oauth/authorize',
+          clientId,
+          redirectUri: callbackUri,
+          allowedRedirectUris: [callbackUri],
+          scopes: ['read:user'],
+        },
+      });
+      return context.json({ authorizationUrl: result.authorizationUrl }, 200);
+    } catch {
+      if (grantId) await grants.revoke(userId, grantId).catch(() => false);
+      return context.json({ error: 'github_oauth_start_failed' }, 503);
+    }
+  });
+
+  app.get('/oauth/github/callback', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    const state = context.req.query('state') ?? '';
+    const code = context.req.query('code') ?? '';
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return context.json({ error: 'invalid_oauth_state' }, 400);
+    if (!connectionString || !clientId || !clientSecret || !controlPlaneOrigin) {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'github_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/github/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'github_oauth_unavailable' }, 503);
+    }
+
+    const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+    const stateStore = new PostgresOAuthStateStore(connectionString, vault);
+    const pkce = new OAuthPkceService(stateStore);
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let pending;
+    try {
+      pending = await pkce.consume(state);
+    } catch {
+      return context.json({ error: 'oauth_callback_rejected' }, 400);
+    }
+    if (!pending || pending.providerId !== 'github' || pending.redirectUri !== callbackUri) {
+      return context.json({ error: 'oauth_callback_rejected' }, 400);
+    }
+
+    if (context.req.query('error') || !code || code.length > 2048) {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'github_authorization_denied' }, 400);
+    }
+
+    try {
+      const github = new GitHubOAuthClient();
+      const tokens = await github.exchangeCode({
+        clientId,
+        clientSecret,
+        code,
+        codeVerifier: pending.codeVerifier,
+        redirectUri: pending.redirectUri,
+      });
+      if (!tokens.scopes.includes('read:user')) throw new Error('GitHub did not grant the required read:user scope.');
+      const identity = await github.getAccountIdentity(tokens.accessToken);
+      const accessToken = await vault.encrypt(
+        { userId: pending.userId, providerId: 'github', grantId: pending.grantId },
+        tokens.accessToken,
+      );
+      const refreshToken = tokens.refreshToken
+        ? await vault.encrypt(
+            { userId: pending.userId, providerId: 'github', grantId: pending.grantId },
+            tokens.refreshToken,
+          )
+        : undefined;
+      const grant = await grants.activateWithCredentials({
+        userId: pending.userId,
+        grantId: pending.grantId,
+        expiresAt: tokens.accessTokenExpiresAt,
+        accessToken,
+        ...(refreshToken ? { refreshToken } : {}),
+        externalAccountId: String(identity.id),
+        externalAccountLogin: identity.login,
+      });
+      return context.json({
+        connected: true,
+        provider: 'github',
+        account: { id: identity.id, login: identity.login },
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
+    } catch {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'github_oauth_exchange_failed' }, 400);
+    }
+  });
+
+  app.post('/api/v1/providers/github/:grantId/refresh', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+    if (!connectionString || !clientId || !clientSecret) {
+      return context.json({ error: 'github_refresh_unavailable' }, 503);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let lease: { lockToken: string; refreshToken: import('../security/credential-vault').EncryptedCredential } | null = null;
+    try {
+      lease = await grants.acquireRefreshLease(userId, grantId);
+      if (!lease) return context.json({ error: 'refresh_unavailable_or_already_running' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const refreshToken = await vault.decrypt(
+        { userId, providerId: 'github', grantId },
+        lease.refreshToken,
+      );
+      const github = new GitHubOAuthClient();
+      const tokens = await github.refreshAccessToken({ clientId, clientSecret, refreshToken });
+      if (!tokens.scopes.includes('read:user')) throw new Error('GitHub refresh did not preserve required read:user scope.');
+      const identity = await github.getAccountIdentity(tokens.accessToken);
+      const accessEnvelope = await vault.encrypt(
+        { userId, providerId: 'github', grantId },
+        tokens.accessToken,
+      );
+      const refreshEnvelope = await vault.encrypt(
+        { userId, providerId: 'github', grantId },
+        tokens.refreshToken!,
+      );
+      const grant = await grants.completeRefresh({
+        userId,
+        grantId,
+        lockToken: lease.lockToken,
+        expiresAt: tokens.accessTokenExpiresAt,
+        accessToken: accessEnvelope,
+        refreshToken: refreshEnvelope,
+        externalAccountId: String(identity.id),
+        externalAccountLogin: identity.login,
+      });
+      return context.json({
+        refreshed: true,
+        provider: 'github',
+        account: { id: identity.id, login: identity.login },
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
+    } catch {
+      if (lease) await grants.releaseRefreshLease(userId, grantId, lease.lockToken).catch(() => false);
+      return context.json({ error: 'github_refresh_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/github/:grantId/disconnect', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== 'github') return context.json({ error: 'grant_not_found' }, 404);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const credentialContext = { userId, providerId: 'github' as const, grantId };
+      const accessEnvelope = await grants.getCredential(userId, grantId, 'access_token');
+      const refreshEnvelope = accessEnvelope ? null : await grants.getCredential(userId, grantId, 'refresh_token');
+      if (accessEnvelope || refreshEnvelope) {
+        if (!clientId || !clientSecret) return context.json({ error: 'github_revocation_unavailable' }, 503);
+        let accessToken: string;
+        if (accessEnvelope) {
+          accessToken = await vault.decrypt(credentialContext, accessEnvelope);
+        } else {
+          const oldRefreshToken = await vault.decrypt(credentialContext, refreshEnvelope!);
+          const refreshed = await new GitHubOAuthClient().refreshAccessToken({
+            clientId, clientSecret, refreshToken: oldRefreshToken,
+          });
+          accessToken = refreshed.accessToken;
+        }
+        await new GitHubOAuthClient().revokeGrant({ clientId, clientSecret, accessToken });
+      }
+      const revoked = await grants.revoke(userId, grantId);
+      return context.json({ disconnected: revoked || grant.status === 'revoked', provider: 'github' }, 200);
+    } catch {
+      // Keep the local grant active if remote revocation failed; the user can safely retry.
+      return context.json({ error: 'github_disconnect_failed' }, 502);
+    }
+  });
   app.post('/api/v1/tasks', async (context) => {
     const repository = getTaskRepository(context);
     if (!repository) return context.json({ error: 'database_unavailable' }, 503);

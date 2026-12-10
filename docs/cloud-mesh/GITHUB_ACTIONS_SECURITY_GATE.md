@@ -1,41 +1,39 @@
-# GitHub Actions Security Gate Verifier
+# GitHub Actions Security Gate
 
-**Status:** Pure verification module with tests. Not yet wired to a public webhook route or deployment controller.
+**Status:** Implemented in PR #15 as a draft code slice. Not configured or deployed.
 
 ## Trust model
 
-The verifier requires two independent proofs before a workflow result can be trusted:
+1. The authenticated owner explicitly approves a gate request for an exact 40- or 64-character commit SHA.
+2. The Worker verifies that SHA exists in the configured repository, creates a unique temporary branch at exactly that SHA, and dispatches the gate workflow from that ref.
+3. A server-owned PostgreSQL record stores repository, workflow ID, SHA, dispatch ref, owner, idempotency key and state.
+4. The GitHub `workflow_run` webhook is verified against the raw-body HMAC signature. The signed run event is correlated with the expected record by repository, workflow ID, exact SHA and run ID.
+5. The Worker independently fetches the run through the GitHub Actions API and checks repository, workflow ID, run ID, event, conclusion and SHA before recording a verified result.
+6. The temporary ref is deleted after a successful or confirmed failed terminal run. A transient GitHub API failure returns a retryable response; it is not recorded as a verified result.
 
-1. Verify the raw webhook body against GitHub's `X-Hub-Signature-256` HMAC using a server-side webhook secret.
-2. Correlate the signed event with a server-owned expected run record, then fetch the run directly from the GitHub Actions API and verify the exact repository, run ID, workflow ID, push event, completed/success conclusion, and commit SHA.
+A webhook alone never authorizes deployment.
 
-A signed webhook alone is not deployment authorization. The API result must match the expected run record exactly. No deployment code consumes the verifier yet.
+## Worker routes
 
-## Module
+- `POST /api/v1/security-gates/dispatch` — authenticated, explicit `confirm: true`, commit SHA and idempotency key required.
+- `POST /webhooks/github/actions` — public GitHub webhook endpoint; HMAC validation and independent GitHub API verification are mandatory.
 
-`src/cloud-mesh/security/github-actions-verifier.ts`
+Dispatch uses a short-lived GitHub App installation token scoped to Actions:write and Contents:write. A database-backed dispatch lease prevents concurrent duplicate dispatches. Expected runs are stored in `cloud_mesh.security_gate_runs` (migration 006); owner-facing operations use RLS and webhook operations use narrowly scoped SECURITY DEFINER functions.
 
-- `verifyGitHubWebhookSignature` verifies HMAC-SHA256 using Web Crypto.
-- `verifyGitHubActionsWebhook` verifies the signed `workflow_run` completion event and exact expected identifiers.
-- `verifyGitHubActionsRunWithApi` independently fetches `GET /repos/{owner}/{repo}/actions/runs/{run_id}` and validates the API evidence.
-- Failures return bounded reason codes; no token or webhook secret is returned or logged.
+## Workflows
 
-## Required server-owned expected record
+- `.github/workflows/cloud-mesh-security-gate.yml` checks out the exact SHA and runs Gitleaks, Semgrep, OSV-Scanner, TypeScript validation, tests, production build and Python tests. The gate job has no deployment credentials.
+- `.github/workflows/deploy-verified-pages.yml` is a separate manual deployment workflow. It rechecks the exact successful gate run and commit SHA, builds without Cloudflare credentials, uploads a static artifact, then uses a separate protected deployment job. The Cloudflare token is only present in the final upload step.
+- `.github/workflows/rollback-cloudflare-pages.yml` is a separate manual rollback workflow. It verifies the target is a successful production deployment with the supplied exact commit SHA before calling Cloudflare's rollback API.
 
-The expected values must come from the database, never from the webhook body or browser:
-- repository full name;
-- workflow ID;
-- run ID;
-- expected commit SHA.
+## Required setup before use
 
-A future `security_gate_runs` table and dispatch service must persist these values before a workflow starts. The webhook handler must load that record using the run ID, verify the HMAC, call GitHub's API, then atomically persist the verified result.
+1. Review and merge the PR chain so the workflow files exist on the repository default branch. PR #15 remains draft and unmerged.
+2. Create a GitHub App installed only on this repository, with Actions:write and Contents:write permissions. Configure App ID, installation ID and PKCS#8 private key as Cloudflare Worker secrets.
+3. Configure Worker bindings: `GHOST_GITHUB_REPOSITORY`, `GITHUB_SECURITY_GATE_WORKFLOW_ID`, `GITHUB_WEBHOOK_SECRET`, Hyperdrive and vault keyring. Subscribe the GitHub App webhook to `workflow_run` and point it to `/webhooks/github/actions`.
+4. Configure the GitHub `production` environment with required reviewers. Add Cloudflare Pages secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_PAGES_PROJECT`. The token needs Pages Write permission for deploy/rollback.
+5. Run disposable-environment end-to-end tests before enabling production dispatch or deployment.
 
-## Current limitations
+No GitHub App, webhook secret, Cloudflare secret, protected environment, Worker deployment, Pages deployment, production database migration, merge or production action was performed.
 
-- No webhook endpoint is exposed.
-- No GitHub App token issuer or credential vault exists.
-- No expected-run database table or workflow-dispatch service exists.
-- No Pages deployment is triggered.
-- No deployment can proceed from a webhook alone.
-
-Do not add `GITHUB_API_TOKEN` or webhook secrets to source control. They must be server-side secrets once the GitHub App / webhook setup is implemented.
+Cloudflare's documented rollback endpoint is a destructive production operation requiring Pages Write permission: https://developers.cloudflare.com/api/pages/deployments/methods/rollback/.

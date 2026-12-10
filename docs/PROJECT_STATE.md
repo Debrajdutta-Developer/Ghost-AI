@@ -767,3 +767,81 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - This is a server-side provider adapter only. It is not wired into Worker routes, durable state consumption, provider-grant activation, or credential persistence yet.
 - Refresh concurrency locking, atomic persistence of the rotated token pair, provider-side revocation, and provider end-to-end tests remain unfinished.
 - No OAuth secrets were provisioned, no provider account was connected, no production database was changed, and no deployment or merge occurred.
+
+
+## 2026-12-10 — GitHub OAuth Worker integration (PR #15)
+
+- Added authenticated `POST /api/v1/providers/github/connect` and public `GET /oauth/github/callback` routes to the Cloud-Mesh Worker.
+- The start route creates an owner-scoped pending grant and returns a GitHub authorization URL with S256 PKCE; callback state is consumed atomically before code exchange.
+- Added migration 004 to bind each OAuth state to its exact pending provider grant through an owner-scoped composite foreign key; the atomic consume function now returns that grant ID.
+- Callback validates the provider and exact Worker callback URI, exchanges the code using the server-only GitHub adapter, verifies the GitHub account identity, encrypts access/refresh tokens with the Cloudflare secret keyring, and activates only the grant bound to the consumed state.
+- Browser responses contain account/grant metadata only; credential values are never returned or logged.
+- Requested scope is limited to `read:user`; repository access remains out of scope for this OAuth App slice and should later use a narrowly permissioned GitHub App.
+- Added PKCE grant-binding and Worker route access-boundary tests; migration runner now registers migration 004.
+- Required non-production Worker bindings and remaining gaps are documented in `docs/cloud-mesh/GITHUB_OAUTH_WORKER_ROUTES.md`.
+- Pending CI validation. This is not deployed. No production Neon migration, secrets, OAuth connection, merge, or deployment occurred.
+
+
+## 2026-12-10 — GitHub OAuth disconnect and scope hardening (PR #15)
+
+- Added authenticated `POST /api/v1/providers/github/:grantId/disconnect` with explicit confirmation and owner/provider checks.
+- The disconnect route calls GitHub's fixed OAuth App grant-revocation endpoint before local revocation. If remote revocation fails, the local grant remains active so the user can retry rather than receiving a misleading success.
+- Local revocation now deletes the grant's encrypted access/refresh credential rows in the same owner-scoped transaction.
+- Added adapter tests for successful revocation, already-absent grants, and provider failures; added a Worker auth-boundary test.
+- The callback now rejects a successful token exchange if the requested `read:user` scope was not actually granted.
+- CI status must be checked against the latest PR head SHA before declaring this slice green.
+
+
+## 2026-12-10 — GitHub OAuth refresh rotation (PR #15)
+
+- Added migration 005 for provider account identity metadata and database-backed refresh lease columns.
+- Migration 005 is repeatable and registered in the Cloud-Mesh migration runner.
+- Provider grants now persist verified GitHub numeric account ID and login.
+- Added a 90-second database lease acquired through a conditional UPDATE. Concurrent refresh requests cannot both acquire the same grant lease.
+- Refresh completion locks the grant row, verifies lease ownership and expiry, then replaces encrypted access and rotated refresh credentials in one transaction and clears the lease.
+- Added authenticated Worker refresh route; plaintext tokens stay server-side and failures release the lease for retry.
+- Added PostgreSQL integration coverage for single-winner lease acquisition, atomic credential replacement, and persisted identity metadata.
+- Added an authenticated route boundary test. CI validation is pending for the latest commit.
+
+
+## 2026-12-10 — Cloud-Mesh OAuth, security gate, deployment and backup increment (PR #15)
+
+- GitHub OAuth Worker routes now include authenticated connect, callback, refresh and explicit disconnect. GitHub access/refresh credentials remain encrypted in the server-side vault. Disconnect refreshes an expired access token if needed before remote grant revocation.
+- Provider grants persist verified GitHub account ID/login. Migration 005 adds owner-scoped metadata and refresh lease fields. Refresh tokens remain usable after access-token expiry; access-token reads remain expiry-aware.
+- Google Drive OAuth adapter and Worker routes added for S256 PKCE, offline consent, `drive.file` scope, callback, refresh, explicit remote disconnect and user-confirmed backup upload/update.
+- Google Drive backup currently accepts a caller-supplied JSON snapshot up to 12 KB, rejects obvious credential-bearing key names, and stores one app-created Drive JSON file. It does not yet automatically export all app tables/files or implement restore/retention validation.
+- GitHub App token issuer added. It mints short-lived installation tokens scoped to Actions:write and Contents:write, with in-memory caching.
+- Security gate dispatch and webhook flow added: explicit authenticated approval, exact SHA verification, temporary branch at the exact commit, database-backed dispatch lease, durable expected-run record, raw-body webhook HMAC verification and independent GitHub Actions API verification.
+- Migration 006 adds security-gate run records, owner RLS and narrow webhook correlation/verification functions.
+- Added exact-SHA Gitleaks, Semgrep, OSV-Scanner, TypeScript, build and Python gate workflow.
+- Added separate manual Cloudflare Pages deployment workflow. Build runs without Cloudflare credentials; a separate protected production job uploads the static artifact.
+- Added separate manual Cloudflare Pages rollback workflow. It checks deployment UUID, production environment, successful deployment stage and exact commit SHA before invoking rollback.
+- Added tests for OAuth adapters, PKCE provider parameters, route authentication, token rotation leases, GitHub App JWT issuance and security-gate correlation.
+- Latest CI must be checked against the latest branch SHA before calling this increment green. Earlier runs failed during the security-gate migration because a dollar-quote delimiter was malformed; that migration was corrected and re-run is pending.
+- PR #15 remains draft and unmerged. No GitHub App, Google OAuth application, webhook secret, Cloudflare secret, production environment approval rule, Worker deployment, Pages deployment, production Neon migration or production action was configured or performed.
+
+### Remaining before production use
+
+1. Complete latest CI and live PostgreSQL integration checks on the latest PR head.
+2. Configure GitHub App, GitHub webhook, OAuth app credentials, Cloudflare Worker secrets, Hyperdrive and vault keys in a disposable environment.
+3. Run GitHub and Google OAuth end-to-end tests against disposable provider applications.
+4. Build an allowlisted server-side snapshot exporter, backup retention and restore validation.
+5. Implement Cloudflare and Neon provider adapters.
+6. Merge the reviewed PR chain only after explicit authorization; then configure protected production environment and perform a separately approved deployment.
+
+
+### Latest verification — 2026-12-10
+
+- Latest PR #15 head at this verification: `2a715f0fd3f979834b6b785e703f9eeb221acdb8`.
+- GitHub Actions CI run `48503164592` completed with conclusion `success`: validate, PostgreSQL integration, Python learning and GPT candidate jobs all passed.
+- Run URL: https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48503164592
+- This CI run validates code and disposable PostgreSQL integration only. It does not prove that GitHub/Google OAuth applications, Cloudflare secrets, protected production environment, Worker runtime, Pages deployment or Drive backup are configured.
+
+
+### Final verification update — 2026-12-10
+
+- Latest PR #15 head: `135518c0db54b4d6cc0a14e879263d93b5bd47c4`.
+- Latest GitHub Actions run: `48503400303` — completed `success` for all four jobs: validate, PostgreSQL integration, Python learning and GPT candidate.
+- Run URL: https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48503400303
+- PR #15 remains open, draft, unmerged and mergeable. Its base is PR #14's provider-vault branch.
+- No production database, secrets, OAuth connections, Worker deployment, Pages deployment or rollback action was performed.
