@@ -7,6 +7,7 @@ type Row = {
   state_hash: string;
   user_id: string;
   provider_id: ProviderId;
+  grant_id: string | null;
   redirect_uri: string;
   algorithm: 'A256GCM-ENVELOPE';
   key_version: number;
@@ -32,12 +33,7 @@ const iso = (value: Date | string): string => {
   return date.toISOString();
 };
 
-/**
- * Durable Neon/PostgreSQL OAuth state store.
- * The PKCE verifier is envelope-encrypted before persistence. Consumption is
- * a single SECURITY DEFINER DELETE...RETURNING function call, so concurrent
- * callbacks cannot both obtain the verifier.
- */
+/** Durable Neon/PostgreSQL OAuth state store with encrypted PKCE verifier and atomic one-time consumption. */
 export class PostgresOAuthStateStore implements OAuthStateStore {
   constructor(
     private readonly connectionString: string,
@@ -55,11 +51,10 @@ export class PostgresOAuthStateStore implements OAuthStateStore {
     await this.withUserTransaction(record.userId, async (client) => {
       await client.query(
         `INSERT INTO cloud_mesh.oauth_pending_states
-         (state_hash, user_id, provider_id, redirect_uri, algorithm, key_version,
-          verifier_ciphertext, verifier_nonce, wrapped_data_key, wrapping_nonce,
-          nonce, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::timestamptz)`,
-        [record.stateHash, record.userId, record.providerId, record.redirectUri,
+         (state_hash, user_id, provider_id, grant_id, redirect_uri, algorithm, key_version,
+          verifier_ciphertext, verifier_nonce, wrapped_data_key, wrapping_nonce, nonce, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::timestamptz)`,
+        [record.stateHash, record.userId, record.providerId, record.grantId, record.redirectUri,
           encrypted.algorithm, encrypted.keyVersion, encrypted.ciphertext, encrypted.nonce,
           encrypted.wrappedDataKey, encrypted.wrappingNonce, record.nonce,
           new Date(record.expiresAt).toISOString()],
@@ -79,7 +74,7 @@ export class PostgresOAuthStateStore implements OAuthStateStore {
         [stateHash, new Date(now).toISOString()],
       );
       const row = result.rows[0];
-      if (!row) return null;
+      if (!row || !row.grant_id) return null;
       const expiresAt = Date.parse(iso(row.expires_at));
       if (expiresAt <= now || !PROVIDERS.has(row.provider_id)) return null;
       const codeVerifier = await this.vault.decrypt(
@@ -90,7 +85,7 @@ export class PostgresOAuthStateStore implements OAuthStateStore {
       );
       return {
         stateHash: row.state_hash, userId: row.user_id, providerId: row.provider_id,
-        redirectUri: row.redirect_uri, codeVerifier, nonce: row.nonce,
+        grantId: row.grant_id, redirectUri: row.redirect_uri, codeVerifier, nonce: row.nonce,
         expiresAt,
       };
     } finally {
@@ -103,11 +98,14 @@ export class PostgresOAuthStateStore implements OAuthStateStore {
     let connected = false;
     let begun = false;
     try {
-      await client.connect(); connected = true;
-      await client.query('BEGIN'); begun = true;
+      await client.connect();
+      connected = true;
+      await client.query('BEGIN');
+      begun = true;
       await client.query("SELECT set_config('cloud_mesh.user_id', $1, true)", [userId]);
       const result = await operation(client);
-      await client.query('COMMIT'); begun = false;
+      await client.query('COMMIT');
+      begun = false;
       return result;
     } catch (error) {
       if (begun) await client.query('ROLLBACK').catch(() => undefined);
@@ -119,7 +117,7 @@ export class PostgresOAuthStateStore implements OAuthStateStore {
 
   private validate(record: OAuthPendingAuthorization): void {
     if (!record.userId.trim() || record.userId.length > 256 ||
-        !PROVIDERS.has(record.providerId) ||
+        !PROVIDERS.has(record.providerId) || !record.grantId.trim() || record.grantId.length > 128 ||
         !/^[A-Za-z0-9_-]{43}$/.test(record.stateHash) ||
         !/^[A-Za-z0-9_-]{40,64}$/.test(record.codeVerifier) ||
         !/^[A-Za-z0-9_-]{40,64}$/.test(record.nonce) ||
