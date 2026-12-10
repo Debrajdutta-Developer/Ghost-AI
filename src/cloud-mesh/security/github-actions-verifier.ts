@@ -3,6 +3,7 @@ export interface ExpectedGitHubWorkflowRun {
   workflowId: number;
   runId: number;
   headSha: string;
+  event?: 'push' | 'workflow_dispatch';
 }
 
 export type GateVerification =
@@ -43,7 +44,8 @@ function validExpectation(expected: ExpectedGitHubWorkflowRun): boolean {
     expected.workflowId > 0 &&
     Number.isSafeInteger(expected.runId) &&
     expected.runId > 0 &&
-    /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/i.test(expected.headSha)
+    /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/i.test(expected.headSha) &&
+    (expected.event === undefined || expected.event === 'push' || expected.event === 'workflow_dispatch')
   );
 }
 
@@ -124,7 +126,7 @@ export async function verifyGitHubActionsWebhook(input: {
     return { ok: false, reason: 'invalid_payload' };
   }
 
-  if (run.status !== 'completed' || run.conclusion !== 'success' || run.event !== 'push') {
+  if (run.status !== 'completed' || run.conclusion !== 'success' || run.event !== (input.expected.event ?? 'push')) {
     return { ok: false, reason: 'run_not_successful' };
   }
 
@@ -184,7 +186,7 @@ export async function verifyGitHubActionsRunWithApi(input: {
       run.workflow_id !== input.expected.workflowId ||
       run.status !== 'completed' ||
       run.conclusion !== 'success' ||
-      run.event !== 'push' ||
+      run.event !== (input.expected.event ?? 'push') ||
       run.repository?.full_name !== input.expected.repository ||
       typeof run.head_sha !== 'string' ||
       run.head_sha.toLowerCase() !== input.expected.headSha.toLowerCase()
