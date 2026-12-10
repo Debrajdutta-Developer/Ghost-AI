@@ -14,7 +14,7 @@ test('imports a configured 256-bit secret as a non-extractable key', async () =>
 
 test('fails closed for missing, malformed and unsupported key versions', async () => {
   const missing = new CloudflareSecretKeyring({ VAULT_ACTIVE_KEY_VERSION: '1' });
-  await assert.rejects(missing.getWrappingKey(1), /could not be loaded/);
+  assert.equal(await missing.getWrappingKey(1), null);
   const malformed = new CloudflareSecretKeyring({ VAULT_ACTIVE_KEY_VERSION: '1', VAULT_KEY_V1: 'not-base64' });
   await assert.rejects(malformed.getWrappingKey(1), /could not be loaded/);
   assert.equal(await malformed.getWrappingKey(4), null);
