@@ -53,3 +53,16 @@ test('validates capability input before execution', () => {
   assert.doesNotThrow(() => assertCapabilityInput(capability, { repository: 'owner/repo' }));
   assert.throws(() => assertCapabilityInput(capability, { repo: 'owner/repo' }), CapabilityRegistryError);
 });
+
+test('rejects expired and malformed provider grant expiry timestamps', () => {
+  assert.throws(
+    () => assertCapabilityAuthorized({
+      userId: 'user-001',
+      capability,
+      grants: [{ ...grant, expiresAt: 'not-a-date' }],
+      approvalGranted: true,
+      now: '2026-12-10T00:00:00.000Z',
+    }),
+    /expired or has an invalid expiry/,
+  );
+});
