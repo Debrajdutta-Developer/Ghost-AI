@@ -206,6 +206,9 @@ jobs:
       - name: Run Cloud-Mesh PostgreSQL OAuth state integration test
         run: npx tsx --test src/cloud-mesh/db/postgres-oauth-state-store.integration.test.ts
 
+      - name: Run GitHub OAuth adapter unit tests
+        run: npx tsx --test src/cloud-mesh/providers/github-oauth.test.ts
+
       - name: Create a PostgreSQL 16 custom-format backup
         run: |
           docker run --rm --network host -e PGPASSWORD=postgres postgres:16 \
