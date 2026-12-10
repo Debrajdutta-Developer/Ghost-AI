@@ -30,6 +30,7 @@ export function transitionCloudMeshTask(
   task: CloudMeshTask,
   nextStatus: CloudMeshTaskStatus,
   now = new Date().toISOString(),
+  options: { approvalGranted?: boolean } = {},
 ): CloudMeshTask {
   if (!TRANSITIONS[task.status].has(nextStatus)) {
     throw new CloudMeshTransitionError(task.status, nextStatus);
@@ -39,8 +40,13 @@ export function transitionCloudMeshTask(
     throw new Error('Cloud-Mesh task timestamps must be monotonic.');
   }
 
-  if (nextStatus === 'approved' && !task.approvedAt) {
-    return { ...task, status: nextStatus, approvedAt: now, updatedAt: now };
+  if (nextStatus === 'approved') {
+    if (options.approvalGranted !== true) {
+      throw new Error('Explicit user approval is required before approving a Cloud-Mesh task.');
+    }
+    if (!task.approvedAt) {
+      return { ...task, status: nextStatus, approvedAt: now, updatedAt: now };
+    }
   }
 
   return { ...task, status: nextStatus, updatedAt: now };
