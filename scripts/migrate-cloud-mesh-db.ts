@@ -20,6 +20,7 @@ const migrations = [
   '003_oauth_state_store.sql',
   '004_oauth_grant_binding.sql',
   '005_provider_identity_refresh_lease.sql',
+  '006_security_gate_runs.sql',
 ];
 const client = new Client({
   connectionString,
