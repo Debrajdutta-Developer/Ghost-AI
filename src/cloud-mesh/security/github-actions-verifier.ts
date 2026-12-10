@@ -73,10 +73,12 @@ export async function verifyGitHubWebhookSignature(input: {
       false,
       ['verify'],
     );
+    const signatureBuffer = new ArrayBuffer(supplied.length);
+    new Uint8Array(signatureBuffer).set(supplied);
     return await crypto.subtle.verify(
       'HMAC',
       key,
-      supplied,
+      signatureBuffer,
       new TextEncoder().encode(input.rawBody),
     );
   } catch {
