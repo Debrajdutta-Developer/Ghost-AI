@@ -237,3 +237,10 @@ Follow-on implementation is in [PR #12](https://github.com/Debrajdutta-Developer
 - Tests cover signature failure, wrong event, wrong SHA, unsuccessful/non-push runs, API mismatch, and API errors.
 - This is not yet connected to a webhook route, expected-run database record, GitHub App token issuer, or deployment controller.
 - Latest code head: `d4ef61f10bf63b6b2159d9139e0a900a262d6d7c`. CI run [48487513833](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487513833) had validate, Python learning, and GPT candidate jobs successful; PostgreSQL integration job was still running at the time of this update.
+
+
+### GitHub Actions verifier CI closure
+
+- Exact code head `d4ef61f10bf63b6b2159d9139e0a900a262d6d7c` passed all CI jobs in run [48487513833](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487513833).
+- Validate/build, Python learning, GPT candidate, and PostgreSQL integration all completed successfully.
+- This verifies the pure signature/API evidence verifier tests only. The webhook endpoint, expected-run persistence, GitHub App token issuance, and deployment controller remain unimplemented.
