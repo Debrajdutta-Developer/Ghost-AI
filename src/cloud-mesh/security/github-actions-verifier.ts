@@ -126,7 +126,8 @@ export async function verifyGitHubActionsWebhook(input: {
     return { ok: false, reason: 'invalid_payload' };
   }
 
-  if (run.status !== 'completed' || run.conclusion !== 'success' || run.event !== (input.expected.event ?? 'push')) {
+  if (run.event !== (input.expected.event ?? 'push')) return { ok: false, reason: 'webhook_mismatch' };
+  if (run.status !== 'completed' || run.conclusion !== 'success') {
     return { ok: false, reason: 'run_not_successful' };
   }
 
@@ -184,14 +185,15 @@ export async function verifyGitHubActionsRunWithApi(input: {
     if (
       run.id !== input.expected.runId ||
       run.workflow_id !== input.expected.workflowId ||
-      run.status !== 'completed' ||
-      run.conclusion !== 'success' ||
-      run.event !== (input.expected.event ?? 'push') ||
       run.repository?.full_name !== input.expected.repository ||
       typeof run.head_sha !== 'string' ||
-      run.head_sha.toLowerCase() !== input.expected.headSha.toLowerCase()
+      run.head_sha.toLowerCase() !== input.expected.headSha.toLowerCase() ||
+      run.event !== (input.expected.event ?? 'push')
     ) {
       return { ok: false, reason: 'github_api_mismatch' };
+    }
+    if (run.status !== 'completed' || run.conclusion !== 'success') {
+      return { ok: false, reason: 'run_not_successful' };
     }
 
     return {
