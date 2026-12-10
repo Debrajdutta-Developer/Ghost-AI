@@ -114,3 +114,22 @@ This log is append-only in spirit: add a new dated entry; do not rewrite history
 - PR #9 latest docs head 14f4de69e7de44ed684ad56f118678d03512d225: run 48483179805 was still in progress when checked.
 
 The core foundation is CI-verified on its exact observed head. This does not mean it is merged or deployed.
+
+
+## 2026-12-10 — Workers control-plane scaffold proposed
+
+**Status:** Isolated local-development scaffold in PR #12; CI pending at the time of this entry.
+
+### Added
+- `src/cloud-mesh/worker/app.ts` and `index.ts` — Hono Worker with health, fail-closed readiness, disabled task-write route, exact-origin CORS, security headers, no-store caching, generated request IDs, and sanitized errors.
+- `src/cloud-mesh/worker/app.test.ts` — tests for health, readiness, disabled writes, and CORS.
+- `src/cloud-mesh/worker/wrangler.toml` — local-only config without production routes, bindings, secrets, or deploy target.
+- `docs/cloud-mesh/WORKER_CONTROL_PLANE.md` — runtime boundary and explicit non-goals.
+- Worker tests are included in the main `npm test` suite.
+
+### Verification and production impact
+- PR: [#12](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/12), based on PR #11's isolated core branch; open/draft/unmerged.
+- Head at time of entry: `5129612bca0e318a7d5cdb96a810f95871dc4a1a`.
+- CI run [48485848296](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48485848296) was still in progress. Verify exact SHA and all jobs before claiming green.
+- Render: no changes. Neon: no schema/data changes. Secrets: none read, created, or changed. No deployment.
+- Remaining: Better Auth + disposable Neon proof, transactional task/idempotency persistence, encrypted OAuth vault, GitHub connector and independent Actions verification, protected Pages deploy, Drive backup and end-to-end proof.
