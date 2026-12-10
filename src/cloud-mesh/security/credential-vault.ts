@@ -37,6 +37,11 @@ function aad(context: CredentialContext, purpose: 'credential' | 'data-key'): Ui
   return encoder.encode(`ghost-cloud-mesh:v1:${purpose}:${context.userId}:${context.providerId}:${context.grantId}`);
 }
 
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  // Copy into a guaranteed ArrayBuffer to satisfy Web Crypto's BufferSource contract.
+  return Uint8Array.from(bytes).buffer as ArrayBuffer;
+}
+
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -53,7 +58,7 @@ function fromBase64(value: string): Uint8Array {
 
 async function importAesKey(raw: Uint8Array): Promise<CryptoKey> {
   if (raw.byteLength !== DATA_KEY_BYTES) throw new Error('AES-256 key must contain exactly 32 bytes.');
-  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  return crypto.subtle.importKey('raw', asArrayBuffer(raw), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
 async function encryptBytes(
@@ -63,9 +68,9 @@ async function encryptBytes(
 ): Promise<{ ciphertext: Uint8Array; nonce: Uint8Array }> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: nonce, additionalData, tagLength: 128 },
+    { name: 'AES-GCM', iv: asArrayBuffer(nonce), additionalData: asArrayBuffer(additionalData), tagLength: 128 },
     key,
-    plaintext,
+    asArrayBuffer(plaintext),
   );
   return { ciphertext: new Uint8Array(ciphertext), nonce };
 }
@@ -78,9 +83,9 @@ async function decryptBytes(
 ): Promise<Uint8Array> {
   if (nonce.byteLength !== NONCE_BYTES) throw new Error('Invalid AES-GCM nonce.');
   const plaintext = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: nonce, additionalData, tagLength: 128 },
+    { name: 'AES-GCM', iv: asArrayBuffer(nonce), additionalData: asArrayBuffer(additionalData), tagLength: 128 },
     key,
-    ciphertext,
+    asArrayBuffer(ciphertext),
   );
   return new Uint8Array(plaintext);
 }
@@ -155,13 +160,42 @@ export class EncryptedCredentialVault {
     }
   }
 
-  /** Re-wraps a credential under the active key version without exposing it to callers. */
+  /** Re-wraps only the data-encryption key; credential plaintext never enters JavaScript strings. */
   async rotate(context: CredentialContext, envelope: EncryptedCredential): Promise<EncryptedCredential> {
-    const plaintext = await this.decrypt(context, envelope);
+    assertContext(context);
+    if (envelope.algorithm !== 'A256GCM-ENVELOPE' ||
+        !Number.isSafeInteger(envelope.keyVersion) || envelope.keyVersion < 1) {
+      throw new Error('Unsupported credential envelope.');
+    }
+    const activeVersion = await this.keyring.getActiveVersion();
+    if (!Number.isSafeInteger(activeVersion) || activeVersion < 1) {
+      throw new Error('Invalid active vault key version.');
+    }
+    if (activeVersion === envelope.keyVersion) return envelope;
+
+    const oldWrappingKey = await this.keyring.getWrappingKey(envelope.keyVersion);
+    const newWrappingKey = await this.keyring.getWrappingKey(activeVersion);
+    if (!oldWrappingKey || !newWrappingKey) {
+      throw new Error('Required vault key version is unavailable; rotation was not performed.');
+    }
+
+    const rawDataKey = await decryptBytes(
+      oldWrappingKey,
+      fromBase64(envelope.wrappedDataKey),
+      fromBase64(envelope.wrappingNonce),
+      aad(context, 'data-key'),
+    );
     try {
-      return await this.encrypt(context, plaintext);
+      if (rawDataKey.byteLength !== DATA_KEY_BYTES) throw new Error('Invalid data-encryption key length.');
+      const wrapped = await encryptBytes(newWrappingKey, rawDataKey, aad(context, 'data-key'));
+      return {
+        ...envelope,
+        keyVersion: activeVersion,
+        wrappedDataKey: toBase64(wrapped.ciphertext),
+        wrappingNonce: toBase64(wrapped.nonce),
+      };
     } finally {
-      // JavaScript strings are immutable; callers must keep this value short-lived.
+      rawDataKey.fill(0);
     }
   }
 }
