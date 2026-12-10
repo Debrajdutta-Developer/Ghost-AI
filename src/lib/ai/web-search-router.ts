@@ -189,11 +189,42 @@ export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
   });
 
   router.get('/weather', async (req, res) => {
-    const latitude = typeof req.query.latitude === 'string' ? Number(req.query.latitude) : NaN;
-    const longitude = typeof req.query.longitude === 'string' ? Number(req.query.longitude) : NaN;
+    const requestedLocation = typeof req.query.location === 'string' ? req.query.location.trim() : '';
+    let latitude = typeof req.query.latitude === 'string' ? Number(req.query.latitude) : NaN;
+    let longitude = typeof req.query.longitude === 'string' ? Number(req.query.longitude) : NaN;
+    let resolvedLocation: string | null = null;
+
+    if (requestedLocation) {
+      if (requestedLocation.length < 2 || requestedLocation.length > 100 ||
+        requestedLocation.split('').some((character) => character.charCodeAt(0) < 32)) {
+        res.status(400).json({ error: 'location must contain 2 to 100 printable characters.' });
+        return;
+      }
+      try {
+        const geocodeUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+        geocodeUrl.searchParams.set('name', requestedLocation);
+        geocodeUrl.searchParams.set('count', '1');
+        geocodeUrl.searchParams.set('language', 'en');
+        geocodeUrl.searchParams.set('format', 'json');
+        const geocode = await fetchJson(geocodeUrl, fetcher, timeoutMs);
+        const matches = Array.isArray(geocode.results) ? geocode.results : [];
+        const match = matches[0] as JsonRecord | undefined;
+        if (!match || typeof match.latitude !== 'number' || typeof match.longitude !== 'number') {
+          res.status(404).json({ error: 'No matching place was found. Try a nearby city name.' });
+          return;
+        }
+        latitude = match.latitude;
+        longitude = match.longitude;
+        resolvedLocation = [readString(match.name), readString(match.admin1), readString(match.country)].filter(Boolean).join(', ');
+      } catch {
+        res.status(502).json({ error: 'Place lookup is temporarily unavailable.' });
+        return;
+      }
+    }
+
     if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
       !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-      res.status(400).json({ error: 'latitude must be -90..90 and longitude must be -180..180.' });
+      res.status(400).json({ error: 'Provide a valid location or latitude (-90..90) and longitude (-180..180).' });
       return;
     }
 
@@ -220,6 +251,7 @@ export function createWebSearchRouter(deps: WebSearchDependencies = {}) {
       const result = {
         provider: 'Open-Meteo',
         retrievedAt: new Date().toISOString(),
+        location: resolvedLocation,
         latitude: payload.latitude ?? latitude,
         longitude: payload.longitude ?? longitude,
         timezone: payload.timezone ?? null,
