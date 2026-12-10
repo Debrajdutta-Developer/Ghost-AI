@@ -180,3 +180,13 @@ PR #11 currently has no provider API integration, Workers runtime, Better Auth, 
 [PR #10](https://github.com/Debrajdutta-Developer/Ghost-AI/pull/10) fixes a pre-existing incorrect test expectation. The implementation queries three independent discovery providers (OpenAlex, Crossref, Wikipedia), but the test asserted one call and two results despite fixtures for all three. The revised test asserts all three exact hosts and three discovered results while preserving the exact-host allowlist retrieval assertions.
 
 Latest verified run for PR #10 head `e49270dac1439b17625c7d2ce57ced6d1121105d`: success, run [48482767614](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482767614). Re-check newer head/run before treating PR #10 as current.
+
+
+## 10. Latest CI verification — 2026-12-10
+
+- PR #10 latest observed head: `e49270dac1439b17625c7d2ce57ced6d1121105d`; run [48482767614](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482767614) completed successfully.
+- PR #8 latest observed head: `0d884e0e6ad4248b41cad6f1f7b35235035736e2`; runs [48482775490](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482775490) and [48482768085](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482768085) completed successfully.
+- PR #11 core foundation head: `4e4abba07b177e1788f2924cd2e94544d6e40222`; run [48483037821](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48483037821) completed successfully, including validate, Python learning, GPT candidate, and PostgreSQL approval integration jobs.
+- PR #9 latest observed documentation head: `14f4de69e7de44ed684ad56f118678d03512d225`; run [48483179805](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48483179805) was in progress at the time of inspection. Re-check before reporting final status.
+
+All four PRs remain open/draft and unmerged. PR #11 is stacked on PR #10's branch; retarget it to main after PR #10 is merged. No production deployment or Neon migration has occurred.
