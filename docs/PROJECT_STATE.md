@@ -755,3 +755,15 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - Documentation: `docs/cloud-mesh/OAUTH_STATE_STORE.md`.
 - The store is not wired into Worker routes. Provider token exchange, refresh rotation, revocation, Hyperdrive/keyring runtime wiring, and end-to-end provider tests remain unfinished.
 - No production Neon `main` migration, production secret provisioning, PR merge, or deployment occurred. CI must be checked against the latest branch head before claiming success.
+
+
+## 2026-12-10 — GitHub OAuth provider adapter (PR #14)
+
+- Added `src/cloud-mesh/providers/github-oauth.ts` for server-side GitHub authorization-code exchange with S256 PKCE, fixed GitHub token/API origins, HTTPS redirect validation, strict bearer response validation, scope parsing, and access/refresh expiry parsing.
+- Added refresh-token rotation support. The adapter requires the replacement refresh token and fails closed if it is absent.
+- Added fixed-origin GitHub account identity lookup and tests for exchange request shape, PKCE, unsafe redirects, provider errors, identity validation, and refresh rotation.
+- Registered unit tests in the npm test scripts and added an explicit CI step.
+- Documentation: `docs/cloud-mesh/GITHUB_OAUTH_ADAPTER.md`.
+- This is a server-side provider adapter only. It is not wired into Worker routes, durable state consumption, provider-grant activation, or credential persistence yet.
+- Refresh concurrency locking, atomic persistence of the rotated token pair, provider-side revocation, and provider end-to-end tests remain unfinished.
+- No OAuth secrets were provisioned, no provider account was connected, no production database was changed, and no deployment or merge occurred.
