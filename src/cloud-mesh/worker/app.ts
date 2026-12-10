@@ -11,6 +11,7 @@ import { EncryptedCredentialVault } from '../security/credential-vault';
 import { CloudflareSecretKeyring, type CloudflareVaultBindings } from '../security/cloudflare-secret-keyring';
 import { OAuthPkceService } from '../security/oauth-pkce';
 import { GitHubOAuthClient } from '../providers/github-oauth';
+import { GoogleOAuthClient, GoogleDriveBackupClient } from '../providers/google-drive';
 import { GitHubAppInstallationTokenProvider, type GitHubAppTokenBindings } from '../providers/github-app-token';
 import { PostgresSecurityGateRepository } from '../db/postgres-security-gate-repository';
 import { verifyGitHubActionsWebhook, verifyGitHubWebhookSignature, verifyGitHubActionsRunWithApi } from '../security/github-actions-verifier';
@@ -25,6 +26,8 @@ export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVau
   GITHUB_SECURITY_GATE_WORKFLOW_ID?: string;
   GITHUB_SECURITY_GATE_REF?: string;
   GITHUB_WEBHOOK_SECRET?: string;
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
   HYPERDRIVE?: { connectionString: string };
 }
 
@@ -319,6 +322,194 @@ export function createControlPlaneApp() {
       return context.json({ verified: success, reason }, success ? 200 : 202);
     } catch {
       return context.json({ verified: false, reason: 'github_api_unavailable' }, 503);
+    }
+  });
+
+  app.post('/api/v1/providers/google-drive/connect', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    if (!connectionString || !clientId || !controlPlaneOrigin) {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/google-drive/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let grantId: string | null = null;
+    try {
+      const grant = await grants.createPending(userId, 'google-drive', ['https://www.googleapis.com/auth/drive.file']);
+      grantId = grant.id;
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const stateStore = new PostgresOAuthStateStore(connectionString, vault);
+      const pkce = new OAuthPkceService(stateStore);
+      const result = await pkce.begin({
+        userId, providerId: 'google-drive', grantId,
+        config: {
+          authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+          clientId, redirectUri: callbackUri, allowedRedirectUris: [callbackUri],
+          scopes: ['https://www.googleapis.com/auth/drive.file'],
+          authorizationParams: { access_type: 'offline', prompt: 'consent' },
+        },
+      });
+      return context.json({ authorizationUrl: result.authorizationUrl }, 200);
+    } catch {
+      if (grantId) await grants.revoke(userId, grantId).catch(() => false);
+      return context.json({ error: 'google_drive_oauth_start_failed' }, 503);
+    }
+  });
+
+  app.get('/oauth/google-drive/callback', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET;
+    const controlPlaneOrigin = env.CONTROL_PLANE_ORIGIN;
+    const state = context.req.query('state') ?? '';
+    const code = context.req.query('code') ?? '';
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return context.json({ error: 'invalid_oauth_state' }, 400);
+    if (!connectionString || !clientId || !clientSecret || !controlPlaneOrigin) {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    let callbackUri: string;
+    try {
+      const origin = new URL(controlPlaneOrigin);
+      if (origin.protocol !== 'https:' || origin.username || origin.password ||
+          origin.pathname !== '/' || origin.search || origin.hash) {
+        return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+      }
+      callbackUri = new URL('/oauth/google-drive/callback', origin).toString();
+    } catch {
+      return context.json({ error: 'google_drive_oauth_unavailable' }, 503);
+    }
+    const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+    const pkce = new OAuthPkceService(new PostgresOAuthStateStore(connectionString, vault));
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let pending;
+    try { pending = await pkce.consume(state); }
+    catch { return context.json({ error: 'oauth_callback_rejected' }, 400); }
+    if (!pending || pending.providerId !== 'google-drive' || pending.redirectUri !== callbackUri) {
+      return context.json({ error: 'oauth_callback_rejected' }, 400);
+    }
+    if (context.req.query('error') || !code || code.length > 2048) {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'google_drive_authorization_denied' }, 400);
+    }
+    try {
+      const tokens = await new GoogleOAuthClient().exchangeCode({
+        clientId, clientSecret, code, codeVerifier: pending.codeVerifier, redirectUri: pending.redirectUri,
+      });
+      if (!tokens.scopes.includes('https://www.googleapis.com/auth/drive.file') || !tokens.refreshToken) {
+        throw new Error('Google did not grant the required Drive file scope and offline refresh token.');
+      }
+      const contextInfo = { userId: pending.userId, providerId: 'google-drive' as const, grantId: pending.grantId };
+      const accessToken = await vault.encrypt(contextInfo, tokens.accessToken);
+      const refreshToken = await vault.encrypt(contextInfo, tokens.refreshToken);
+      const grant = await grants.activateWithCredentials({
+        userId: pending.userId, grantId: pending.grantId,
+        expiresAt: tokens.accessTokenExpiresAt, accessToken, refreshToken,
+      });
+      return context.json({
+        connected: true, provider: 'google-drive',
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
+    } catch {
+      await grants.revoke(pending.userId, pending.grantId).catch(() => false);
+      return context.json({ error: 'google_drive_oauth_exchange_failed' }, 400);
+    }
+  });
+
+  app.post('/api/v1/providers/google-drive/:grantId/refresh', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET;
+    if (!connectionString || !clientId || !clientSecret) {
+      return context.json({ error: 'google_drive_refresh_unavailable' }, 503);
+    }
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    let lease: { lockToken: string; refreshToken: import('../security/credential-vault').EncryptedCredential } | null = null;
+    try {
+      lease = await grants.acquireRefreshLease(userId, grantId);
+      if (!lease) return context.json({ error: 'refresh_unavailable_or_already_running' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const refreshToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, lease.refreshToken);
+      const tokens = await new GoogleOAuthClient().refreshAccessToken({ clientId, clientSecret, refreshToken });
+      const nextRefreshToken = tokens.refreshToken ?? refreshToken;
+      const accessEnvelope = await vault.encrypt({ userId, providerId: 'google-drive', grantId }, tokens.accessToken);
+      const refreshEnvelope = await vault.encrypt({ userId, providerId: 'google-drive', grantId }, nextRefreshToken);
+      const grant = await grants.completeRefresh({
+        userId, grantId, lockToken: lease.lockToken, expiresAt: tokens.accessTokenExpiresAt,
+        accessToken: accessEnvelope, refreshToken: refreshEnvelope,
+      });
+      return context.json({ refreshed: true, provider: 'google-drive',
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt } }, 200);
+    } catch {
+      if (lease) await grants.releaseRefreshLease(userId, grantId, lease.lockToken).catch(() => false);
+      return context.json({ error: 'google_drive_refresh_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/backups/google-drive', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_confirmation_required' }, 400);
+    const grantId = typeof body.value.grantId === 'string' ? body.value.grantId : '';
+    const snapshot = body.value.snapshot;
+    if (!grantId || !snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      return context.json({ error: 'invalid_backup_request' }, 400);
+    }
+    const serialized = JSON.stringify(snapshot);
+    if (!serialized || new TextEncoder().encode(serialized).byteLength > 12_000) {
+      return context.json({ error: 'backup_snapshot_too_large' }, 413);
+    }
+    const sensitiveKey = /(token|secret|password|api[_-]?key|private[_-]?key|credential|authorization|cookie|verifier)/i;
+    const containsSensitiveKey = (value: unknown, depth = 0): boolean => {
+      if (depth > 12) return true;
+      if (Array.isArray(value)) return value.some((item) => containsSensitiveKey(item, depth + 1));
+      if (!value || typeof value !== 'object') return false;
+      return Object.entries(value as Record<string, unknown>).some(([key, child]) =>
+        sensitiveKey.test(key) || containsSensitiveKey(child, depth + 1));
+    };
+    if (containsSensitiveKey(snapshot)) return context.json({ error: 'backup_contains_sensitive_fields' }, 400);
+
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== 'google-drive' || grant.status !== 'active') {
+        return context.json({ error: 'google_drive_grant_not_found' }, 404);
+      }
+      const envelope = await grants.getCredential(userId, grantId, 'access_token');
+      if (!envelope) return context.json({ error: 'google_drive_token_expired_refresh_required' }, 409);
+      const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
+      const accessToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, envelope);
+      const backup = {
+        schemaVersion: 1,
+        product: 'Ghost AI Personal Cloud-Mesh',
+        ownerUserId: userId,
+        exportedAt: new Date().toISOString(),
+        snapshot,
+      };
+      const result = await new GoogleDriveBackupClient().saveSnapshot(accessToken, backup);
+      return context.json({ backedUp: true, file: result }, 200);
+    } catch {
+      return context.json({ error: 'google_drive_backup_failed' }, 502);
     }
   });
 
