@@ -38,7 +38,7 @@ function getRemoteKeySet(url: URL): JWTVerifyGetKey {
 export function createManagedAuthMiddleware(options: MiddlewareOptions = {}) {
   return createMiddleware<ManagedAuthEnvironment>(async (context, next) => {
     const authorization = context.req.header('Authorization') ?? '';
-    const match = authorization.match(/^Bearer ([^\\s]+)$/i);
+    const match = authorization.match(/^Bearer ([^\s]+)$/i);
 
     if (!match || match[1].length > 8192) {
       return context.json({ error: 'unauthorized' }, 401);
