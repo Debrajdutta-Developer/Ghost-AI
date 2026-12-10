@@ -747,3 +747,8 @@ Read `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md` before future work. The v1.1
 - PR #10 repairs the incorrect research-discovery test expectation; run 48482767614 passed for the then-current head e49270dac1439b17625c7d2ce57ced6d1121105d.
 - PR #11 is stacked on PR #10 and remains open/draft; CI must be rechecked for its latest head. No production Render or Neon changes.
 - Mandatory next read: `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md`.
+
+
+## 2026-12-10 — Core foundation CI verified
+
+PR #11 core foundation head `4e4abba07b177e1788f2924cd2e94544d6e40222` passed GitHub Actions run [48483037821](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48483037821). PR #10 test-fix head `e49270dac1439b17625c7d2ce57ced6d1121105d` passed run [48482767614](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48482767614). PR #8 live-data branch latest observed head `0d884e0e6ad4248b41cad6f1f7b35235035736e2` passed runs 48482775490 and 48482768085. All remain open/draft/unmerged. PR #11 is stacked on PR #10's branch. PR #9 documentation CI run 48483179805 was in progress at the last check. No Render or Neon production changes.
