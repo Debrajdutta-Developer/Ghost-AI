@@ -185,7 +185,7 @@ export function createControlPlaneApp() {
   });
 
   app.get('/oauth/github/callback', async (context) => {
-    const env = context.env;
+    const env = context.env ?? {};
     const connectionString = env.HYPERDRIVE?.connectionString;
     const clientId = env.GITHUB_OAUTH_CLIENT_ID;
     const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
