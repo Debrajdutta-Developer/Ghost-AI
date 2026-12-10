@@ -565,16 +565,25 @@ export function createControlPlaneApp() {
       if (!envelope) return context.json({ error: 'google_drive_token_expired_refresh_required' }, 409);
       const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(env));
       const accessToken = await vault.decrypt({ userId, providerId: 'google-drive', grantId }, envelope);
-      const snapshot = await new GoogleDriveBackupClient().readOwnedSnapshot(accessToken, fileId, userId);
-      const validation = validateCloudMeshBackupSnapshot(snapshot, userId);
-      return context.json({
-        validated: true,
-        restoreAvailable: false,
-        validation,
-        note: 'Snapshot structure and owner binding are valid. Database restore is not enabled by this endpoint.',
-      }, 200);
+      let snapshot: unknown;
+      try {
+        snapshot = await new GoogleDriveBackupClient().readOwnedSnapshot(accessToken, fileId, userId);
+      } catch {
+        return context.json({ error: 'google_drive_backup_read_failed' }, 502);
+      }
+      try {
+        const validation = validateCloudMeshBackupSnapshot(snapshot, userId);
+        return context.json({
+          validated: true,
+          restoreAvailable: false,
+          validation,
+          note: 'Snapshot structure and owner binding are valid. Database restore is not enabled by this endpoint.',
+        }, 200);
+      } catch {
+        return context.json({ error: 'backup_snapshot_invalid' }, 422);
+      }
     } catch {
-      return context.json({ error: 'google_drive_restore_validation_failed' }, 422);
+      return context.json({ error: 'google_drive_restore_validation_failed' }, 502);
     }
   });
 
