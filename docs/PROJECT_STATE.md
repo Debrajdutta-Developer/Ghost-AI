@@ -790,3 +790,15 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - Added adapter tests for successful revocation, already-absent grants, and provider failures; added a Worker auth-boundary test.
 - The callback now rejects a successful token exchange if the requested `read:user` scope was not actually granted.
 - CI status must be checked against the latest PR head SHA before declaring this slice green.
+
+
+## 2026-12-10 — GitHub OAuth refresh rotation (PR #15)
+
+- Added migration 005 for provider account identity metadata and database-backed refresh lease columns.
+- Migration 005 is repeatable and registered in the Cloud-Mesh migration runner.
+- Provider grants now persist verified GitHub numeric account ID and login.
+- Added a 90-second database lease acquired through a conditional UPDATE. Concurrent refresh requests cannot both acquire the same grant lease.
+- Refresh completion locks the grant row, verifies lease ownership and expiry, then replaces encrypted access and rotated refresh credentials in one transaction and clears the lease.
+- Added authenticated Worker refresh route; plaintext tokens stay server-side and failures release the lease for retry.
+- Added PostgreSQL integration coverage for single-winner lease acquisition, atomic credential replacement, and persisted identity metadata.
+- Added an authenticated route boundary test. CI validation is pending for the latest commit.
