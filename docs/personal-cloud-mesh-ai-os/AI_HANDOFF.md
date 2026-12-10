@@ -75,3 +75,14 @@ Every session report must include:
 ## 7. Safe stopping rule
 
 If provider access, schema state, permission scope, or test results are unclear, stop before a consequential action. Record the uncertainty and ask the user for the one approval or detail needed. Do not guess.
+
+
+## 9. Revised Architecture v1.1 source of truth
+
+For all new work, the authoritative v1.1 documents are:
+- `REVISED_ARCHITECTURE_V1.1.md`
+- `DECISIONS_V1.1.md`
+- `ROADMAP_V1.1.md`
+- `MVP_ACCEPTANCE_V1.1.md`
+
+These supersede earlier v1.0 wording where they differ. The first runtime milestone must be an isolated foundation, not a production migration. The latest known CI blocker is documented in CURRENT_STATE.md; re-check the live run before assuming it remains current.
