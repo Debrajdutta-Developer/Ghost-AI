@@ -23,6 +23,7 @@ const migrations = [
   '006_security_gate_runs.sql',
   '007_execution_audit_events.sql',
   '008_restrict_security_definer_execution.sql',
+  '009_runtime_role_privileges.sql',
 ];
 const client = new Client({
   connectionString,
