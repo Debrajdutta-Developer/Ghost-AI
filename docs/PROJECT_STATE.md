@@ -712,3 +712,15 @@ Implemented in this increment:
 - Gemini structured response schema and FreeModel response mapping expose the new fields; provider test fixture asserts them.
 
 CI was triggered by the code commits. Check the latest run before claiming success. This increment does not implement live source retrieval, sandbox execution, formal proof verification, durable research memory, or a trained generative model. The OS prototype/design track is not being advanced during the AI-first phase.
+
+
+## 2026-12-10 — Cloud-Mesh Workers control-plane scaffold
+
+- Added an isolated Cloudflare Workers + Hono entry point under `src/cloud-mesh/worker/`.
+- Added minimal `/healthz`, fail-closed `/readyz`, and disabled task-write route. The Worker does not execute user code or build commands.
+- Added exact-origin CORS handling, security response headers, no-store caching, generated request IDs, and sanitized error responses.
+- Added tests for health, readiness blocking, disabled task writes, and exact-origin CORS. Worker tests are included in the main `npm test` suite.
+- Added local Wrangler configuration with no production routes, bindings, secrets, or deployment target.
+- Design and limitations: `docs/cloud-mesh/WORKER_CONTROL_PLANE.md`.
+- This is a scaffold only. Better Auth, Neon, durable idempotency, OAuth vault, GitHub Actions verification, Pages deployment, and Drive backup remain unimplemented.
+- No production Render configuration, Neon schema/data, secrets, or deployment were changed. CI must be checked for the exact latest branch head before claiming verification.
