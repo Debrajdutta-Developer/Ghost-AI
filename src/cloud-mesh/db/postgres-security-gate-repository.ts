@@ -90,7 +90,6 @@ export class PostgresSecurityGateRepository {
     return this.transaction(userId, async (client) => {
       const result = await client.query(
         `UPDATE cloud_mesh.security_gate_runs
-         SET status = $3, updated_at = now()
          SET status = $4, dispatch_lock_token = NULL, dispatch_lock_expires_at = NULL, updated_at = now()
          WHERE id = $1 AND user_id = $2 AND status = 'dispatching' AND dispatch_lock_token = $3::uuid
          RETURNING id`,
