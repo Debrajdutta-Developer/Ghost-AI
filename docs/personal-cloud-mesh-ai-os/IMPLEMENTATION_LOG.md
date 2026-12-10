@@ -167,3 +167,15 @@ The core foundation is CI-verified on its exact observed head. This does not mea
 - GitHub Actions security-gate verification and exact-SHA deployment.
 - Provider execution adapters, quota fallback, rollback/recovery, and end-to-end evidence report.
 - Production migration/deployment. Both remain blocked pending explicit approval.
+
+
+## 2026-12-10 — GitHub Actions security-gate verifier
+
+- Added `src/cloud-mesh/security/github-actions-verifier.ts`.
+- Raw webhook bodies are verified with HMAC-SHA256 before JSON parsing.
+- Signed event correlation checks expected repository, workflow ID, run ID, push event, completed/success conclusion, and exact commit SHA.
+- Independent GitHub Actions API lookup checks the same identifiers and outcome; a webhook alone is not accepted as deployment evidence.
+- Added tests for valid signatures, invalid signatures, wrong event, wrong SHA, unsuccessful runs, API mismatch, and API failure.
+- Documentation: `docs/cloud-mesh/GITHUB_ACTIONS_SECURITY_GATE.md`.
+- Latest head: `d4ef61f10bf63b6b2159d9139e0a900a262d6d7c`. CI run [48487513833](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48487513833) had validate, Python learning, and GPT candidate successful; PostgreSQL integration was still running.
+- Not wired to an endpoint, expected-run DB table, GitHub App token issuer, or deployment action.
