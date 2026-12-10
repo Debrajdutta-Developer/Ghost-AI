@@ -83,3 +83,38 @@ Neon Auth is Managed Better Auth, not a self-hosted Better Auth instance inside 
 - non-HTTPS auth/JWKS URLs.
 
 The test keys are generated in memory and are not persisted.
+
+
+## Durable task state and idempotency
+
+Migration: `src/cloud-mesh/db/migrations/001_cloud_mesh_core.sql`.
+
+Tables:
+- `cloud_mesh.tasks` — durable task state with constrained statuses and explicit approval timestamp.
+- `cloud_mesh.task_events` — append-only task transition records.
+- `cloud_mesh.idempotency_records` — unique user/provider/capability/key claims with request-hash conflict detection and replayable completion.
+
+All three tables have forced row-level security. Each repository operation starts a transaction and sets the transaction-local `cloud_mesh.user_id`; the database policy then scopes rows to the verified JWT subject. The runtime role must not own these tables and must not be a superuser.
+
+Adapters:
+- `PostgresCloudMeshTaskRepository` — creates, reads, and transitions tasks; writes task events in the same transaction; approval requires the explicit approval route.
+- `PostgresIdempotencyLedger` — atomically claims keys, rejects a different request hash, and stores bounded JSON results or failure codes.
+- Both use a short-lived PostgreSQL client per operation. In Cloudflare, the connection string is supplied by a Hyperdrive binding.
+
+Migration safety:
+- `scripts/migrate-cloud-mesh-db.ts` refuses to run under `NODE_ENV=production`.
+- It also requires `CLOUD_MESH_ALLOW_MIGRATION=true` and a dedicated `CLOUD_MESH_DATABASE_URL`.
+- Apply migrations with a direct (non-pooled) connection, not a pooled connection.
+- No production database migration has been applied.
+
+## Authenticated task API
+
+All `/api/v1/*` routes require a valid Managed Auth JWT.
+
+- `GET /api/v1/me` — returns verified user subject.
+- `POST /api/v1/tasks` — creates a `planned` task only.
+- `GET /api/v1/tasks/:taskId` — reads only the authenticated user's task.
+- `POST /api/v1/tasks/:taskId/submit-for-approval` — moves a planned task to awaiting approval.
+- `POST /api/v1/tasks/:taskId/approve` — requires JSON `{"confirm":true}` and records explicit approval.
+
+No route executes a provider operation. External execution, provider grant checks, quota fallback, idempotent provider writes, and verification are still pending.
