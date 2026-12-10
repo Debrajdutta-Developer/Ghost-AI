@@ -1,5 +1,8 @@
 # GHOST AI — Project State & Continuity Log
 
+> **Current production correction — 2026-12-10:** Neon project `Ghost-AI`, database `ghost_ai`, production branch `main` now has Cloud-Mesh migrations 001–009 applied. A pre-migration backup branch `pre-cloud-mesh-migrations-2026-12-10` was created first. The existing `ghost_ai_source_runtime` role has the required Cloud-Mesh grants; RLS remains enforced, and privileged OAuth/security-gate functions are not executable by PUBLIC. The detailed verification record is `docs/cloud-mesh/PRODUCTION_MIGRATION_RECORD.md`. Cloudflare has no Cloud-Mesh Hyperdrive, Worker or Pages project configured; no Worker deployment or OAuth secret provisioning has occurred. This correction supersedes older statements below that say production Neon migrations have not happened.
+
+
 > Durable hand-off record. Read this before changing code; inspect live repository and CI state rather than trusting historical entries.
 
 Last updated: 2026-12-10  
