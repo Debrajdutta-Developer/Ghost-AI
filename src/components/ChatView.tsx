@@ -5,6 +5,7 @@ import type { AIAttachment } from '../lib/ai/provider';
 import { ChatComposer } from './ChatComposer';
 import { GhostMark } from './GhostMark';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { LiveDataPanel } from './LiveDataPanel';
 
 interface ChatViewProps {
   conversation: Conversation | null;
@@ -130,6 +131,7 @@ export function ChatView({
         </div>
 
         <div className="shrink-0 pt-2">
+          <LiveDataPanel />
           <ChatComposer
             value={draft}
             onChange={onDraftChange}
@@ -236,6 +238,7 @@ export function ChatView({
       </div>
 
       <div className="shrink-0 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-[#13151A] dark:via-[#13151A]/95 pt-3">
+        <LiveDataPanel />
         <ChatComposer
           value={draft}
           onChange={onDraftChange}
