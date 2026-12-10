@@ -738,3 +738,12 @@ The Cloud-Mesh dossier now has authoritative v1.1 documents under `docs/personal
 - `MVP_ACCEPTANCE_V1.1.md`
 
 Read `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md` before future work. The v1.1 plan requires GitHub webhook + independent GitHub API verification, Better Auth lifecycle testing on a disposable Neon branch, protected deployment secrets, server-side /admin RBAC, idempotency, quota-aware consent-preserving fallback, verified-release rollback, and checksum-verified secret-free Drive backup. The existing Render/Neon production setup remains unchanged. PR #9 is still a draft; its latest known CI failure is the same pre-existing fetch-count test failure documented in CURRENT_STATE.md.
+
+
+## 2026-12-10 — Cloud-Mesh v1.1 core foundation started
+
+- Revised architecture and delivery requirements are documented in `docs/personal-cloud-mesh-ai-os/REVISED_ARCHITECTURE_V1.1.md` and linked v1.1 decision/roadmap/acceptance files.
+- Initial isolated domain primitives are in PR #11: task state machine with explicit approval, capability registry with scope/expiry checks, idempotency ledger contract (in-memory test adapter only), and consent-aware quota scheduler.
+- PR #10 repairs the incorrect research-discovery test expectation; run 48482767614 passed for the then-current head e49270dac1439b17625c7d2ce57ced6d1121105d.
+- PR #11 is stacked on PR #10 and remains open/draft; CI must be rechecked for its latest head. No production Render or Neon changes.
+- Mandatory next read: `docs/personal-cloud-mesh-ai-os/AI_HANDOFF.md`.
