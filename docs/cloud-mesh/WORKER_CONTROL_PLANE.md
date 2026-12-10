@@ -52,3 +52,34 @@ The repository CI also runs TypeScript validation, the full unit/API suite, and 
 - Production secrets, routes, bindings, or deployment.
 
 Do not enable task writes or mark readiness healthy until these dependencies and their tests are implemented. Never deploy this scaffold as a production control plane.
+
+
+## Managed identity boundary
+
+The disposable Neon branch `cloud-mesh-auth-poc` has Managed Better Auth enabled in its own `neon_auth` schema. Its Auth API and JWKS URLs are branch-specific and are not committed as Worker environment values.
+
+- Worker validates short-lived EdDSA bearer JWTs against the configured public JWKS.
+- JWT issuer is checked against the origin of `NEON_AUTH_BASE_URL`.
+- Only the `sub` claim is used as the authenticated user identifier.
+- Missing configuration fails closed with 503; missing, malformed, expired, wrong-issuer, or invalid-signature tokens fail with 401.
+- JWKS resolver is cached per isolate and never stores private signing material.
+- Do not log bearer tokens or copy Neon Auth server keys into the repository.
+
+Worker environment bindings expected later:
+- `NEON_AUTH_BASE_URL` — public branch Auth base URL.
+- `NEON_AUTH_JWKS_URL` — public branch JWKS URL.
+- `APP_ORIGIN` — exact allowed browser origin(s), comma-separated.
+- `HYPERDRIVE` — Cloudflare Hyperdrive binding for the application database.
+
+Neon Auth is Managed Better Auth, not a self-hosted Better Auth instance inside the Worker. The browser client will use Neon's managed client SDK; the Worker only verifies the resulting JWT.
+
+## Auth verification
+
+`src/cloud-mesh/worker/auth.test.ts` creates temporary EdDSA keys and verifies:
+- valid token and expected issuer;
+- wrong issuer rejection;
+- missing/malformed bearer rejection;
+- missing auth configuration;
+- non-HTTPS auth/JWKS URLs.
+
+The test keys are generated in memory and are not persisted.
