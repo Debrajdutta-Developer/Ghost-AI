@@ -11,13 +11,20 @@ import { EncryptedCredentialVault } from '../security/credential-vault';
 import { CloudflareSecretKeyring, type CloudflareVaultBindings } from '../security/cloudflare-secret-keyring';
 import { OAuthPkceService } from '../security/oauth-pkce';
 import { GitHubOAuthClient } from '../providers/github-oauth';
+import { GitHubAppInstallationTokenProvider, type GitHubAppTokenBindings } from '../providers/github-app-token';
+import { PostgresSecurityGateRepository } from '../db/postgres-security-gate-repository';
+import { verifyGitHubActionsWebhook, verifyGitHubWebhookSignature, verifyGitHubActionsRunWithApi } from '../security/github-actions-verifier';
 import type { CloudMeshProviderId } from '../core/types';
 
-export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings {
+export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings, GitHubAppTokenBindings {
   APP_ORIGIN?: string;
   CONTROL_PLANE_ORIGIN?: string;
   GITHUB_OAUTH_CLIENT_ID?: string;
   GITHUB_OAUTH_CLIENT_SECRET?: string;
+  GHOST_GITHUB_REPOSITORY?: string;
+  GITHUB_SECURITY_GATE_WORKFLOW_ID?: string;
+  GITHUB_SECURITY_GATE_REF?: string;
+  GITHUB_WEBHOOK_SECRET?: string;
   HYPERDRIVE?: { connectionString: string };
 }
 
@@ -134,6 +141,131 @@ export function createControlPlaneApp() {
   app.get('/api/v1/me', (context) =>
     context.json({ userId: context.get('authenticatedUserId') }),
   );
+
+  app.post('/api/v1/security-gates/dispatch', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const repository = env.GHOST_GITHUB_REPOSITORY;
+    const workflowId = Number(env.GITHUB_SECURITY_GATE_WORKFLOW_ID);
+    const dispatchRef = env.GITHUB_SECURITY_GATE_REF ?? 'main';
+    if (!connectionString || !repository || !Number.isSafeInteger(workflowId) || workflowId <= 0 ||
+        !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
+        !/^[A-Za-z0-9_./-]{1,128}$/.test(dispatchRef)) {
+      return context.json({ error: 'security_gate_unavailable' }, 503);
+    }
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    const commitSha = typeof body.value.commitSha === 'string' ? body.value.commitSha.toLowerCase() : '';
+    const idempotencyKey = typeof body.value.idempotencyKey === 'string' ? body.value.idempotencyKey : '';
+    if (body.value.confirm !== true) return context.json({ error: 'explicit_approval_required' }, 400);
+    if (!/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(commitSha) ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+      return context.json({ error: 'invalid_security_gate_request' }, 400);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    const gateRuns = new PostgresSecurityGateRepository(connectionString);
+    let run;
+    try {
+      run = await gateRuns.createDispatch({
+        userId, idempotencyKey, repository, workflowId, dispatchRef, headSha: commitSha,
+      });
+      if (run.status === 'dispatched' || run.status === 'requested' || run.status === 'verified') {
+        return context.json({ accepted: true, gateRun: { id: run.id, status: run.status, headSha: run.headSha } }, 200);
+      }
+      if (run.status === 'dispatch_failed') return context.json({ error: 'dispatch_previously_failed', gateRunId: run.id }, 409);
+
+      const token = await new GitHubAppInstallationTokenProvider(env).getToken();
+      const [owner, name] = repository.split('/');
+      const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(name);
+      const commitResponse = await fetch(apiBase + '/commits/' + encodeURIComponent(commitSha), {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        redirect: 'error',
+      });
+      if (!commitResponse.ok) throw new Error('Requested commit is not available in the configured repository.');
+      const commit = await commitResponse.json() as { sha?: unknown };
+      if (typeof commit.sha !== 'string' || commit.sha.toLowerCase() !== commitSha) {
+        throw new Error('GitHub returned a different commit than the approved SHA.');
+      }
+      const dispatchResponse = await fetch(apiBase + '/actions/workflows/' + workflowId + '/dispatches', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: dispatchRef, inputs: { commit_sha: commitSha, gate_id: run.id } }),
+        redirect: 'error',
+      });
+      if (!dispatchResponse.ok) throw new Error('GitHub Actions workflow dispatch failed.');
+      await gateRuns.markDispatch(userId, run.id, true);
+      return context.json({ accepted: true, gateRun: { id: run.id, status: 'dispatched', headSha: commitSha } }, 202);
+    } catch {
+      if (run?.id) await gateRuns.markDispatch(userId, run.id, false).catch(() => false);
+      return context.json({ error: 'security_gate_dispatch_failed' }, 502);
+    }
+  });
+
+  app.post('/webhooks/github/actions', async (context) => {
+    const env = context.env ?? {};
+    const connectionString = env.HYPERDRIVE?.connectionString;
+    const webhookSecret = env.GITHUB_WEBHOOK_SECRET;
+    if (!connectionString || !webhookSecret) return context.json({ error: 'webhook_unavailable' }, 503);
+    const rawBody = await context.req.text();
+    const signature = context.req.header('x-hub-signature-256') ?? '';
+    if (!await verifyGitHubWebhookSignature({ rawBody, signature, secret: webhookSecret })) {
+      return context.json({ error: 'invalid_webhook_signature' }, 401);
+    }
+
+    let payload: {
+      action?: unknown;
+      repository?: { full_name?: unknown };
+      workflow_run?: { id?: unknown; workflow_id?: unknown; head_sha?: unknown; event?: unknown; status?: unknown; conclusion?: unknown };
+    };
+    try { payload = JSON.parse(rawBody) as typeof payload; }
+    catch { return context.json({ error: 'invalid_webhook_payload' }, 400); }
+
+    const eventName = context.req.header('x-github-event') ?? '';
+    const repository = payload.repository?.full_name;
+    const workflow = payload.workflow_run;
+    if (eventName !== 'workflow_run' || typeof repository !== 'string' ||
+        typeof workflow?.id !== 'number' || !Number.isSafeInteger(workflow.id) ||
+        typeof workflow.workflow_id !== 'number' || !Number.isSafeInteger(workflow.workflow_id) ||
+        typeof workflow.head_sha !== 'string' || !/^[a-f0-9]{40}([a-f0-9]{24})?$/i.test(workflow.head_sha) ||
+        workflow.event !== 'workflow_dispatch') {
+      return context.json({ error: 'unmatched_workflow_event' }, 400);
+    }
+
+    const gateRuns = new PostgresSecurityGateRepository(connectionString);
+    const bound = await gateRuns.bindRunFromWebhook({
+      repository, workflowId: workflow.workflow_id, headSha: workflow.head_sha,
+      runId: workflow.id,
+    }).catch(() => null);
+    if (!bound) return context.json({ error: 'no_matching_expected_run' }, 404);
+    if (payload.action !== 'completed') {
+      return context.json({ accepted: true, status: 'run_correlated' }, 202);
+    }
+
+    const expected = {
+      repository: bound.repository, workflowId: bound.workflowId,
+      runId: bound.runId!, headSha: bound.headSha, event: bound.eventName,
+    };
+    const webhook = await verifyGitHubActionsWebhook({
+      rawBody, signature, eventName, secret: webhookSecret, expected,
+    });
+    if (!webhook.ok) {
+      await gateRuns.recordVerification(workflow.id, false, 'failure', webhook.reason).catch(() => false);
+      return context.json({ verified: false, reason: webhook.reason }, 202);
+    }
+
+    try {
+      const token = await new GitHubAppInstallationTokenProvider(env).getToken();
+      const api = await verifyGitHubActionsRunWithApi({ expected, token });
+      await gateRuns.recordVerification(workflow.id, api.ok, api.ok ? 'success' : 'failure',
+        api.ok ? 'verified' : api.reason);
+      return context.json({ verified: api.ok, reason: api.ok ? 'verified' : api.reason }, api.ok ? 200 : 202);
+    } catch {
+      await gateRuns.recordVerification(workflow.id, false, 'failure', 'github_api_unavailable').catch(() => false);
+      return context.json({ verified: false, reason: 'github_api_unavailable' }, 202);
+    }
+  });
 
   app.post('/api/v1/providers/github/connect', async (context) => {
     const env = context.env ?? {};
