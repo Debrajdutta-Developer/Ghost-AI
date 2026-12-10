@@ -203,3 +203,14 @@ The core foundation is CI-verified on its exact observed head. This does not mea
 - Re-inspected Google Drive backup routes: export is server-side and owner-scoped for tasks, task events, security-gate runs and execution audit events; Drive upload supports versioned backups, retention pruning and owner-bound snapshot validation. Restore remains validation-only; no database restore or cryptographic checksum is implemented.
 - Main commit after PR #21: 6aef059a30f49c74dac18186903b9df1cc43e356. Main CI run 48583848209 was in progress at the time of this log update; re-check exact SHA.
 - No production Neon migration, Worker/Pages deployment, Render configuration change or production secret provisioning occurred.
+
+
+## 2026-12-10 — Production Neon migration and verification
+
+- Created the pre-migration Neon branch `pre-cloud-mesh-migrations-2026-12-10` from `Ghost-AI/main`.
+- Applied migrations 001–009 to isolated `cloud-mesh-auth-poc` first, then to production database `ghost_ai` on branch `main`.
+- Verified required Cloud-Mesh tables, forced RLS on owner-scoped tables, runtime-role grants, zero visible rows without owner context, and no PUBLIC execution on privileged OAuth/security-gate functions.
+- Verified `ghost_ai_source_runtime` is the restricted runtime role used for the Cloud-Mesh grants; it does not have RLS-bypass privileges.
+- Cloudflare account has no Hyperdrive configuration or Ghost AI Worker/Pages project. Existing unrelated Worker left untouched.
+- No Worker deployment, OAuth secret provisioning, GitHub App/webhook setup, or Render change performed.
+- See `docs/cloud-mesh/PRODUCTION_MIGRATION_RECORD.md`. This entry supersedes older historical statements that production Neon migrations had not occurred.
