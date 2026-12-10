@@ -712,3 +712,34 @@ Implemented in this increment:
 - Gemini structured response schema and FreeModel response mapping expose the new fields; provider test fixture asserts them.
 
 CI was triggered by the code commits. Check the latest run before claiming success. This increment does not implement live source retrieval, sandbox execution, formal proof verification, durable research memory, or a trained generative model. The OS prototype/design track is not being advanced during the AI-first phase.
+
+
+## 2026-12-10 — Cloud-Mesh Workers control-plane scaffold
+
+- Added an isolated Cloudflare Workers + Hono entry point under `src/cloud-mesh/worker/`.
+- Added minimal `/healthz`, fail-closed `/readyz`, and disabled task-write route. The Worker does not execute user code or build commands.
+- Added exact-origin CORS handling, security response headers, no-store caching, generated request IDs, and sanitized error responses.
+- Added tests for health, readiness blocking, disabled task writes, and exact-origin CORS. Worker tests are included in the main `npm test` suite.
+- Added local Wrangler configuration with no production routes, bindings, secrets, or deployment target.
+- Design and limitations: `docs/cloud-mesh/WORKER_CONTROL_PLANE.md`.
+- This is a scaffold only. Better Auth, Neon, durable idempotency, OAuth vault, GitHub Actions verification, Pages deployment, and Drive backup remain unimplemented.
+- No production Render configuration, Neon schema/data, secrets, or deployment were changed. CI must be checked for the exact latest branch head before claiming verification.
+
+
+### Managed Auth proof-of-concept update — 2026-12-10
+
+- Created isolated Neon branch `cloud-mesh-auth-poc` in project `Ghost-AI`; enabled Managed Better Auth on that branch only, with its own `neon_auth` schema.
+- Confirmed the branch's public Auth base URL and JWKS endpoint; neither URL nor any server secret is committed as a deployment setting.
+- Worker now validates EdDSA bearer JWTs using the branch's JWKS URL and issuer origin. Protected `/api/v1/*` routes reject unauthenticated requests; `GET /api/v1/me` returns only the verified subject ID.
+- The Worker does not host Better Auth or store signing secrets. The browser will use Neon's managed client SDK.
+- `/readyz` remains blocked until the Hyperdrive binding and durable task repository exist.
+- Current code and tests are in PR #12; CI for the newest commit must be checked before reporting.
+- No production Neon `main` changes, Render changes, secrets committed, or deployments.
+
+
+### GitHub Actions evidence verifier — 2026-12-10
+
+- Added a pure verifier for GitHub `workflow_run` webhooks: raw-body HMAC-SHA256 verification, expected repository/workflow/run/commit correlation, and success/push-event checks.
+- Added independent GitHub Actions API verification for exact run ID, workflow ID, repository, event, conclusion, and head SHA.
+- Added tests for valid and invalid signatures, mismatched SHA, failed/non-push runs, API mismatches, and API errors.
+- This module is not yet connected to a webhook endpoint, expected-run database table, GitHub App token issuer, or deployment controller. A webhook cannot trigger deployment at this stage.
