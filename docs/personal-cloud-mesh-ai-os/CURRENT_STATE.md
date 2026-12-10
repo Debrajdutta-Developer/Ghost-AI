@@ -145,3 +145,17 @@ None of the following have been implemented in the existing repository as of thi
 - Inspected Neon project, branch, endpoint, table list, table columns, and snapshot row count using read-only queries.
 - Inspected PR #8 metadata and the failing GitHub Actions job logs.
 - No application code, production configuration, environment variable, database schema, database row, or deployment was modified.
+
+
+## 7. Revised Architecture v1.1 update — 2026-12-10
+
+The authoritative v1.1 specification is now recorded in:
+- `REVISED_ARCHITECTURE_V1.1.md`
+- `DECISIONS_V1.1.md`
+- `ROADMAP_V1.1.md`
+- `MVP_ACCEPTANCE_V1.1.md`
+
+It incorporates independent GitHub API verification after webhook receipt, Better Auth lifecycle requirements, protected deployment secrets, server-enforced /admin RBAC, checksum-verified secret-free Drive backup, idempotency, quota-aware consent-preserving fallback, and verified-release rollback. It also clarifies that Workers + Hono is the target Cloud-Mesh control plane; the existing Render + Express deployment has not migrated.
+
+### Current CI blocker
+PR #9's latest observed run at the time of this update is run `48481155213`, conclusion `failure`. The same pre-existing test fails as in PR #8: `src/lib/ai/server.test.ts`, test “research questions automatically discover web results and retrieve only exact allowlisted hosts”, expected fetch count 1, actual 3. The documentation-only changes did not introduce this failure; it must be fixed in the live-data feature branch with a meaningful regression-safe change, not by weakening the assertion.
