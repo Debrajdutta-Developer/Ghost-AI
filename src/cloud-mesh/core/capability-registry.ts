@@ -55,8 +55,11 @@ export function assertCapabilityAuthorized(request: CapabilityAuthorizationReque
     throw new CapabilityRegistryError('Provider is not connected for this user.');
   }
 
-  if (grant.expiresAt && Date.parse(grant.expiresAt) <= Date.parse(request.now ?? new Date().toISOString())) {
-    throw new CapabilityRegistryError('Provider authorization has expired.');
+  if (grant.expiresAt) {
+    const expiry = Date.parse(grant.expiresAt);
+    if (!Number.isFinite(expiry) || expiry <= Date.parse(request.now ?? new Date().toISOString())) {
+      throw new CapabilityRegistryError('Provider authorization is expired or has an invalid expiry timestamp.');
+    }
   }
 
   const grantedScopes = new Set(grant.scopes);
