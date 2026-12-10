@@ -17,9 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  verify-and-build:
     runs-on: ubuntu-latest
-    environment: production
     timeout-minutes: 30
     steps:
       - name: Verify successful gate run and exact commit
@@ -64,12 +63,40 @@ jobs:
         with:
           node-version: "22.18.0"
 
-      - name: Install dependencies and build
+      - name: Install dependencies and build without deployment credentials
         run: |
           npm install --no-package-lock --no-audit --no-fund
           npm run build
 
-      - name: Deploy exact verified build to Cloudflare Pages
+      - name: Upload static build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-pages-dist-${{ inputs.gate_run_id }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: Download the already-built static artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-pages-dist-${{ inputs.gate_run_id }}
+          path: dist/
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+
+      - name: Install pinned Wrangler CLI without repository code
+        run: npm install --global wrangler@4.56.0 --no-audit --no-fund
+
+      - name: Deploy static artifact to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -80,7 +107,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$CLOUDFLARE_PAGES_PROJECT"
-          npx wrangler pages deploy dist \
+          wrangler pages deploy dist \
             --project-name "$CLOUDFLARE_PAGES_PROJECT" \
             --branch main \
             --commit-hash "$COMMIT_SHA" \
