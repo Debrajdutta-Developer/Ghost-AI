@@ -125,3 +125,7 @@ BEGIN
   RETURN FOUND;
 END;
 $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS security_gate_runs_one_unbound_unique_idx
+  ON cloud_mesh.security_gate_runs (repository, workflow_id, head_sha)
+  WHERE status = 'dispatched' AND run_id IS NULL;
