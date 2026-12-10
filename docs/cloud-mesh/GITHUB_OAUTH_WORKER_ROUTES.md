@@ -5,7 +5,7 @@
 ## Routes
 
 - `POST /api/v1/providers/github/connect` — requires the existing authenticated Neon Auth bearer middleware. Creates an owner-scoped pending provider grant, creates a 10-minute one-time PKCE state record, and returns only the GitHub authorization URL.
-- `GET /oauth/github/callback` — public callback. Consumes the state exactly once before exchanging the code, checks the provider and exact callback URI, exchanges the code with PKCE, resolves the GitHub account identity through the fixed GitHub API origin, encrypts tokens with the Cloudflare secret keyring, and activates only the pending grant referenced by that state.
+- `POST /api/v1/providers/github/:grantId/disconnect` — authenticated disconnect; requires explicit confirmation, verifies grant ownership/provider, calls GitHub's remote grant-revocation endpoint, then revokes the local grant and purges encrypted credentials. If remote revocation fails, the local grant remains active so the operation can be retried.\n- `GET /oauth/github/callback` — public callback. Consumes the state exactly once before exchanging the code, checks the provider and exact callback URI, exchanges the code with PKCE, resolves the GitHub account identity through the fixed GitHub API origin, encrypts tokens with the Cloudflare secret keyring, and activates only the pending grant referenced by that state.
 - Token values are never returned to the browser or written to logs. Callback responses expose only account identity and non-secret grant metadata.
 
 ## Binding requirements (non-production environment first)
