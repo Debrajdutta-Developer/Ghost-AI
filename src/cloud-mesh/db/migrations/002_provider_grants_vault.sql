@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS cloud_mesh.provider_grants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id text NOT NULL CHECK (length(user_id) BETWEEN 1 AND 256),
@@ -50,5 +48,3 @@ DROP POLICY IF EXISTS encrypted_credentials_owner_policy ON cloud_mesh.encrypted
 CREATE POLICY encrypted_credentials_owner_policy ON cloud_mesh.encrypted_credentials
   USING (user_id = current_setting('cloud_mesh.user_id', true))
   WITH CHECK (user_id = current_setting('cloud_mesh.user_id', true));
-
-COMMIT;
