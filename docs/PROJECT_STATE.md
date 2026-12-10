@@ -767,3 +767,16 @@ CI was triggered by the code commits. Check the latest run before claiming succe
 - This is a server-side provider adapter only. It is not wired into Worker routes, durable state consumption, provider-grant activation, or credential persistence yet.
 - Refresh concurrency locking, atomic persistence of the rotated token pair, provider-side revocation, and provider end-to-end tests remain unfinished.
 - No OAuth secrets were provisioned, no provider account was connected, no production database was changed, and no deployment or merge occurred.
+
+
+## 2026-12-10 — GitHub OAuth Worker integration (PR #15)
+
+- Added authenticated `POST /api/v1/providers/github/connect` and public `GET /oauth/github/callback` routes to the Cloud-Mesh Worker.
+- The start route creates an owner-scoped pending grant and returns a GitHub authorization URL with S256 PKCE; callback state is consumed atomically before code exchange.
+- Added migration 004 to bind each OAuth state to its exact pending provider grant through an owner-scoped composite foreign key; the atomic consume function now returns that grant ID.
+- Callback validates the provider and exact Worker callback URI, exchanges the code using the server-only GitHub adapter, verifies the GitHub account identity, encrypts access/refresh tokens with the Cloudflare secret keyring, and activates only the grant bound to the consumed state.
+- Browser responses contain account/grant metadata only; credential values are never returned or logged.
+- Requested scope is limited to `read:user`; repository access remains out of scope for this OAuth App slice and should later use a narrowly permissioned GitHub App.
+- Added PKCE grant-binding and Worker route access-boundary tests; migration runner now registers migration 004.
+- Required non-production Worker bindings and remaining gaps are documented in `docs/cloud-mesh/GITHUB_OAUTH_WORKER_ROUTES.md`.
+- Pending CI validation. This is not deployed. No production Neon migration, secrets, OAuth connection, merge, or deployment occurred.
