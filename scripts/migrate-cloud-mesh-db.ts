@@ -17,6 +17,7 @@ if (!connectionString) {
 const migrations = [
   '001_cloud_mesh_core.sql',
   '002_provider_grants_vault.sql',
+  '003_oauth_state_store.sql',
 ];
 const client = new Client({
   connectionString,
