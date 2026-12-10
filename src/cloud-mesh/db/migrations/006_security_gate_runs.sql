@@ -34,7 +34,7 @@ CREATE OR REPLACE FUNCTION cloud_mesh.bind_security_gate_run(
 )
 RETURNS TABLE (
   id uuid, user_id text, repository text, workflow_id bigint, run_id bigint,
-  head_sha text, event_name text, status text
+  head_sha text, event_name text, status text, dispatch_ref text
 )
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, cloud_mesh
@@ -64,7 +64,7 @@ BEGIN
     SET run_id = p_run_id, status = 'requested', updated_at = now()
     WHERE runs.id = candidate
     RETURNING runs.id, runs.user_id, runs.repository, runs.workflow_id,
-      runs.run_id, runs.head_sha, runs.event_name, runs.status;
+      runs.run_id, runs.head_sha, runs.event_name, runs.status, runs.dispatch_ref;
 END;
 $$;
 
@@ -78,7 +78,7 @@ SET search_path = pg_catalog, cloud_mesh
 SET row_security = off
 AS $$
   SELECT runs.id, runs.user_id, runs.repository, runs.workflow_id,
-    runs.run_id, runs.head_sha, runs.event_name, runs.status
+    runs.run_id, runs.head_sha, runs.event_name, runs.status, runs.dispatch_ref
   FROM cloud_mesh.security_gate_runs AS runs
   WHERE runs.run_id = p_run_id
   LIMIT 1
