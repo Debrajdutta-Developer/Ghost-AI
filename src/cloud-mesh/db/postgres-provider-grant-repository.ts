@@ -113,8 +113,9 @@ export class PostgresProviderGrantRepository {
     return this.transaction(userId, async (client) => {
       const grant = await client.query<Row>(
         `SELECT * FROM cloud_mesh.provider_grants WHERE id = $1 AND user_id = $2
-         AND status = 'active' AND (expires_at IS NULL OR expires_at > now()) LIMIT 1`,
-        [grantId, userId]);
+         AND status = 'active'
+         AND ($3 = 'refresh_token' OR expires_at IS NULL OR expires_at > now()) LIMIT 1`,
+        [grantId, userId, kind]);
       if (!grant.rows[0]) return null;
       const result = await client.query<CredentialRow>(
         'SELECT * FROM cloud_mesh.encrypted_credentials WHERE provider_grant_id = $1 AND user_id = $2 AND credential_kind = $3 LIMIT 1',
@@ -139,7 +140,6 @@ export class PostgresProviderGrantRepository {
              updated_at = now()
          WHERE id = $1 AND user_id = $2 AND status = 'active'
            AND (refresh_lock_token IS NULL OR refresh_lock_expires_at <= now())
-           AND (expires_at IS NULL OR expires_at > now())
          RETURNING refresh_lock_token::text`,
         [grantId, userId],
       );
