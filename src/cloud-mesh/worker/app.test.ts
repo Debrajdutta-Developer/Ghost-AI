@@ -109,3 +109,28 @@ test('GitHub Actions webhook fails closed when no webhook secret is configured',
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error, 'webhook_unavailable');
 });
+
+
+test('Google Drive connect route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/google-drive/connect', { method: 'POST' });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Google Drive callback rejects malformed state before provider access', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/oauth/google-drive/callback?state=bad&code=sample');
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'invalid_oauth_state');
+});
+
+test('Google Drive backup route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/backups/google-drive', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, grantId: 'grant-123', snapshot: { data: [] } }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
