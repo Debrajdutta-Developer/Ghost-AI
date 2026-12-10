@@ -20,6 +20,7 @@ export interface OAuthProviderConfig {
   redirectUri: string;
   allowedRedirectUris: string[];
   scopes: string[];
+  authorizationParams?: Record<string, string>;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -91,6 +92,17 @@ export class OAuthPkceService {
     endpoint.searchParams.set('nonce', nonce);
     endpoint.searchParams.set('code_challenge', challenge);
     endpoint.searchParams.set('code_challenge_method', 'S256');
+    const reserved = new Set([
+      'response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'nonce',
+      'code_challenge', 'code_challenge_method',
+    ]);
+    for (const [name, value] of Object.entries(input.config.authorizationParams ?? {})) {
+      if (!/^[a-z_]{1,40}$/.test(name) || reserved.has(name) ||
+          typeof value !== 'string' || !value.trim() || value.length > 256) {
+        throw new Error('Invalid provider-specific OAuth authorization parameter.');
+      }
+      endpoint.searchParams.set(name, value);
+    }
     return { authorizationUrl: endpoint.toString() };
   }
 
