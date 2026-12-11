@@ -130,3 +130,40 @@ Run the complete test suite with `pytest` from this directory.
 ## Federated-learning research simulation
 
 A reproducible, synthetic FedAvg experiment now compares centralized and federated logistic-regression baselines under label-skewed client shards. It reports held-out accuracy and approximate communication volume. It is explicitly a plaintext simulation, **not MPC, secure aggregation, differential privacy, or a privacy guarantee**. See [the experiment method and limits](docs/federated-learning-simulation.md).
+
+
+## Reproducible model benchmark
+
+The objective benchmark runner can evaluate any OpenAI-compatible chat-completions endpoint, including a local inference server. It uses only the Python standard library and does not require an API key when the endpoint is local or unauthenticated.
+
+Install the package, then configure the endpoint without placing credentials in source control:
+
+```bash
+cd ghost-ai
+pip install -e ".[dev]"
+export GHOST_BENCH_API_KEY  # populate this securely in the shell environment
+python -m ghost_ai.learning.eval_harness \
+  --dataset data/model_benchmark_v1.jsonl \
+  --alias "Qwen3-0.6B candidate" \
+  --base-url "http://127.0.0.1:8000/v1" \
+  --model "qwen3-0.6b" \
+  --revision "exact-model-revision-or-tag" \
+  --runtime "local-inference-server" \
+  --hardware "record-the-actual-runtime-hardware" \
+  --output artifacts/qwen3-benchmark.json
+```
+
+Run the same dataset and settings against each candidate. The key is read from the environment and never written into the report. For an endpoint that does not require authentication, omit the environment variable. Do not commit API keys or benchmark reports containing private prompts.
+
+Compare two or more reports only when they have the same dataset fingerprint:
+
+```bash
+python -m ghost_ai.learning.compare_benchmarks \
+  artifacts/qwen3-benchmark.json \
+  artifacts/ghost-adapter-benchmark.json \
+  --output artifacts/model-comparison.json
+```
+
+The initial authored dataset checks arithmetic, simple logic, code tracing, Bengali comprehension, Bengali-English translation, scientific reasoning, basic defensive security concepts, uncertainty handling, and instruction following. Its objective scoring is intentionally narrow. It does not measure open-ended quality, robust reasoning, factuality across domains, or safety comprehensively. Human review and a larger held-out benchmark are required before any model promotion.
+
+For fair comparisons, keep dataset fingerprint, prompts, temperature, output limit, and runtime conditions identical. Record the actual model revision and hardware/runtime separately. A model that fails to respond is counted as a failed case, not silently excluded from the accuracy denominator.
