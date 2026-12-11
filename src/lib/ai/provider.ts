@@ -74,6 +74,16 @@ export interface AISourceEvidenceSummary {
   limitations: string[];
 }
 
+export interface LiveIntelligenceMetadata {
+  kind: 'weather' | 'news';
+  status: 'available' | 'unavailable';
+  provider?: string;
+  retrievedAt?: string;
+  location?: string;
+  sources?: Array<{ title: string; url: string; publishedAt?: string }>;
+  note?: string;
+}
+
 export interface AIResearchResponse {
   provider: string;
   model: string;
@@ -95,6 +105,8 @@ export interface AIResearchResponse {
   /** Search and source provenance metadata returned by the server-side research pipeline. */
   searchDiscovery?: AISearchDiscovery;
   sourceEvidence?: AISourceEvidenceSummary;
+  /** Live external data used as timestamped context for this answer. */
+  liveData?: LiveIntelligenceMetadata;
 }
 
 export interface AIProviderStatus {

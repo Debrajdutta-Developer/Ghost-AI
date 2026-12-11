@@ -105,3 +105,44 @@ test('chat formatter displays independent teacher review and its human-verificat
   assert.ok(md.includes('Differences requiring human review'));
   assert.ok(md.includes('human verification is required'));
 });
+
+test('chat formatter includes live-data provenance and safe publisher links', () => {
+  const md = formatAIResponseAsMarkdown({
+    provider: 'freemodel',
+    model: 'claude-haiku-5.5',
+    epistemicLabel: 'HYPOTHESIS_PROPOSAL',
+    summary: 'Here are the latest retrieved headlines.',
+    proposedStatements: [],
+    falsificationCriteria: '',
+    identifiedLimitations: [],
+    generatedAt: '2026-12-08T00:00:00.000Z',
+    responseKind: 'conversation',
+    liveData: {
+      kind: 'news',
+      status: 'available',
+      provider: 'GDELT DOC 2.0',
+      retrievedAt: '2026-12-08T00:00:00.000Z',
+      sources: [{ title: 'Example headline', url: 'https://example.org/news/1' }],
+      note: 'Headlines are discovery leads.',
+    },
+  });
+  assert.ok(md.includes('#### Live information'));
+  assert.ok(md.includes('[Example headline](https://example.org/news/1)'));
+  assert.ok(md.includes('GDELT DOC 2.0'));
+});
+
+test('chat formatter clearly marks unavailable live data', () => {
+  const md = formatAIResponseAsMarkdown({
+    provider: 'freemodel',
+    model: 'claude-haiku-5.5',
+    epistemicLabel: 'HYPOTHESIS_PROPOSAL',
+    summary: 'I cannot verify current conditions.',
+    proposedStatements: [],
+    falsificationCriteria: '',
+    identifiedLimitations: [],
+    generatedAt: '2026-12-08T00:00:00.000Z',
+    responseKind: 'conversation',
+    liveData: { kind: 'weather', status: 'unavailable', note: 'Live weather is unavailable.' },
+  });
+  assert.ok(md.includes('Live weather is unavailable.'));
+});
