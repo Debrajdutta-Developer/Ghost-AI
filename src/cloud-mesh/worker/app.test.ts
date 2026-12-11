@@ -174,7 +174,7 @@ test('readiness becomes ready only when Hyperdrive, identity, origin, and vault 
     NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
     APP_ORIGIN: 'https://app.example',
     VAULT_ACTIVE_KEY_VERSION: '1',
-    VAULT_KEY_V1: 'test-key-binding',
+    VAULT_KEY_V1: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   });
 
   assert.equal(response.status, 200);
@@ -199,7 +199,7 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
     NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
     APP_ORIGIN: 'https://app.example',
     VAULT_ACTIVE_KEY_VERSION: '1',
-    VAULT_KEY_V1: 'test-key-binding',
+    VAULT_KEY_V1: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   });
 
   assert.equal(response.status, 503);
