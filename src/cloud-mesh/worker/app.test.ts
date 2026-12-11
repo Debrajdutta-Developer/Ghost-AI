@@ -25,6 +25,13 @@ test('readiness fails closed when identity and database bindings are absent', as
   assert.deepEqual(await response.json(), {
     status: 'blocked',
     missing: ['hyperdrive_binding', 'neon_auth_base_url', 'neon_auth_jwks_url', 'origin_allowlist'],
+    checks: {
+      hyperdrive_binding: 'missing',
+      hyperdrive_database: 'not_checked',
+      neon_auth: 'missing',
+      origin_allowlist: 'missing',
+      provider_execution: 'not_implemented',
+    },
   });
 });
 
@@ -160,6 +167,13 @@ test('readiness probes Hyperdrive but keeps provider execution blocked', async (
   assert.deepEqual(await response.json(), {
     status: 'blocked',
     missing: ['provider_execution_and_verification_not_implemented'],
+    checks: {
+      hyperdrive_binding: 'configured',
+      hyperdrive_database: 'available',
+      neon_auth: 'configured',
+      origin_allowlist: 'configured',
+      provider_execution: 'not_implemented',
+    },
   });
 });
 
@@ -176,5 +190,12 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
   assert.deepEqual(await response.json(), {
     status: 'blocked',
     missing: ['hyperdrive_database_unavailable'],
+    checks: {
+      hyperdrive_binding: 'configured',
+      hyperdrive_database: 'unavailable',
+      neon_auth: 'configured',
+      origin_allowlist: 'configured',
+      provider_execution: 'not_implemented',
+    },
   });
 });
