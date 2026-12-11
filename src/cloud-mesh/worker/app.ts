@@ -17,6 +17,7 @@ import { GitHubAppInstallationTokenProvider, type GitHubAppTokenBindings } from 
 import { PostgresSecurityGateRepository } from '../db/postgres-security-gate-repository';
 import { verifyGitHubActionsWebhook, verifyGitHubWebhookSignature, verifyGitHubActionsRunWithApi } from '../security/github-actions-verifier';
 import type { CloudMeshProviderId } from '../core/types';
+import { probeHyperdrive } from '../db/hyperdrive-probe';
 
 export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings, GitHubAppTokenBindings {
   APP_ORIGIN?: string;
@@ -75,8 +76,11 @@ function getTaskRepository(context: { env: ControlPlaneBindings }) {
   return new PostgresCloudMeshTaskRepository(connectionString);
 }
 
-export function createControlPlaneApp() {
+export function createControlPlaneApp(options: {
+  probeDatabase?: (connectionString: string) => Promise<boolean>;
+} = {}) {
   const app = new Hono<WorkerEnv>();
+  const runDatabaseProbe = options.probeDatabase ?? probeHyperdrive;
 
   app.use('*', async (context, next) => {
     await next();
@@ -122,18 +126,24 @@ export function createControlPlaneApp() {
     context.json({ status: 'ok', service: 'ghost-ai-cloud-mesh-control-plane' }),
   );
 
-  app.get('/readyz', (context) => {
+  app.get('/readyz', async (context) => {
     const missing: string[] = [];
-    if (!context.env?.HYPERDRIVE) missing.push('hyperdrive_binding');
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) missing.push('hyperdrive_binding');
     if (!context.env?.NEON_AUTH_BASE_URL) missing.push('neon_auth_base_url');
     if (!context.env?.NEON_AUTH_JWKS_URL) missing.push('neon_auth_jwks_url');
     if (!context.env?.APP_ORIGIN) missing.push('origin_allowlist');
+
+    if (connectionString) {
+      const databaseAvailable = await runDatabaseProbe(connectionString).catch(() => false);
+      if (!databaseAvailable) missing.push('hyperdrive_database_unavailable');
+    }
 
     if (missing.length > 0) {
       return context.json({ status: 'blocked', missing }, 503);
     }
 
-    // Task planning and approval are available; external provider execution is not.
+    // Database connectivity does not enable provider execution or readiness.
     return context.json(
       { status: 'blocked', missing: ['provider_execution_and_verification_not_implemented'] },
       503,

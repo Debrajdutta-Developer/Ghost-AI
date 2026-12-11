@@ -145,3 +145,36 @@ test('Google Drive restore validation requires an authenticated session', async 
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error, 'unauthorized');
 });
+
+
+test('readiness probes Hyperdrive but keeps provider execution blocked', async () => {
+  const app = createControlPlaneApp({ probeDatabase: async () => true });
+  const response = await app.request('/readyz', {}, {
+    HYPERDRIVE: { connectionString: 'postgres://staging.invalid/db' },
+    NEON_AUTH_BASE_URL: 'https://auth.example',
+    NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
+    APP_ORIGIN: 'https://app.example',
+  });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    status: 'blocked',
+    missing: ['provider_execution_and_verification_not_implemented'],
+  });
+});
+
+test('readiness reports only a generic Hyperdrive availability failure', async () => {
+  const app = createControlPlaneApp({ probeDatabase: async () => false });
+  const response = await app.request('/readyz', {}, {
+    HYPERDRIVE: { connectionString: 'postgres://staging.invalid/db' },
+    NEON_AUTH_BASE_URL: 'https://auth.example',
+    NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
+    APP_ORIGIN: 'https://app.example',
+  });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    status: 'blocked',
+    missing: ['hyperdrive_database_unavailable'],
+  });
+});
