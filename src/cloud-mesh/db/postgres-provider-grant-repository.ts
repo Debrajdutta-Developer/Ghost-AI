@@ -108,6 +108,21 @@ export class PostgresProviderGrantRepository {
     });
   }
 
+  async findActiveByProvider(userId: string, providerId: ProviderId): Promise<ProviderGrant | null> {
+    this.validateUser(userId);
+    if (!PROVIDERS.has(providerId)) throw new Error('Unknown provider.');
+    return this.transaction(userId, async (client) => {
+      const result = await client.query<Row>(
+        `SELECT * FROM cloud_mesh.provider_grants
+         WHERE user_id = $1 AND provider_id = $2 AND status = 'active'
+           AND (expires_at IS NULL OR expires_at > now())
+         ORDER BY updated_at DESC LIMIT 1`,
+        [userId, providerId],
+      );
+      return result.rows[0] ? toGrant(result.rows[0]) : null;
+    });
+  }
+
   async getCredential(userId: string, grantId: string, kind: CredentialKind): Promise<EncryptedCredential | null> {
     this.validateUser(userId);
     return this.transaction(userId, async (client) => {
