@@ -174,9 +174,13 @@ export function createControlPlaneApp(options: {
     const hasNeonAuth = Boolean(context.env?.NEON_AUTH_BASE_URL && context.env?.NEON_AUTH_JWKS_URL);
     const hasOriginAllowlist = Boolean(context.env?.APP_ORIGIN);
     const activeVaultVersion = context.env?.VAULT_ACTIVE_KEY_VERSION;
-    const hasVaultKey = activeVaultVersion === '1' ? Boolean(context.env?.VAULT_KEY_V1)
-      : activeVaultVersion === '2' ? Boolean(context.env?.VAULT_KEY_V2)
-        : activeVaultVersion === '3' ? Boolean(context.env?.VAULT_KEY_V3) : false;
+    const encodedVaultKey = activeVaultVersion === '1' ? context.env?.VAULT_KEY_V1
+      : activeVaultVersion === '2' ? context.env?.VAULT_KEY_V2
+        : activeVaultVersion === '3' ? context.env?.VAULT_KEY_V3 : undefined;
+    let hasVaultKey = false;
+    if (encodedVaultKey && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encodedVaultKey)) {
+      try { hasVaultKey = atob(encodedVaultKey).length === 32; } catch { hasVaultKey = false; }
+    }
     let databaseProbe: 'not_checked' | 'available' | 'unavailable' = 'not_checked';
 
     if (!connectionString) missing.push('hyperdrive_binding');
