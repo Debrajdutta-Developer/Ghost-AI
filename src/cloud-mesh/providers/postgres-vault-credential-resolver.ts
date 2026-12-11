@@ -22,7 +22,7 @@ export class PostgresVaultCredentialResolver implements ServerCredentialResolver
     const credential = await this.grants.getCredential(userId, grant.id, 'access_token');
     if (!credential) throw new Error('Provider access credential is unavailable.');
     const token = await this.vault.decrypt({ userId, providerId, grantId: grant.id }, credential);
-    if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+    if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
       throw new Error('Provider access credential is invalid.');
     }
     return token;
