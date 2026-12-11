@@ -1,0 +1,23 @@
+GHOST AI test corpus — independent held-out evaluation text
+
+A database transaction groups related operations into one logical unit. Atomicity means that all operations succeed together or none are committed. Isolation controls how concurrent transactions interact. Durability means committed changes survive a system restart, subject to the guarantees of the storage system.
+
+Consider a sensor that reports 18 degrees Celsius at noon and 21 degrees Celsius one hour later. The measured difference is three degrees. This arithmetic does not explain why the temperature changed. A causal explanation would require additional evidence, such as location, sunlight, calibration status, and nearby environmental conditions.
+
+বাংলায়, একটি অ্যালগরিদম হলো কোনো সমস্যা সমাধানের জন্য নির্দিষ্ট ধাপের পদ্ধতি। ইনপুট, আউটপুট এবং প্রতিটি ধাপের নিয়ম পরিষ্কার থাকা উচিত। অ্যালগরিদমের সময় জটিলতা বড় ইনপুটে কাজের পরিমাণ কীভাবে বাড়ে তা বোঝায়।
+
+A software benchmark should be repeatable. The test runner should fix random seeds where possible, record hardware and software versions, and retain raw measurements. If two runs produce different results, the report should show the variation rather than selecting only the best run.
+
+Public information can still be inaccurate, outdated, or incomplete. A source list is not the same as source verification. A careful assistant distinguishes direct evidence from inference, names important limitations, and avoids inventing missing facts.
+
+বাংলা বাক্য: “পরীক্ষার ফলাফল যাচাই করতে হলে একই পদ্ধতি পুনরায় প্রয়োগ করতে হবে।” English meaning: “The result should be checked by repeating the same method.” A bilingual model should preserve the meaning instead of merely copying familiar words.
+
+In a secure design, secrets belong in a managed secret store or protected environment configuration. They should not be committed to source control, printed in build logs, or copied into public issue reports. Access should be limited to the service that needs each secret.
+
+A model may produce a fluent sentence that is factually wrong. Fluency and truth are different properties. Evaluation should include questions where the correct response is to say that the available evidence is insufficient. This tests whether the system can avoid unsupported certainty.
+
+A cache stores a previous response so that repeated requests can be served faster. Cached data must have a clear expiration policy. A cached weather report should display its retrieval time, because conditions can change after the response was stored.
+
+For the equation 7 multiplied by 8, the result is 56. For the equation 56 divided by 7, the result is 8. A model should show a concise calculation when the user asks for an explanation, and it should not claim to have executed code unless an execution tool actually ran.
+
+A candidate language model remains experimental until independent evaluation, safety checks, latency measurements, memory limits, and deployment rollback procedures have been reviewed. Training success is only one stage in that process.
