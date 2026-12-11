@@ -37,6 +37,8 @@ This runbook deliberately separates code readiness from live activation. Do not 
 ## Staging verification sequence
 
 - [ ] Worker starts and its health endpoint reports service readiness without exposing secrets or connection details.
+- [ ] Configure `VAULT_ACTIVE_KEY_VERSION` and the matching `VAULT_KEY_V1`, `VAULT_KEY_V2`, or `VAULT_KEY_V3` as Worker secrets. The active key must decode to exactly 32 bytes of base64-encoded key material; never paste it into chat or commit it.
+- [ ] `/readyz` confirms the Hyperdrive database probe, Neon Auth URLs, exact origin allowlist, and active vault key binding before returning 200.
 - [ ] Database connectivity works through Hyperdrive to the **staging** Neon branch.
 - [ ] Authenticated owner context is transaction-local; test two different owners and prove that neither can read the other's rows.
 - [ ] Missing owner context returns no owner data.
@@ -45,6 +47,7 @@ This runbook deliberately separates code readiness from live activation. Do not 
 - [ ] Vault encryption/decryption round-trip passes using a staging-only key; key rotation and invalid-ciphertext handling are tested.
 - [ ] Security-gate webhook rejects invalid signatures, replayed events, wrong repository/workflow, and mismatched commit SHA.
 - [ ] Only an independently verified successful workflow run for the exact expected SHA can pass the gate.
+- [ ] Authenticated `POST /api/v1/providers/execute` is tested with `cloudflare.pages.projects.list@1`, `neon.projects.list@1`, and `neon.branches.list@1`; verify owner-bound grants, encrypted credential resolution, idempotency replay/conflict, audit persistence, and provider verification.
 - [ ] Provider adapters are read-only and enforce capability scopes.
 - [ ] Drive backup export excludes credentials, OAuth state, grants, and idempotency secrets; owner binding and schema validation reject tampering.
 - [ ] Restore validation is tested as validation only. It must not write to the database.
