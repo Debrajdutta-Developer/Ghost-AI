@@ -1,6 +1,6 @@
 # Cloud-Mesh Provider Execution Boundary
 
-**Status:** Shared execution boundary implemented as a tested core primitive. It is not yet connected to live provider adapters or enabled by the Worker API.
+**Status:** Shared execution boundary is wired to authenticated, read-only Cloudflare Pages and Neon Management capabilities in the Worker API. Provider writes remain disabled.
 
 ## Execution sequence
 
@@ -29,12 +29,23 @@
 - `ProviderExecutionAudit.record` persists the minimal audit event. `PostgresProviderExecutionAudit` is the durable RLS-scoped implementation.
 - `IdempotencyLedger` must be a transactional durable implementation in production. The in-memory ledger is test/development only.
 
+## Worker API
+
+`POST /api/v1/providers/execute` is authenticated and accepts a capability ID/version, JSON payload, and an `Idempotency-Key` header. The initial registry exposes only:
+
+- `cloudflare.pages.projects.list@1`
+- `neon.projects.list@1`
+- `neon.branches.list@1`
+
+The route resolves only the authenticated owner's active provider grant, decrypts its access token inside the Worker using the versioned vault keyring, then invokes the shared runner with the PostgreSQL idempotency ledger and durable audit sink. Provider adapters are read-only and return sanitized metadata. Provider writes are not registered and cannot be invoked through this route.
+
+Readiness now requires the Hyperdrive database probe, Neon Auth configuration, origin allowlist, and an active vault key version whose corresponding secret binding is present. `/readyz` remains blocked until all these dependencies are configured.
+
 ## Not yet complete
 
-- The Worker routes do not invoke this runner.
-- Cloudflare Pages and Neon Management read-only adapters are implemented with bounded requests and sanitized response fields; they are not yet wired into Worker capability routes. No write-capable Cloudflare/Neon adapter is enabled.
 - Provider quota observation and explicit cross-provider data-transfer consent are not wired into Worker execution.
-- Durable owner-scoped PostgreSQL audit persistence is implemented in migration 007. Durable reconciliation and provider-native idempotency are still pending.
+- Durable reconciliation and provider-native idempotency are still pending; the current route therefore exposes read-only operations only.
+- Capability `requiredScopes` are currently empty for the initial adapters because the connected provider grant scopes are provider-specific; actual API authorization is still enforced by the provider token and provider response. Before expanding capability scope or enabling writes, map exact provider permission identifiers into the registry.
 - No live provider operation or production database change has been performed.
 
 ## Tests
