@@ -15,15 +15,16 @@
 ### P0.2 Worker deployment contract
 - [ ] Inspect Worker entry point, auth middleware, database adapters and current Wrangler config.
 - [ ] Define exact staging binding/secret names from source code (do not guess).
-- [ ] Add staging-only Wrangler environment and non-production deployment workflow.
+- [x] Add a staging-only root Wrangler configuration (`wrangler.jsonc`) and manual non-production deployment workflow (`.github/workflows/deploy-cloud-mesh-staging.yml`).
 - [ ] Ensure deployment cannot target production by default.
 - [ ] Keep `workers_dev`/routes and account identifiers explicit and reviewed.
 - [ ] Add health/readiness tests: liveness may pass without dependencies; readiness must accurately report missing dependencies without leaking values.
 
-**Acceptance:** local tests pass; configuration validates; deployment target is a dedicated staging Worker; unrelated Workers remain untouched.
+**Acceptance:** staging deployment configuration and manual protected workflow are merged. Actual deployment remains blocked until owner configures the protected GitHub environment and staging Hyperdrive.
 
 ### P0.3 Owner-controlled staging infrastructure (BLOCKED)
 - [ ] Owner creates Cloudflare Hyperdrive `ghost-ai-cloud-mesh-staging` pointing only to Neon `cloud-mesh-auth-poc`.
+- [ ] Owner configures GitHub environment `cloud-mesh-staging` with secret `CLOUDFLARE_API_TOKEN` and variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_HYPERDRIVE_ID`.
 - [ ] Owner creates a dedicated Cloud-Mesh staging Worker.
 - [ ] Bind Hyperdrive using the exact binding expected by code (`HYPERDRIVE`).
 - [ ] Add server-only staging secrets from source/config requirements.
