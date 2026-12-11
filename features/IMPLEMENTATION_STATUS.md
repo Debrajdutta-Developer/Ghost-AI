@@ -29,7 +29,7 @@
 | File/image/video/Drive ingestion | PARTIAL / NOT VERIFIED | Drive backup exists in Cloud-Mesh code; user-facing upload/ingestion flow not proven complete |
 | Voice | PLANNED | No end-to-end voice implementation verified |
 | Cloud-Mesh task/capability/idempotency core | DONE (foundation) | Core modules and tests |
-| Cloud-Mesh Hono Worker API | PARTIAL | Source and tests exist; deployment config is local-only |
+| Cloud-Mesh Hono Worker API | PARTIAL | Worker entrypoint `src/cloud-mesh/worker/index.ts`, root staging config `wrangler.jsonc`, and manual workflow `.github/workflows/deploy-cloud-mesh-staging.yml` are merged; actual deployment and staging E2E remain blocked |
 | Neon Cloud-Mesh migrations 001–009 | DONE (production schema) | `docs/cloud-mesh/PRODUCTION_MIGRATION_RECORD.md`; schema only, not live Worker |
 | Runtime DB grants/RLS | DONE (verified at migration time) | Migration record; owner context still needs staging E2E tests |
 | GitHub OAuth/PKCE | PARTIAL | Client and state/vault foundation; no OAuth app credentials or E2E |
@@ -43,11 +43,11 @@
 | Google Drive backup export | PARTIAL | Server-side export/retention/owner binding code; live Worker not deployed |
 | Restore validation | PARTIAL | Validates snapshot only; does not write/restore database records |
 | Actual restore execution | NOT STARTED | Requires separately reviewed restore implementation and drills |
-| Cloudflare Hyperdrive staging | BLOCKED | No Hyperdrive config found in connected account |
+| Cloudflare Hyperdrive staging | BLOCKED | Staging workflow expects owner-created Hyperdrive ID; no staging Hyperdrive config verified in connected account |
 | Dedicated Cloud-Mesh Worker deployment | BLOCKED | No Ghost AI Worker deployment found; wrangler config says local development only |
 | Cloud-Mesh Pages deployment | NOT STARTED | No Ghost AI Pages project found |
 | OAuth/GitHub App secrets | BLOCKED | Must be created and stored by owner in provider/Cloudflare secret dashboards |
-| Staging E2E test suite | NOT COMPLETE | Requires staging Worker, Hyperdrive and OAuth applications |
+| Staging E2E test suite | NOT COMPLETE | Requires deployed staging Worker, Hyperdrive, GitHub/Google OAuth configuration and server-side secrets |
 | Production Cloud-Mesh activation | BLOCKED | Must follow staging validation and separate explicit production approval |
 | GHOST OS | PLANNED / ARCHITECTURE ONLY | Separate track; no bootable image or installer |
 
@@ -61,6 +61,7 @@
 - Cloudflare inspection found no Hyperdrive configuration and no dedicated Ghost AI Worker or Pages project.
 - An unrelated existing Worker was intentionally left untouched.
 - No Cloud-Mesh Worker/Pages deployment or live provider operation has been performed.
+- A manual staging deployment workflow exists at `.github/workflows/deploy-cloud-mesh-staging.yml`; it requires the protected GitHub environment `cloud-mesh-staging` and owner-provided deployment settings.
 - Existing Render application configuration remains separate and unchanged.
 
 ## Important implementation caveats
