@@ -173,12 +173,17 @@ export function createControlPlaneApp(options: {
     const connectionString = context.env?.HYPERDRIVE?.connectionString;
     const hasNeonAuth = Boolean(context.env?.NEON_AUTH_BASE_URL && context.env?.NEON_AUTH_JWKS_URL);
     const hasOriginAllowlist = Boolean(context.env?.APP_ORIGIN);
+    const activeVaultVersion = context.env?.VAULT_ACTIVE_KEY_VERSION;
+    const hasVaultKey = activeVaultVersion === '1' ? Boolean(context.env?.VAULT_KEY_V1)
+      : activeVaultVersion === '2' ? Boolean(context.env?.VAULT_KEY_V2)
+        : activeVaultVersion === '3' ? Boolean(context.env?.VAULT_KEY_V3) : false;
     let databaseProbe: 'not_checked' | 'available' | 'unavailable' = 'not_checked';
 
     if (!connectionString) missing.push('hyperdrive_binding');
     if (!context.env?.NEON_AUTH_BASE_URL) missing.push('neon_auth_base_url');
     if (!context.env?.NEON_AUTH_JWKS_URL) missing.push('neon_auth_jwks_url');
     if (!hasOriginAllowlist) missing.push('origin_allowlist');
+    if (!hasVaultKey) missing.push('provider_vault_key');
 
     if (connectionString) {
       const databaseAvailable = await runDatabaseProbe(connectionString).catch(() => false);
@@ -191,18 +196,14 @@ export function createControlPlaneApp(options: {
       hyperdrive_database: databaseProbe,
       neon_auth: hasNeonAuth ? 'configured' : 'missing',
       origin_allowlist: hasOriginAllowlist ? 'configured' : 'missing',
-      provider_execution: 'not_implemented',
+      provider_execution: hasVaultKey ? 'implemented' : 'vault_key_missing',
     } as const;
 
     if (missing.length > 0) {
       return context.json({ status: 'blocked', missing, checks }, 503);
     }
 
-    // Database connectivity does not enable provider execution or readiness.
-    return context.json(
-      { status: 'blocked', missing: ['provider_execution_and_verification_not_implemented'], checks },
-      503,
-    );
+    return context.json({ status: 'ready', missing: [], checks }, 200);
   });
 
   app.use('/api/v1/*', createManagedAuthMiddleware());
