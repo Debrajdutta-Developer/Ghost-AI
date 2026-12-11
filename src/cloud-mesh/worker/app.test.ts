@@ -24,7 +24,7 @@ test('readiness fails closed when identity and database bindings are absent', as
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     status: 'blocked',
-    missing: ['hyperdrive_binding', 'neon_auth_base_url', 'neon_auth_jwks_url', 'origin_allowlist'],
+    missing: ['hyperdrive_binding', 'neon_auth_base_url', 'neon_auth_jwks_url', 'origin_allowlist', 'provider_vault_key'],
     checks: {
       hyperdrive_binding: 'missing',
       hyperdrive_database: 'not_checked',
