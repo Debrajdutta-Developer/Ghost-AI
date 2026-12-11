@@ -17,7 +17,16 @@ This runbook deliberately separates code readiness from live activation. Do not 
 
 ## Required owner actions (secrets stay in dashboards)
 
-1. **Create a dedicated non-production Hyperdrive configuration** pointing only to the Neon `cloud-mesh-auth-poc` branch. Use TLS verification and a dedicated least-privilege database role. Do not point staging at production.
+1. **Create a dedicated non-production Hyperdrive configuration** in Cloudflare Dashboard → Workers & Pages → Hyperdrive → Create configuration. Use these verified staging values:
+   - Name: `ghost-ai-cloud-mesh-staging`
+   - Host: `ep-snowy-meadow-bi127meu.c-5.ap-southeast-1.aws.neon.tech` (direct endpoint, not the Neon pooler)
+   - Port: `5432`
+   - Database: `ghost_ai`
+   - Username: `ghost_ai_source_runtime`
+   - Password: retrieve the staging role password from Neon Console; never paste it into chat or commit it.
+   - TLS/SSL: required (`sslmode=require`)
+   - Origin connection limit: `5`; caching disabled.
+   This role's staging schema/table permissions were checked successfully. Do not point staging at production.
 2. **Create a dedicated Cloudflare Worker** for the Cloud-Mesh control plane from the repository's reviewed Worker entry point and Wrangler configuration. Do not reuse or overwrite another Worker.
 3. **Bind the staging Hyperdrive configuration** to the staging Worker using the binding name expected by the Worker source/configuration.
 4. **Configure server-side secrets** in the Cloudflare Worker secret store. Required names and formats must be taken from the current source/configuration; do not guess names or put values in GitHub files, client-side `VITE_*` variables, issue comments, or chat.
