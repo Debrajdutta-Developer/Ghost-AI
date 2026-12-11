@@ -30,6 +30,15 @@ test('Hyperdrive probe returns unavailable on connection or query errors', async
     }),
   });
   assert.equal(unavailable, false);
+
+  const queryUnavailable = await probeHyperdrive('postgres://staging.invalid/db', {
+    clientFactory: () => ({
+      connect: async () => undefined,
+      query: async () => { throw new Error('private query detail'); },
+      end: async () => undefined,
+    }),
+  });
+  assert.equal(queryUnavailable, false);
 });
 
 test('Hyperdrive probe fails closed when the connection attempt times out', async () => {
