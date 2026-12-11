@@ -53,6 +53,6 @@ test('rejects missing credentials and invalid decrypted token material', async (
     findActiveByProvider: async () => activeGrant,
     getCredential: async () => ({ algorithm: 'A256GCM-ENVELOPE', keyVersion: 1, ciphertext: 'x',
       nonce: 'x', wrappedDataKey: 'x', wrappingNonce: 'x' }),
-  } as never, { decrypt: async () => 'token\\nleak' } as never);
+  } as never, { decrypt: async () => 'token\nleak' } as never);
   await assert.rejects(() => invalid.getAccessToken('owner-1', 'cloudflare'));
 });
