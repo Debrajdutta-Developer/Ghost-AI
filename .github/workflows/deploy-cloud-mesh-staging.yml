@@ -67,7 +67,27 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config wrangler.jsonc
 
-      - name: Print post-deployment checks
+      - name: Verify staging health and Hyperdrive readiness probe
+        env:
+          WORKER_URL: https://ghost-ai-cloud-mesh-staging.debrajdutta200de.workers.dev
         run: |
-          echo "Worker deployment command completed."
-          echo "Verify /healthz and /readyz before enabling OAuth or provider operations."
+          health_status="$(curl -sS -o "$RUNNER_TEMP/healthz.json" -w '%{http_code}' "$WORKER_URL/healthz")"
+          test "$health_status" = "200" || { cat "$RUNNER_TEMP/healthz.json"; echo "Health endpoint failed"; exit 1; }
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const health = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/healthz.json", "utf8"));
+            if (health.status !== "ok") throw new Error("Unexpected health response");
+          '
+
+          ready_status="$(curl -sS -o "$RUNNER_TEMP/readyz.json" -w '%{http_code}' "$WORKER_URL/readyz")"
+          test "$ready_status" = "503" || { cat "$RUNNER_TEMP/readyz.json"; echo "Readiness must remain blocked until provider execution is verified"; exit 1; }
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const ready = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/readyz.json", "utf8"));
+            if (ready.status !== "blocked" || ready.checks?.hyperdrive_binding !== "configured" ||
+                ready.checks?.hyperdrive_database !== "available" ||
+                ready.checks?.provider_execution !== "not_implemented") {
+              throw new Error("Staging Hyperdrive probe failed or readiness diagnostics are incomplete");
+            }
+            console.log(JSON.stringify(ready));
+          '
