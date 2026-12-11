@@ -58,6 +58,13 @@ Current status: architecture baseline only; no bootable image or installer exist
 
 `render.yaml` configures GHOST AI as a persistent Node.js Web Service (`npm install && npm run build`, `npm start`, health check at `/api/health`). Set `FREEMODEL_API_KEY` in Render's encrypted Environment Variables panel—never commit secrets to GitHub.
 
+## Product feature register
+
+- [Feature catalog](features/FEATURE_CATALOG.md) — complete product scope and capabilities.
+- [Implementation status](features/IMPLEMENTATION_STATUS.md) — verified, partial, blocked and planned work.
+- [Delivery backlog](features/DELIVERY_BACKLOG.md) — prioritized tasks and acceptance criteria.
+- [Architecture principles](features/ARCHITECTURE_PRINCIPLES.md) — product, security and privacy rules.
+
 ## Documentation
 
 - [`docs/architecture.md`](docs/architecture.md) — System architecture, module responsibilities, AI provider boundary, security principles, and extension points.
