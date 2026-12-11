@@ -16,8 +16,11 @@ export class PostgresVaultCredentialResolver implements ServerCredentialResolver
     if (!grant || grant.status !== 'active' || grant.userId !== userId) {
       throw new Error('Active provider grant is unavailable.');
     }
-    if (grant.expiresAt && Date.parse(grant.expiresAt) <= Date.now()) {
-      throw new Error('Provider grant has expired.');
+    if (grant.expiresAt) {
+      const expiresAt = Date.parse(grant.expiresAt);
+      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        throw new Error('Provider grant has expired or has an invalid expiry.');
+      }
     }
     const credential = await this.grants.getCredential(userId, grant.id, 'access_token');
     if (!credential) throw new Error('Provider access credential is unavailable.');
