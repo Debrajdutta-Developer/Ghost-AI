@@ -34,6 +34,28 @@ This runbook deliberately separates code readiness from live activation. Do not 
 6. **Configure the GitHub App and webhook** for the security gate. Keep webhook signing material and private key server-side. Verify webhook signatures and independently verify the exact GitHub Actions run and commit SHA.
 7. Add a protected staging environment and restrict deployment permissions. Production must require a separate approval.
 
+## Reproducible staging Worker deployment
+
+The staging Worker is a separate deployment target. Use the dedicated config added at
+`src/cloud-mesh/worker/wrangler.staging.toml`; do not use the local-development
+config or the production Render/Neon settings.
+
+From the repository root, after installing dependencies:
+
+```bash
+npx wrangler deploy --config src/cloud-mesh/worker/wrangler.staging.toml
+```
+
+The config binds only the dedicated staging Hyperdrive ID and staging Neon Auth URLs.
+The vault key version and key remain secret bindings and are not stored in this file.
+After deployment, request `/readyz` and verify that the deployed source reports the
+same checks as the reviewed branch. A 503 containing
+`provider_execution_and_verification_not_implemented` means the older Worker bundle
+is still deployed; do not remove that guard or manually force readiness to 200.
+Deploy the reviewed branch bundle to the staging Worker, then retest authenticated
+read-only Cloudflare Pages and Neon project/branch operations and their verification
+results. Do not merge the PR or deploy production as part of this staging step.
+
 ## Staging verification sequence
 
 - [ ] Worker starts and its health endpoint reports service readiness without exposing secrets or connection details.
