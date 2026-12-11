@@ -18,6 +18,13 @@ import { PostgresSecurityGateRepository } from '../db/postgres-security-gate-rep
 import { verifyGitHubActionsWebhook, verifyGitHubWebhookSignature, verifyGitHubActionsRunWithApi } from '../security/github-actions-verifier';
 import type { CloudMeshProviderId } from '../core/types';
 import { probeHyperdrive } from '../db/hyperdrive-probe';
+import { CapabilityRegistry } from '../core/capability-registry';
+import { executeCapability } from '../core/provider-execution';
+import { PostgresIdempotencyLedger } from '../db/postgres-idempotency-ledger';
+import { PostgresProviderExecutionAudit } from '../db/postgres-provider-execution-audit';
+import { CloudflarePagesReadAdapter } from '../providers/cloudflare-pages-read';
+import { NeonManagementReadAdapter } from '../providers/neon-management-read';
+import { PostgresVaultCredentialResolver } from '../providers/postgres-vault-credential-resolver';
 
 export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings, GitHubAppTokenBindings {
   APP_ORIGIN?: string;
@@ -68,6 +75,41 @@ async function readJsonBody(context: Context<WorkerEnv>) {
   } catch {
     return { ok: false as const, response: context.json({ error: 'invalid_json_body' }, 400) };
   }
+}
+
+
+const READ_CAPABILITIES = new CapabilityRegistry();
+READ_CAPABILITIES.register({
+  id: 'cloudflare.pages.projects.list', version: 1, providerId: 'cloudflare',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Cloudflare Pages project metadata.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'pages.projects.list' &&
+    typeof (value as Record<string, unknown>).accountId === 'string' &&
+    /^[a-f0-9]{32}$/i.test((value as Record<string, string>).accountId)),
+});
+READ_CAPABILITIES.register({
+  id: 'neon.projects.list', version: 1, providerId: 'neon',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Neon project metadata.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'projects.list'),
+});
+READ_CAPABILITIES.register({
+  id: 'neon.branches.list', version: 1, providerId: 'neon',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Neon branch metadata for one project.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'branches.list' &&
+    typeof (value as Record<string, unknown>).projectId === 'string' &&
+    /^[a-z0-9-]{3,64}$/.test((value as Record<string, string>).projectId)),
+});
+
+async function requestDigest(value: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return 'sha256:' + Array.from(new Uint8Array(digest))
+    .map((item) => item.toString(16).padStart(2, '0')).join('');
 }
 
 function getTaskRepository(context: { env: ControlPlaneBindings }) {
@@ -168,6 +210,68 @@ export function createControlPlaneApp(options: {
   app.get('/api/v1/me', (context) =>
     context.json({ userId: context.get('authenticatedUserId') }),
   );
+
+
+  app.post('/api/v1/providers/execute', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_execution_unavailable' }, 503);
+    const idempotencyKey = context.req.header('Idempotency-Key') ?? '';
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return context.json({ error: 'valid_idempotency_key_required' }, 400);
+    }
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    const capabilityId = typeof body.value.capabilityId === 'string' ? body.value.capabilityId : '';
+    const version = body.value.version;
+    if (!Number.isInteger(version) || typeof body.value.payload !== 'object' ||
+        body.value.payload === null || Array.isArray(body.value.payload)) {
+      return context.json({ error: 'invalid_provider_execution_request' }, 400);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    let capability;
+    try {
+      capability = READ_CAPABILITIES.resolve(capabilityId, Number(version));
+    } catch {
+      return context.json({ error: 'unknown_capability' }, 400);
+    }
+    const grantRepository = new PostgresProviderGrantRepository(connectionString);
+    const grantRecord = await grantRepository.findActiveByProvider(userId, capability.providerId)
+      .catch(() => null);
+    if (!grantRecord) return context.json({ error: 'provider_not_connected' }, 403);
+
+    const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env));
+    const credentials = new PostgresVaultCredentialResolver(grantRepository, vault);
+    const adapters = {
+      cloudflare: new CloudflarePagesReadAdapter(credentials),
+      neon: new NeonManagementReadAdapter(credentials),
+    } as const;
+    const adapter = adapters[capability.providerId as 'cloudflare' | 'neon'];
+    if (!adapter) return context.json({ error: 'provider_not_supported_for_execution' }, 400);
+
+    const grant = {
+      userId: grantRecord.userId, providerId: grantRecord.providerId,
+      scopes: grantRecord.scopes, connected: grantRecord.status === 'active',
+      expiresAt: grantRecord.expiresAt ?? undefined,
+    };
+    const idempotency = {
+      userId, providerId: capability.providerId, capabilityId: capability.id,
+      key: idempotencyKey,
+      requestHash: await requestDigest({ capabilityId, version, payload: body.value.payload }),
+    };
+    const result = await executeCapability({
+      userId, capability, grants: [grant], approvalGranted: body.value.approvalGranted === true,
+      payload: body.value.payload, idempotency, adapter,
+      ledger: new PostgresIdempotencyLedger(connectionString),
+      audit: new PostgresProviderExecutionAudit(connectionString),
+    });
+    if (result.status === 'succeeded') {
+      return context.json({ status: result.status, result: result.result, replayed: result.replayed }, 200);
+    }
+    if (result.status === 'pending') return context.json({ status: result.status, code: result.code }, 202);
+    return context.json({ status: result.status, code: result.code },
+      result.code === 'capability_not_authorized' ? 403 : 409);
+  });
 
   app.post('/api/v1/security-gates/dispatch', async (context) => {
     const env = context.env ?? {};
