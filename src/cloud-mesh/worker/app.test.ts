@@ -30,7 +30,7 @@ test('readiness fails closed when identity and database bindings are absent', as
       hyperdrive_database: 'not_checked',
       neon_auth: 'missing',
       origin_allowlist: 'missing',
-      provider_execution: 'not_implemented',
+      provider_execution: 'vault_key_missing',
     },
   });
 });
@@ -94,6 +94,18 @@ test('GitHub refresh route requires an authenticated session', async () => {
   assert.equal((await response.json()).error, 'unauthorized');
 });
 
+
+
+test('provider execution route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/execute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'provider-exec-key-0001' },
+    body: JSON.stringify({ capabilityId: 'neon.projects.list', version: 1, payload: { action: 'projects.list' } }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
 
 test('security gate dispatch requires an authenticated session', async () => {
   const app = createControlPlaneApp();
@@ -161,18 +173,20 @@ test('readiness probes Hyperdrive but keeps provider execution blocked', async (
     NEON_AUTH_BASE_URL: 'https://auth.example',
     NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
     APP_ORIGIN: 'https://app.example',
+    VAULT_ACTIVE_KEY_VERSION: '1',
+    VAULT_KEY_V1: 'test-key-binding',
   });
 
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    status: 'blocked',
-    missing: ['provider_execution_and_verification_not_implemented'],
+    status: 'ready',
+    missing: [],
     checks: {
       hyperdrive_binding: 'configured',
       hyperdrive_database: 'available',
       neon_auth: 'configured',
       origin_allowlist: 'configured',
-      provider_execution: 'not_implemented',
+      provider_execution: 'implemented',
     },
   });
 });
