@@ -166,7 +166,7 @@ test('Google Drive restore validation requires an authenticated session', async 
 });
 
 
-test('readiness probes Hyperdrive but keeps provider execution blocked', async () => {
+test('readiness becomes ready only when Hyperdrive, identity, origin, and vault are configured', async () => {
   const app = createControlPlaneApp({ probeDatabase: async () => true });
   const response = await app.request('/readyz', {}, {
     HYPERDRIVE: { connectionString: 'postgres://staging.invalid/db' },
@@ -198,6 +198,8 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
     NEON_AUTH_BASE_URL: 'https://auth.example',
     NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
     APP_ORIGIN: 'https://app.example',
+    VAULT_ACTIVE_KEY_VERSION: '1',
+    VAULT_KEY_V1: 'test-key-binding',
   });
 
   assert.equal(response.status, 503);
@@ -209,7 +211,7 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
       hyperdrive_database: 'unavailable',
       neon_auth: 'configured',
       origin_allowlist: 'configured',
-      provider_execution: 'not_implemented',
+      provider_execution: 'implemented',
     },
   });
 });
