@@ -1,0 +1,19 @@
+GHOST AI validation corpus — original evaluation text
+
+A reliable scientific explanation separates observation from interpretation. An observation records what was measured, when it was measured, and how the measurement was produced. An interpretation proposes why the observation occurred. A hypothesis becomes useful when it makes a prediction that could be checked by an independent experiment.
+
+A computer program is a sequence of instructions executed under a defined runtime. A test should check expected behavior, edge cases, and failure handling. Passing a small test suite does not prove that a program is secure or correct in every environment. Reproducibility requires recording the source revision, configuration, dependencies, and test data.
+
+বাংলায়, একটি ভালো গবেষণায় তথ্যের উৎস স্পষ্টভাবে উল্লেখ করা হয়। পর্যবেক্ষণ, অনুমান এবং সিদ্ধান্ত এক জিনিস নয়। কোনো দাবি যাচাই করতে হলে পরীক্ষার পদ্ধতি, ব্যবহৃত তথ্য এবং সীমাবদ্ধতা জানাতে হয়। একই পরীক্ষা অন্য কেউ পুনরায় করতে পারলে ফলাফলের বিশ্বাসযোগ্যতা বাড়ে।
+
+শিক্ষণ মডেল তৈরি করার সময় প্রশিক্ষণ তথ্য এবং মূল্যায়নের তথ্য আলাদা রাখতে হয়। একই বাক্য দুই ভাগে থাকলে মডেল মুখস্থ করে ভালো ফল দেখাতে পারে। তাই তথ্যের উৎস অনুযায়ী ভাগ করা এবং পুনরাবৃত্তি শনাক্ত করা জরুরি।
+
+Network security uses layered controls. Authentication checks an identity claim, while authorization decides what that identity may do. Encryption protects data in transit or at rest, but it does not automatically make an application trustworthy. Logs should be protected from unauthorized modification and should avoid collecting unnecessary personal information.
+
+A model that predicts the next token is learning statistical patterns in its training sequence. Low training loss alone is not proof of reasoning, factual accuracy, or safe behavior. A held-out test set provides a more useful estimate, provided that it is independent and representative of the intended task.
+
+বাংলা ও ইংরেজি দুই ভাষায় মান যাচাই করতে আলাদা উদাহরণ দরকার। কেবল অক্ষর ঠিকভাবে ফেরত দিতে পারা মানেই ভাষা বোঝা নয়। অর্থ, প্রসঙ্গ, যুক্তি এবং ভুল স্বীকার করার ক্ষমতাও পরীক্ষা করতে হবে।
+
+When a live weather provider returns a temperature, the answer should include the location, unit, and retrieval time. A forecast is not a guarantee. When a news index returns a headline, the headline is a lead rather than proof of the full article's claims. The publisher's report should be read before summarizing details.
+
+A useful benchmark includes exact-match questions, short explanations, arithmetic, code tracing, bilingual comprehension, and uncertainty calibration. Every benchmark should publish its task definitions and scoring rules. A candidate should not be promoted merely because one metric improved.
