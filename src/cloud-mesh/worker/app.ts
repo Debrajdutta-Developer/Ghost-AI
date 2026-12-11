@@ -129,23 +129,36 @@ export function createControlPlaneApp(options: {
   app.get('/readyz', async (context) => {
     const missing: string[] = [];
     const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    const hasNeonAuth = Boolean(context.env?.NEON_AUTH_BASE_URL && context.env?.NEON_AUTH_JWKS_URL);
+    const hasOriginAllowlist = Boolean(context.env?.APP_ORIGIN);
+    let databaseProbe: 'not_checked' | 'available' | 'unavailable' = 'not_checked';
+
     if (!connectionString) missing.push('hyperdrive_binding');
     if (!context.env?.NEON_AUTH_BASE_URL) missing.push('neon_auth_base_url');
     if (!context.env?.NEON_AUTH_JWKS_URL) missing.push('neon_auth_jwks_url');
-    if (!context.env?.APP_ORIGIN) missing.push('origin_allowlist');
+    if (!hasOriginAllowlist) missing.push('origin_allowlist');
 
     if (connectionString) {
       const databaseAvailable = await runDatabaseProbe(connectionString).catch(() => false);
+      databaseProbe = databaseAvailable ? 'available' : 'unavailable';
       if (!databaseAvailable) missing.push('hyperdrive_database_unavailable');
     }
 
+    const checks = {
+      hyperdrive_binding: connectionString ? 'configured' : 'missing',
+      hyperdrive_database: databaseProbe,
+      neon_auth: hasNeonAuth ? 'configured' : 'missing',
+      origin_allowlist: hasOriginAllowlist ? 'configured' : 'missing',
+      provider_execution: 'not_implemented',
+    } as const;
+
     if (missing.length > 0) {
-      return context.json({ status: 'blocked', missing }, 503);
+      return context.json({ status: 'blocked', missing, checks }, 503);
     }
 
     // Database connectivity does not enable provider execution or readiness.
     return context.json(
-      { status: 'blocked', missing: ['provider_execution_and_verification_not_implemented'] },
+      { status: 'blocked', missing: ['provider_execution_and_verification_not_implemented'], checks },
       503,
     );
   });
