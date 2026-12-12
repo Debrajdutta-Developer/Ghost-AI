@@ -56,3 +56,26 @@ Readiness now requires the Hyperdrive database probe, Neon Auth configuration, o
 ## Durable audit implementation
 
 Migration `007_execution_audit_events.sql` adds an owner-scoped, RLS-enforced audit table. The repository records only owner, provider, capability, idempotency key, phase, outcome code and timestamp. It deliberately excludes payloads, prompts, provider responses and credentials. The CI PostgreSQL integration test verifies inserts and cross-owner invisibility.
+
+
+## Connecting Cloudflare and Neon
+
+The Worker exposes owner-authenticated connection endpoints for providers that use API
+tokens rather than the OAuth authorization-code flow used by GitHub and Google Drive:
+
+- `POST /api/v1/providers/cloudflare/connect` accepts `accountId` and `apiToken`.
+  It validates the token by listing at most one Pages project for that account.
+  Use a Cloudflare token limited to **Cloudflare Pages: Read** for the selected account.
+- `POST /api/v1/providers/neon/connect` accepts `apiKey` and optional `orgId`.
+  It validates the key by listing at most one project. A personal Neon key may require
+  `orgId`; a project-scoped key is preferable when it supports the intended read APIs.
+
+Both endpoints require a valid Neon Auth bearer session. The supplied credential is
+sent only to the Worker over HTTPS, verified with a bounded read-only request, encrypted
+with the active versioned vault key, and stored against the authenticated owner. The
+credential is never returned by the API. If persistence fails, the pending grant is
+revoked. Do not place API tokens in source code, browser storage, query strings, logs,
+or support messages.
+
+These endpoints establish credential onboarding; they do not grant permission for
+provider writes. The execution registry remains read-only.
