@@ -76,10 +76,18 @@ export function ProviderConnectionsPanel() {
         ? await neonAuthClient.signIn.email({ email, password })
         : await neonAuthClient.signUp.email({ email, password, name });
       if (result.error) throw new Error(result.error.message);
-      setSignedInEmail(result.data?.user?.email ?? email);
       setPassword('');
+      const sessionResult = await neonAuthClient.getSession();
+      if (sessionResult.error) throw new Error(sessionResult.error.message);
+      const authenticatedEmail = sessionResult.data?.user?.email;
+      if (!authenticatedEmail) {
+        setSignedInEmail(null);
+        setNotice('Account created. Complete email verification, then sign in to connect providers.');
+        return;
+      }
+      setSignedInEmail(authenticatedEmail);
       await refreshProviders();
-      setNotice(mode === 'sign-up' ? 'Account created. Check your email if verification is required.' : 'Signed in.');
+      setNotice(mode === 'sign-up' ? 'Account created and signed in.' : 'Signed in.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Authentication failed.');
     } finally { setBusy(false); }
