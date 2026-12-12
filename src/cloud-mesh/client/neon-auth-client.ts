@@ -10,9 +10,9 @@ export function getNeonAuthConfigurationError(): string | null {
 
 export async function getNeonBearerToken(): Promise<string> {
   if (!neonAuthClient) throw new Error(getNeonAuthConfigurationError() ?? 'Authentication unavailable.');
-  const result = await neonAuthClient.token();
-  if (result.error || !result.data?.token) {
-    throw new Error(result.error?.message || 'Unable to obtain an authenticated session token.');
+  const token = await neonAuthClient.getJWTToken?.();
+  if (typeof token !== 'string' || token.length === 0) {
+    throw new Error('Unable to obtain an authenticated session token.');
   }
-  return result.data.token;
+  return token;
 }
