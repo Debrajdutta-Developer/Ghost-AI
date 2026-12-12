@@ -670,8 +670,11 @@ export function createControlPlaneApp(options: {
         expiresAt: tokens.accessTokenExpiresAt, accessToken, refreshToken,
       });
       const returnUrl = providerCallbackRedirect(env, 'google-drive');
-      if (!returnUrl) throw new Error('frontend_return_origin_unavailable');
-      return context.redirect(returnUrl, 302);
+      if (returnUrl) return context.redirect(returnUrl, 302);
+      return context.json({
+        connected: true, provider: 'google-drive',
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
     } catch {
       await grants.revoke(pending.userId, pending.grantId).catch(() => false);
       return context.json({ error: 'google_drive_oauth_exchange_failed' }, 400);
@@ -959,8 +962,12 @@ export function createControlPlaneApp(options: {
         externalAccountLogin: identity.login,
       });
       const returnUrl = providerCallbackRedirect(env, 'github');
-      if (!returnUrl) throw new Error('frontend_return_origin_unavailable');
-      return context.redirect(returnUrl, 302);
+      if (returnUrl) return context.redirect(returnUrl, 302);
+      return context.json({
+        connected: true, provider: 'github',
+        account: { id: identity.id, login: identity.login },
+        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      }, 200);
     } catch {
       await grants.revoke(pending.userId, pending.grantId).catch(() => false);
       return context.json({ error: 'github_oauth_exchange_failed' }, 400);
