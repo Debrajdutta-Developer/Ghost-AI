@@ -68,6 +68,18 @@ export function ProviderConnectionsPanel() {
 
   useEffect(() => { void refreshSession(); }, [refreshSession]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('cloudMesh') === 'connected') {
+      const provider = params.get('provider');
+      setNotice(provider === 'github' ? 'GitHub connected.' : provider === 'google-drive' ? 'Google Drive connected.' : 'Provider connected.');
+      params.delete('cloudMesh');
+      params.delete('provider');
+      const query = params.toString();
+      window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash);
+    }
+  }, []);
+
   async function handleAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!neonAuthClient) return;
