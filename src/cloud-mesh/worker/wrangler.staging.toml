@@ -10,7 +10,7 @@ binding = "HYPERDRIVE"
 id = "2d2f942bd9d44697b80efa2b7034f5be"
 
 [vars]
-APP_ORIGIN = "https://ghost-ai-omkf.onrender.com"
+APP_ORIGIN = "https://ghost-ai-cloud-mesh-staging-ui.onrender.com"
 NEON_AUTH_BASE_URL = "https://ep-polished-haze-bioth2au.neonauth.c-5.ap-southeast-1.aws.neon.tech/ghost_ai/auth"
 NEON_AUTH_JWKS_URL = "https://ep-polished-haze-bioth2au.neonauth.c-5.ap-southeast-1.aws.neon.tech/ghost_ai/auth/.well-known/jwks.json"
 VAULT_ACTIVE_KEY_VERSION = "1"
