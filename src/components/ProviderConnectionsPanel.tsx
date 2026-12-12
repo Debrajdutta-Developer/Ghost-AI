@@ -236,7 +236,7 @@ export function ProviderConnectionsPanel() {
               return <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-[#13151A]">
                 <span className="font-medium">{id}</span>
                 <span className={entry?.connected ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}>{entry?.connected ? 'Connected' : 'Not connected'}</span>
-                {entry?.grant ? <div className="flex gap-3">{(id === 'github' || id === 'google-drive') ? <button type="button" disabled={busy} onClick={() => void refreshOAuth(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Refresh</button> : null}<button type="button" disabled={busy} onClick={() => void disconnect(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Disconnect</button></div> : null}
+                {entry?.grant ? <div className="flex gap-3">{(id === 'google-drive' || (id === 'github' && Boolean(entry.grant.expiresAt))) ? <button type="button" disabled={busy} onClick={() => void refreshOAuth(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Refresh</button> : null}<button type="button" disabled={busy} onClick={() => void disconnect(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Disconnect</button></div> : null}
               </div>;
             })}
           </div>
