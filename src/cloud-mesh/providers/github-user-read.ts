@@ -53,14 +53,14 @@ export class GitHubUserReadAdapter implements ProviderExecutionAdapter {
       providerId: 'github',
       resource: 'user-profile',
       profile: {
-        id: payload.id,
+        id: payload.id as number,
         login: payload.login,
         name: optionalText(payload.name),
         bio: optionalText(payload.bio),
         company: optionalText(payload.company),
         location: optionalText(payload.location),
-        publicRepos: Number.isSafeInteger(payload.public_repos) && Number(payload.public_repos) >= 0 ? payload.public_repos : 0,
-        followers: Number.isSafeInteger(payload.followers) && Number(payload.followers) >= 0 ? payload.followers : 0,
+        publicRepos: Number.isSafeInteger(payload.public_repos) && Number(payload.public_repos) >= 0 ? Number(payload.public_repos) : 0,
+        followers: Number.isSafeInteger(payload.followers) && Number(payload.followers) >= 0 ? Number(payload.followers) : 0,
         htmlUrl: payload.html_url,
       } satisfies GitHubUserProfile,
     };
