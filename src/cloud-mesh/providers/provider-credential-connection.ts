@@ -17,16 +17,56 @@ function requiredSecret(value: unknown, maxLength = 4096): string {
 }
 
 async function readProviderJson(response: Response): Promise<Record<string, unknown>> {
-  if (!response.ok) throw new Error('provider_credential_verification_failed');
-  const value: unknown = await response.json();
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('provider_credential_verification_failed');
+  }
+  const declaredLength = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 512_000) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('provider_credential_verification_failed');
+  }
+  let raw: string;
+  try {
+    raw = await response.text();
+  } catch {
+    throw new Error('provider_credential_verification_failed');
+  }
+  if (new TextEncoder().encode(raw).byteLength > 512_000) {
+    throw new Error('provider_credential_verification_failed');
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error('provider_credential_verification_failed');
+  }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('provider_credential_verification_failed');
   }
   return value as Record<string, unknown>;
 }
 
+async function fetchProviderJson(
+  fetcher: FetchLike,
+  url: URL,
+  token: string,
+): Promise<Record<string, unknown>> {
+  try {
+    const response = await fetcher(url, {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8_000),
+    });
+    return await readProviderJson(response);
+  } catch {
+    throw new Error('provider_credential_verification_failed');
+  }
+}
+
 /**
- * Validates user-supplied provider API tokens using read-only inventory calls,
+ * Validates user-supplied provider API tokens using bounded read-only inventory calls,
  * then stores them only as envelope-encrypted credentials in the owner vault.
  * The token is never returned or logged.
  */
@@ -48,12 +88,7 @@ export class ProviderCredentialConnectionService {
       encodeURIComponent(accountId) + '/pages/projects');
     url.searchParams.set('page', '1');
     url.searchParams.set('per_page', '1');
-    const response = await this.fetcher(url, {
-      method: 'GET',
-      headers: { Authorization: 'Bearer ' + apiToken, Accept: 'application/json' },
-      redirect: 'error',
-    });
-    const payload = await readProviderJson(response);
+    const payload = await fetchProviderJson(this.fetcher, url, apiToken);
     if (payload.success !== true || !Array.isArray(payload.result)) {
       throw new Error('cloudflare_pages_read_permission_required');
     }
@@ -85,12 +120,7 @@ export class ProviderCredentialConnectionService {
       if (!/^org-[A-Za-z0-9-]{4,80}$/.test(orgId)) throw new Error('invalid_neon_org_id');
       url.searchParams.set('org_id', orgId);
     }
-    const response = await this.fetcher(url, {
-      method: 'GET',
-      headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
-      redirect: 'error',
-    });
-    const payload = await readProviderJson(response);
+    const payload = await fetchProviderJson(this.fetcher, url, apiKey);
     if (!Array.isArray(payload.projects)) throw new Error('neon_project_read_permission_required');
 
     const grant = await this.grants.createPending(input.userId, 'neon', ['projects:read', 'branches:read']);
