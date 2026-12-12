@@ -123,6 +123,22 @@ READ_CAPABILITIES.register({
     /^[a-z0-9-]{3,64}$/.test((value as Record<string, string>).projectId)),
 });
 
+function providerCallbackRedirect(env: ControlPlaneBindings, provider: 'github' | 'google-drive'): string | null {
+  const configuredOrigin = (env.APP_ORIGIN ?? '').split(',').map((item) => item.trim()).filter(Boolean)[0];
+  if (!configuredOrigin) return null;
+  try {
+    const origin = new URL(configuredOrigin);
+    if (origin.protocol !== 'https:' || origin.username || origin.password ||
+        origin.pathname !== '/' || origin.search || origin.hash) return null;
+    const target = new URL('/', origin);
+    target.searchParams.set('cloudMesh', 'connected');
+    target.searchParams.set('provider', provider);
+    return target.toString();
+  } catch {
+    return null;
+  }
+}
+
 async function requestDigest(value: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -653,10 +669,9 @@ export function createControlPlaneApp(options: {
         userId: pending.userId, grantId: pending.grantId,
         expiresAt: tokens.accessTokenExpiresAt, accessToken, refreshToken,
       });
-      return context.json({
-        connected: true, provider: 'google-drive',
-        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
-      }, 200);
+      const returnUrl = providerCallbackRedirect(env, 'google-drive');
+      if (!returnUrl) throw new Error('frontend_return_origin_unavailable');
+      return context.redirect(returnUrl, 302);
     } catch {
       await grants.revoke(pending.userId, pending.grantId).catch(() => false);
       return context.json({ error: 'google_drive_oauth_exchange_failed' }, 400);
@@ -943,12 +958,9 @@ export function createControlPlaneApp(options: {
         externalAccountId: String(identity.id),
         externalAccountLogin: identity.login,
       });
-      return context.json({
-        connected: true,
-        provider: 'github',
-        account: { id: identity.id, login: identity.login },
-        grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
-      }, 200);
+      const returnUrl = providerCallbackRedirect(env, 'github');
+      if (!returnUrl) throw new Error('frontend_return_origin_unavailable');
+      return context.redirect(returnUrl, 302);
     } catch {
       await grants.revoke(pending.userId, pending.grantId).catch(() => false);
       return context.json({ error: 'github_oauth_exchange_failed' }, 400);
