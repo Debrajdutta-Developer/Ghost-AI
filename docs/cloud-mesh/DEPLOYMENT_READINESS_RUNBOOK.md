@@ -17,13 +17,15 @@ This runbook deliberately separates code readiness from live activation. Do not 
 
 ## Remaining owner actions (secrets stay in dashboards)
 
-The staging Hyperdrive binding, dedicated Worker, Neon Auth issuer/JWKS, origin allowlist, and active vault key were configured and the staging readiness probe returned `ready` on 2026-12-12. Do not recreate these resources or point them at Neon production.
+The staging Hyperdrive binding, dedicated Worker, Neon Auth issuer/JWKS, origin allowlist, active vault key, GitHub OAuth client secret and Google OAuth client secret are configured. The staging readiness probe returned `ready` on 2026-12-12. The active Render staging frontend is deployed with its public Neon Auth and Worker API URLs. Do not recreate these resources or point them at Neon production.
 
-1. Configure the GitHub OAuth app with callback `https://ghost-ai-cloud-mesh-staging.debrajdutta200de.workers.dev/oauth/github/callback`; keep the client ID/secret in Worker bindings. The OAuth scope is limited to `read:user`.
-2. Configure the Google OAuth app with callback `https://ghost-ai-cloud-mesh-staging.debrajdutta200de.workers.dev/oauth/google-drive/callback`; enable the `drive.file` scope and add the intended test account to the consent screen when the app is in testing mode.
-3. Store both OAuth client secrets only in the staging Worker secret store. Never paste them into chat, GitHub files, frontend `VITE_*` variables, or issue comments.
-4. Configure the GitHub App and webhook for the separate security-gate workflow only if that feature is being tested. Keep webhook signing material and private key server-side.
-5. Confirm the protected staging deployment environment and keep production deployment behind a separate explicit approval.
+1. Open the staging frontend and sign in to Neon Auth using an account you control.
+2. Connect GitHub and complete the consent screen. Verify the callback returns to the staging frontend and the profile-only read check succeeds.
+3. Connect Google Drive and complete the consent screen. Verify the callback returns to the staging frontend and the app-created backup inventory read check succeeds.
+4. Connect a least-privilege Cloudflare Pages Read token and a Neon API key through Settings. Run each read-only check and verify the result is sanitized.
+5. Test refresh/disconnect, confirm that no credentials appear in responses or browser storage, and revoke the original Cloudflare/Neon API keys in their provider dashboards after testing if they are no longer needed.
+6. Configure the GitHub App and webhook for the separate security-gate workflow only if that feature is being tested. Keep webhook signing material and private key server-side.
+7. Keep production deployment behind a separate explicit approval.
 
 ## Reproducible staging Worker deployment
 
@@ -47,10 +49,10 @@ Each push to the reviewed feature branch that changes `src/cloud-mesh/**` trigge
 
 ## Staging verification sequence
 
-- [ ] Worker starts and its health endpoint reports service readiness without exposing secrets or connection details.
-- [ ] Configure `VAULT_ACTIVE_KEY_VERSION` and the matching `VAULT_KEY_V1`, `VAULT_KEY_V2`, or `VAULT_KEY_V3` as Worker secrets. The active key must decode to exactly 32 bytes of base64-encoded key material; never paste it into chat or commit it.
-- [ ] `/readyz` confirms the Hyperdrive database probe, Neon Auth URLs, exact origin allowlist, and active vault key binding before returning 200.
-- [ ] Database connectivity works through Hyperdrive to the **staging** Neon branch.
+- [x] Worker starts and its health endpoint reports service readiness without exposing secrets or connection details.
+- [x] Active vault key is configured as a Worker secret and readiness verifies its 32-byte decoded key material; never paste it into chat or commit it.
+- [x] `/readyz` confirms the Hyperdrive database probe, Neon Auth URLs, exact origin allowlist, and active vault key binding before returning 200.
+- [x] Database connectivity works through Hyperdrive to the **staging** Neon branch.
 - [ ] Authenticated owner context is transaction-local; test two different owners and prove that neither can read the other's rows.
 - [ ] Missing owner context returns no owner data.
 - [ ] GitHub OAuth: state is one-time, PKCE is enforced, callback host/path is exact, disconnect revokes the local grant.
@@ -83,10 +85,10 @@ Production activation is a separate change and must not happen automatically aft
 |---|---|
 | Neon connection for Hyperdrive | Staging Hyperdrive is configured and readiness verified; production remains separate. |
 | Cloudflare Worker/Hyperdrive binding | Staging Worker and Hyperdrive are deployed/configured; production remains disabled. |
-| GitHub and Google OAuth | Client IDs/secrets and registered callback URLs must be configured in provider consoles. |
+| GitHub and Google OAuth | Client IDs/secrets and callback routes are configured; owner-controlled consent and real-account round trips remain. |
 | GitHub App and webhook | Requires app installation, private key, webhook secret, and repository permissions. |
 | Vault key | Active staging vault key is configured and readiness verified; rotation remains an owner-controlled secret operation. |
-| Frontend hosting configuration | Settings now includes Neon Auth sign-in, Cloudflare/Neon API-token connections, and GitHub/Google Drive OAuth controls. The frontend host still needs `VITE_NEON_AUTH_URL` and `VITE_CLOUD_MESH_API_BASE_URL`, followed by a frontend deployment. |
+| Frontend hosting configuration | Active staging Render frontend is deployed with `VITE_NEON_AUTH_URL` and `VITE_CLOUD_MESH_API_BASE_URL`; owner sign-in and provider consent remain. |
 | End-to-end validation | Requires the staging services and OAuth applications to exist. |
 
 ## Safety rules
