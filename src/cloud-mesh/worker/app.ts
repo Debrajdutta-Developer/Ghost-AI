@@ -24,6 +24,7 @@ import { PostgresIdempotencyLedger } from '../db/postgres-idempotency-ledger';
 import { PostgresProviderExecutionAudit } from '../db/postgres-provider-execution-audit';
 import { CloudflarePagesReadAdapter } from '../providers/cloudflare-pages-read';
 import { NeonManagementReadAdapter } from '../providers/neon-management-read';
+import { ProviderCredentialConnectionService } from '../providers/provider-credential-connection';
 import { PostgresVaultCredentialResolver } from '../providers/postgres-vault-credential-resolver';
 
 export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings, GitHubAppTokenBindings {
@@ -216,6 +217,59 @@ export function createControlPlaneApp(options: {
     context.json({ userId: context.get('authenticatedUserId') }),
   );
 
+  // Cloudflare and Neon use owner-supplied API credentials, verified through
+  // read-only provider APIs and persisted only after envelope encryption.
+  app.post('/api/v1/providers/cloudflare/connect', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_connection_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (typeof body.value.accountId !== 'string' || typeof body.value.apiToken !== 'string' ||
+        body.value.accountId.length > 32 || body.value.apiToken.length > 4096) {
+      return context.json({ error: 'invalid_cloudflare_connection_request' }, 400);
+    }
+    try {
+      const service = new ProviderCredentialConnectionService(
+        new PostgresProviderGrantRepository(connectionString),
+        new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env)),
+      );
+      const result = await service.connectCloudflare({
+        userId: context.get('authenticatedUserId'),
+        accountId: body.value.accountId,
+        apiToken: body.value.apiToken,
+      });
+      return context.json({ connected: true, provider: result.providerId,
+        grantId: result.grantId, resourceAccess: result.resourceAccess }, 201);
+    } catch {
+      return context.json({ error: 'cloudflare_connection_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/neon/connect', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_connection_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (typeof body.value.apiKey !== 'string' || body.value.apiKey.length > 4096 ||
+        (body.value.orgId !== undefined && typeof body.value.orgId !== 'string')) {
+      return context.json({ error: 'invalid_neon_connection_request' }, 400);
+    }
+    try {
+      const service = new ProviderCredentialConnectionService(
+        new PostgresProviderGrantRepository(connectionString),
+        new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env)),
+      );
+      const result = await service.connectNeon({
+        userId: context.get('authenticatedUserId'),
+        apiKey: body.value.apiKey,
+        orgId: typeof body.value.orgId === 'string' ? body.value.orgId : undefined,
+      });
+      return context.json({ connected: true, provider: result.providerId,
+        grantId: result.grantId, resourceAccess: result.resourceAccess }, 201);
+    } catch {
+      return context.json({ error: 'neon_connection_failed' }, 502);
+    }
+  });
 
   app.post('/api/v1/providers/execute', async (context) => {
     const connectionString = context.env?.HYPERDRIVE?.connectionString;
