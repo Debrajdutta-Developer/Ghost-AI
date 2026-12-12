@@ -1,7 +1,7 @@
 # Cloud-Mesh Deployment Readiness Runbook
 
 **Status:** prepared; deployment is blocked on owner-controlled credentials and infrastructure.
-**Last verified:** 2026-12-12 (code and CI state; live provider-account E2E remains pending)
+**Last verified:** 2026-12-12 (Worker staging deploy and frontend code CI; live provider-account E2E remains pending)
 **Target repository:** `Debrajdutta-Developer/Ghost-AI`
 
 This runbook deliberately separates code readiness from live activation. Do not deploy provider-write capabilities until the read-only and recovery gates below pass.
@@ -108,6 +108,23 @@ Production activation is a separate change and must not happen automatically aft
 - Never enable provider writes before the production activation gates are approved.
 - Do not describe the service as deployed until a deployed Worker URL and passing end-to-end evidence exist.
 
+
+## Frontend provider connection UI
+
+The Settings panel includes a Neon Auth sign-in/create-account form and Cloudflare/Neon connection controls. It uses the official `@neon/auth` browser SDK and requests a bearer token for Worker API calls. Provider secrets are read from the form at submit time, the form is cleared before the network request, and secrets are not written to local storage, React state, URLs, logs, or model context.
+
+Configure these **public URLs only** in the frontend hosting environment before building the frontend:
+
+- `VITE_NEON_AUTH_URL` — the exact Managed Auth URL for the same staging Neon branch whose issuer and JWKS are configured on the staging Worker.
+- `VITE_CLOUD_MESH_API_BASE_URL` — the deployed staging Worker origin, without a trailing slash.
+
+Also:
+- Add the deployed frontend origin and local development origin to Neon Auth trusted domains.
+- Set the exact frontend origin in the staging Worker `APP_ORIGIN` allowlist.
+- Never put Neon server keys, Cloudflare tokens, Neon API keys, vault keys, or OAuth client secrets in `VITE_*` variables.
+- The UI remains disabled when either public URL is missing. This is intentional fail-closed behavior.
+- A newly created account must have an active authenticated session before provider controls appear. Neon Auth email-verification requirements are respected.
+- The frontend does not deploy as part of the Cloud-Mesh Worker workflow; update the existing frontend host's environment and trigger its normal staging build separately.
 
 ## Read-only provider credential onboarding
 
