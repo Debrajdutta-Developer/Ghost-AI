@@ -217,6 +217,34 @@ export function createControlPlaneApp(options: {
     context.json({ userId: context.get('authenticatedUserId') }),
   );
 
+  // Return only owner-scoped connection metadata. Credential material never leaves the vault.
+  app.get('/api/v1/providers', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_listing_unavailable' }, 503);
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    const providerIds: CloudMeshProviderId[] = ['github', 'cloudflare', 'google-drive', 'neon'];
+    try {
+      const entries = await Promise.all(providerIds.map(async (providerId) => {
+        const grant = await grants.findActiveByProvider(userId, providerId);
+        return {
+          providerId,
+          connected: Boolean(grant),
+          grant: grant ? {
+            id: grant.id,
+            scopes: grant.scopes,
+            expiresAt: grant.expiresAt,
+            account: grant.externalAccountLogin ?? grant.externalAccountId,
+            connectedAt: grant.updatedAt,
+          } : null,
+        };
+      }));
+      return context.json({ providers: entries }, 200);
+    } catch {
+      return context.json({ error: 'provider_listing_failed' }, 503);
+    }
+  });
+
   // Cloudflare and Neon use owner-supplied API credentials, verified through
   // read-only provider APIs and persisted only after envelope encryption.
   app.post('/api/v1/providers/cloudflare/connect', async (context) => {
@@ -1003,6 +1031,41 @@ export function createControlPlaneApp(options: {
       return context.json({ error: 'github_disconnect_failed' }, 502);
     }
   });
+
+  // Cloudflare and Neon API keys are unlinked locally. Revoke the original key
+  // in its provider dashboard as well; the provider key itself is not remotely revoked here.
+  app.post('/api/v1/providers/:providerId/:grantId/disconnect', async (context) => {
+    const providerId = context.req.param('providerId');
+    if (providerId !== 'cloudflare' && providerId !== 'neon') {
+      return context.json({ error: 'unsupported_provider_disconnect' }, 404);
+    }
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) {
+      return context.json({ error: 'explicit_confirmation_required' }, 400);
+    }
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== providerId) {
+        return context.json({ error: 'grant_not_found' }, 404);
+      }
+      const revoked = await grants.revoke(userId, grantId);
+      return context.json({
+        disconnected: revoked || grant.status === 'revoked',
+        provider: providerId,
+        localCredentialRemoved: revoked,
+        providerTokenRevocationRequired: true,
+      }, 200);
+    } catch {
+      return context.json({ error: 'provider_disconnect_failed' }, 503);
+    }
+  });
+
   app.post('/api/v1/tasks', async (context) => {
     const repository = getTaskRepository(context);
     if (!repository) return context.json({ error: 'database_unavailable' }, 503);
