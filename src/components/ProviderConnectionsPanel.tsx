@@ -46,6 +46,8 @@ export function ProviderConnectionsPanel() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [cloudflareAccountId, setCloudflareAccountId] = useState('');
   const [neonOrgId, setNeonOrgId] = useState('');
+  const [executingProvider, setExecutingProvider] = useState<ProviderId | null>(null);
+  const [executionOutput, setExecutionOutput] = useState<string | null>(null);
 
   const refreshProviders = useCallback(async () => {
     const payload = await workerRequest('/api/v1/providers');
@@ -159,6 +161,35 @@ export function ProviderConnectionsPanel() {
     }
   }
 
+  async function executeRead(provider: ProviderId) {
+    const entry = providers.find(item => item.providerId === provider);
+    if (!entry?.connected) return;
+    setExecutingProvider(provider); setError(null); setExecutionOutput(null); setNotice(null);
+    try {
+      const request = provider === 'github'
+        ? { capabilityId: 'github.user.profile.read', payload: { action: 'user.profile.read' } }
+        : provider === 'google-drive'
+          ? { capabilityId: 'google-drive.backups.list', payload: { action: 'backups.list', limit: 10 } }
+          : provider === 'cloudflare'
+            ? { capabilityId: 'cloudflare.pages.projects.list', payload: {
+                action: 'pages.projects.list', accountId: entry.grant?.account ?? cloudflareAccountId.trim(), limit: 10,
+              } }
+            : { capabilityId: 'neon.projects.list', payload: {
+                action: 'projects.list', ...(entry.grant?.account ? { orgId: entry.grant.account } : {}),
+                limit: 10,
+              } };
+      const result = await workerRequest('/api/v1/providers/execute', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'ghost-ui-' + crypto.randomUUID() },
+        body: JSON.stringify({ ...request, version: 1 }),
+      });
+      setExecutionOutput(JSON.stringify(result, null, 2));
+      setNotice(`${provider} read-only request completed.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Read-only provider request failed.');
+    } finally { setExecutingProvider(null); }
+  }
+
   async function refreshOAuth(provider: 'github' | 'google-drive', grantId: string) {
     setBusy(true); setError(null); setNotice(null);
     try {
@@ -236,10 +267,12 @@ export function ProviderConnectionsPanel() {
               return <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-[#13151A]">
                 <span className="font-medium">{id}</span>
                 <span className={entry?.connected ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}>{entry?.connected ? 'Connected' : 'Not connected'}</span>
-                {entry?.grant ? <div className="flex gap-3">{(id === 'google-drive' || (id === 'github' && Boolean(entry.grant.expiresAt))) ? <button type="button" disabled={busy} onClick={() => void refreshOAuth(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Refresh</button> : null}<button type="button" disabled={busy} onClick={() => void disconnect(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Disconnect</button></div> : null}
+                {entry?.grant ? <div className="flex flex-wrap gap-3">{entry.connected ? <button type="button" disabled={busy || executingProvider !== null} onClick={() => void executeRead(id)} className="text-xs underline disabled:opacity-50">{executingProvider === id ? 'Running…' : 'Run read-only check'}</button> : null}{(id === 'google-drive' || (id === 'github' && Boolean(entry.grant?.expiresAt))) ? <button type="button" disabled={busy} onClick={() => void refreshOAuth(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Refresh</button> : null}<button type="button" disabled={busy} onClick={() => void disconnect(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Disconnect</button></div> : null}
               </div>;
             })}
           </div>
+
+          {executionOutput ? <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-xs text-slate-100" aria-label="Read-only provider result">{executionOutput}</pre> : null}
 
           <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <h3 className="text-sm font-semibold">Connect OAuth providers (read-only)</h3>
