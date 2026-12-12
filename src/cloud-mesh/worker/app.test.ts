@@ -24,13 +24,13 @@ test('readiness fails closed when identity and database bindings are absent', as
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     status: 'blocked',
-    missing: ['hyperdrive_binding', 'neon_auth_base_url', 'neon_auth_jwks_url', 'origin_allowlist'],
+    missing: ['hyperdrive_binding', 'neon_auth_base_url', 'neon_auth_jwks_url', 'origin_allowlist', 'provider_vault_key'],
     checks: {
       hyperdrive_binding: 'missing',
       hyperdrive_database: 'not_checked',
       neon_auth: 'missing',
       origin_allowlist: 'missing',
-      provider_execution: 'not_implemented',
+      provider_execution: 'vault_key_missing',
     },
   });
 });
@@ -95,6 +95,67 @@ test('GitHub refresh route requires an authenticated session', async () => {
 });
 
 
+
+test('Cloudflare credential connection route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/cloudflare/connect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountId: 'a'.repeat(32), apiToken: 'never-send-a-real-token' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Neon credential connection route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/neon/connect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiKey: 'never-send-a-real-key' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('provider connection listing requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers');
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Cloudflare local disconnect requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/cloudflare/grant-123/disconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Neon local disconnect requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/neon/grant-123/disconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('provider execution route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/execute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'provider-exec-key-0001' },
+    body: JSON.stringify({ capabilityId: 'neon.projects.list', version: 1, payload: { action: 'projects.list' } }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
 test('security gate dispatch requires an authenticated session', async () => {
   const app = createControlPlaneApp();
   const response = await app.request('/api/v1/security-gates/dispatch', {
@@ -154,25 +215,27 @@ test('Google Drive restore validation requires an authenticated session', async 
 });
 
 
-test('readiness probes Hyperdrive but keeps provider execution blocked', async () => {
+test('readiness becomes ready only when Hyperdrive, identity, origin, and vault are configured', async () => {
   const app = createControlPlaneApp({ probeDatabase: async () => true });
   const response = await app.request('/readyz', {}, {
     HYPERDRIVE: { connectionString: 'postgres://staging.invalid/db' },
     NEON_AUTH_BASE_URL: 'https://auth.example',
     NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
     APP_ORIGIN: 'https://app.example',
+    VAULT_ACTIVE_KEY_VERSION: '1',
+    VAULT_KEY_V1: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   });
 
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    status: 'blocked',
-    missing: ['provider_execution_and_verification_not_implemented'],
+    status: 'ready',
+    missing: [],
     checks: {
       hyperdrive_binding: 'configured',
       hyperdrive_database: 'available',
       neon_auth: 'configured',
       origin_allowlist: 'configured',
-      provider_execution: 'not_implemented',
+      provider_execution: 'implemented',
     },
   });
 });
@@ -184,6 +247,8 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
     NEON_AUTH_BASE_URL: 'https://auth.example',
     NEON_AUTH_JWKS_URL: 'https://auth.example/.well-known/jwks.json',
     APP_ORIGIN: 'https://app.example',
+    VAULT_ACTIVE_KEY_VERSION: '1',
+    VAULT_KEY_V1: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   });
 
   assert.equal(response.status, 503);
@@ -195,7 +260,7 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
       hyperdrive_database: 'unavailable',
       neon_auth: 'configured',
       origin_allowlist: 'configured',
-      provider_execution: 'not_implemented',
+      provider_execution: 'implemented',
     },
   });
 });

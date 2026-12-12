@@ -18,6 +18,16 @@ import { PostgresSecurityGateRepository } from '../db/postgres-security-gate-rep
 import { verifyGitHubActionsWebhook, verifyGitHubWebhookSignature, verifyGitHubActionsRunWithApi } from '../security/github-actions-verifier';
 import type { CloudMeshProviderId } from '../core/types';
 import { probeHyperdrive } from '../db/hyperdrive-probe';
+import { CapabilityRegistry } from '../core/capability-registry';
+import { executeCapability } from '../core/provider-execution';
+import { PostgresIdempotencyLedger } from '../db/postgres-idempotency-ledger';
+import { PostgresProviderExecutionAudit } from '../db/postgres-provider-execution-audit';
+import { CloudflarePagesReadAdapter } from '../providers/cloudflare-pages-read';
+import { NeonManagementReadAdapter } from '../providers/neon-management-read';
+import { GitHubUserReadAdapter } from '../providers/github-user-read';
+import { GoogleDriveReadAdapter } from '../providers/google-drive-read';
+import { ProviderCredentialConnectionService } from '../providers/provider-credential-connection';
+import { PostgresVaultCredentialResolver } from '../providers/postgres-vault-credential-resolver';
 
 export interface ControlPlaneBindings extends ManagedAuthBindings, CloudflareVaultBindings, GitHubAppTokenBindings {
   APP_ORIGIN?: string;
@@ -68,6 +78,72 @@ async function readJsonBody(context: Context<WorkerEnv>) {
   } catch {
     return { ok: false as const, response: context.json({ error: 'invalid_json_body' }, 400) };
   }
+}
+
+
+const READ_CAPABILITIES = new CapabilityRegistry();
+READ_CAPABILITIES.register({
+  id: 'cloudflare.pages.projects.list', version: 1, providerId: 'cloudflare',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Cloudflare Pages project metadata.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'pages.projects.list' &&
+    typeof (value as Record<string, unknown>).accountId === 'string' &&
+    /^[a-f0-9]{32}$/i.test((value as Record<string, string>).accountId)),
+});
+READ_CAPABILITIES.register({
+  id: 'neon.projects.list', version: 1, providerId: 'neon',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Neon project metadata.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'projects.list'),
+});
+READ_CAPABILITIES.register({
+  id: 'github.user.profile.read', version: 1, providerId: 'github',
+  operation: 'read', risk: 'low', requiredScopes: ['read:user'], requiresApproval: false,
+  description: 'Read the connected GitHub account profile only.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'user.profile.read'),
+});
+READ_CAPABILITIES.register({
+  id: 'google-drive.backups.list', version: 1, providerId: 'google-drive',
+  operation: 'read', risk: 'low',
+  requiredScopes: ['https://www.googleapis.com/auth/drive.file'], requiresApproval: false,
+  description: 'List only Ghost AI backup files tagged to the authenticated owner.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'backups.list'),
+});
+READ_CAPABILITIES.register({
+  id: 'neon.branches.list', version: 1, providerId: 'neon',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Neon branch metadata for one project.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'branches.list' &&
+    typeof (value as Record<string, unknown>).projectId === 'string' &&
+    /^[a-z0-9-]{3,64}$/.test((value as Record<string, string>).projectId)),
+});
+
+function providerCallbackRedirect(env: ControlPlaneBindings, provider: 'github' | 'google-drive'): string | null {
+  const configuredOrigin = (env.APP_ORIGIN ?? '').split(',').map((item) => item.trim()).filter(Boolean)[0];
+  if (!configuredOrigin) return null;
+  try {
+    const origin = new URL(configuredOrigin);
+    if (origin.protocol !== 'https:' || origin.username || origin.password ||
+        origin.pathname !== '/' || origin.search || origin.hash) return null;
+    const target = new URL('/', origin);
+    target.searchParams.set('cloudMesh', 'connected');
+    target.searchParams.set('provider', provider);
+    return target.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function requestDigest(value: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return 'sha256:' + Array.from(new Uint8Array(digest))
+    .map((item) => item.toString(16).padStart(2, '0')).join('');
 }
 
 function getTaskRepository(context: { env: ControlPlaneBindings }) {
@@ -131,12 +207,21 @@ export function createControlPlaneApp(options: {
     const connectionString = context.env?.HYPERDRIVE?.connectionString;
     const hasNeonAuth = Boolean(context.env?.NEON_AUTH_BASE_URL && context.env?.NEON_AUTH_JWKS_URL);
     const hasOriginAllowlist = Boolean(context.env?.APP_ORIGIN);
+    const activeVaultVersion = context.env?.VAULT_ACTIVE_KEY_VERSION;
+    const encodedVaultKey = activeVaultVersion === '1' ? context.env?.VAULT_KEY_V1
+      : activeVaultVersion === '2' ? context.env?.VAULT_KEY_V2
+        : activeVaultVersion === '3' ? context.env?.VAULT_KEY_V3 : undefined;
+    let hasVaultKey = false;
+    if (encodedVaultKey && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encodedVaultKey)) {
+      try { hasVaultKey = atob(encodedVaultKey).length === 32; } catch { hasVaultKey = false; }
+    }
     let databaseProbe: 'not_checked' | 'available' | 'unavailable' = 'not_checked';
 
     if (!connectionString) missing.push('hyperdrive_binding');
     if (!context.env?.NEON_AUTH_BASE_URL) missing.push('neon_auth_base_url');
     if (!context.env?.NEON_AUTH_JWKS_URL) missing.push('neon_auth_jwks_url');
     if (!hasOriginAllowlist) missing.push('origin_allowlist');
+    if (!hasVaultKey) missing.push('provider_vault_key');
 
     if (connectionString) {
       const databaseAvailable = await runDatabaseProbe(connectionString).catch(() => false);
@@ -149,18 +234,14 @@ export function createControlPlaneApp(options: {
       hyperdrive_database: databaseProbe,
       neon_auth: hasNeonAuth ? 'configured' : 'missing',
       origin_allowlist: hasOriginAllowlist ? 'configured' : 'missing',
-      provider_execution: 'not_implemented',
+      provider_execution: hasVaultKey ? 'implemented' : 'vault_key_missing',
     } as const;
 
     if (missing.length > 0) {
       return context.json({ status: 'blocked', missing, checks }, 503);
     }
 
-    // Database connectivity does not enable provider execution or readiness.
-    return context.json(
-      { status: 'blocked', missing: ['provider_execution_and_verification_not_implemented'], checks },
-      503,
-    );
+    return context.json({ status: 'ready', missing: [], checks }, 200);
   });
 
   app.use('/api/v1/*', createManagedAuthMiddleware());
@@ -168,6 +249,151 @@ export function createControlPlaneApp(options: {
   app.get('/api/v1/me', (context) =>
     context.json({ userId: context.get('authenticatedUserId') }),
   );
+
+  // Return only owner-scoped connection metadata. Credential material never leaves the vault.
+  app.get('/api/v1/providers', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_listing_unavailable' }, 503);
+    const userId = context.get('authenticatedUserId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    const providerIds: CloudMeshProviderId[] = ['github', 'cloudflare', 'google-drive', 'neon'];
+    try {
+      const entries = await Promise.all(providerIds.map(async (providerId) => {
+        const grant = await grants.findActiveByProvider(userId, providerId);
+        return {
+          providerId,
+          connected: Boolean(grant),
+          grant: grant ? {
+            id: grant.id,
+            scopes: grant.scopes,
+            expiresAt: grant.expiresAt,
+            account: grant.externalAccountLogin ?? grant.externalAccountId,
+            connectedAt: grant.updatedAt,
+          } : null,
+        };
+      }));
+      return context.json({ providers: entries }, 200);
+    } catch {
+      return context.json({ error: 'provider_listing_failed' }, 503);
+    }
+  });
+
+  // Cloudflare and Neon use owner-supplied API credentials, verified through
+  // read-only provider APIs and persisted only after envelope encryption.
+  app.post('/api/v1/providers/cloudflare/connect', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_connection_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (typeof body.value.accountId !== 'string' || typeof body.value.apiToken !== 'string' ||
+        body.value.accountId.length > 32 || body.value.apiToken.length > 4096) {
+      return context.json({ error: 'invalid_cloudflare_connection_request' }, 400);
+    }
+    try {
+      const service = new ProviderCredentialConnectionService(
+        new PostgresProviderGrantRepository(connectionString),
+        new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env)),
+      );
+      const result = await service.connectCloudflare({
+        userId: context.get('authenticatedUserId'),
+        accountId: body.value.accountId,
+        apiToken: body.value.apiToken,
+      });
+      return context.json({ connected: true, provider: result.providerId,
+        grantId: result.grantId, resourceAccess: result.resourceAccess }, 201);
+    } catch {
+      return context.json({ error: 'cloudflare_connection_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/neon/connect', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_connection_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (typeof body.value.apiKey !== 'string' || body.value.apiKey.length > 4096 ||
+        (body.value.orgId !== undefined && typeof body.value.orgId !== 'string')) {
+      return context.json({ error: 'invalid_neon_connection_request' }, 400);
+    }
+    try {
+      const service = new ProviderCredentialConnectionService(
+        new PostgresProviderGrantRepository(connectionString),
+        new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env)),
+      );
+      const result = await service.connectNeon({
+        userId: context.get('authenticatedUserId'),
+        apiKey: body.value.apiKey,
+        orgId: typeof body.value.orgId === 'string' ? body.value.orgId : undefined,
+      });
+      return context.json({ connected: true, provider: result.providerId,
+        grantId: result.grantId, resourceAccess: result.resourceAccess }, 201);
+    } catch {
+      return context.json({ error: 'neon_connection_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/execute', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_execution_unavailable' }, 503);
+    const idempotencyKey = context.req.header('Idempotency-Key') ?? '';
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return context.json({ error: 'valid_idempotency_key_required' }, 400);
+    }
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    const capabilityId = typeof body.value.capabilityId === 'string' ? body.value.capabilityId : '';
+    const version = body.value.version;
+    if (!Number.isInteger(version) || typeof body.value.payload !== 'object' ||
+        body.value.payload === null || Array.isArray(body.value.payload)) {
+      return context.json({ error: 'invalid_provider_execution_request' }, 400);
+    }
+
+    const userId = context.get('authenticatedUserId');
+    let capability;
+    try {
+      capability = READ_CAPABILITIES.resolve(capabilityId, Number(version));
+    } catch {
+      return context.json({ error: 'unknown_capability' }, 400);
+    }
+    const grantRepository = new PostgresProviderGrantRepository(connectionString);
+    const grantRecord = await grantRepository.findActiveByProvider(userId, capability.providerId)
+      .catch(() => null);
+    if (!grantRecord) return context.json({ error: 'provider_not_connected' }, 403);
+
+    const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env));
+    const credentials = new PostgresVaultCredentialResolver(grantRepository, vault);
+    const adapters = {
+      github: new GitHubUserReadAdapter(credentials),
+      cloudflare: new CloudflarePagesReadAdapter(credentials),
+      'google-drive': new GoogleDriveReadAdapter(credentials),
+      neon: new NeonManagementReadAdapter(credentials),
+    } as const;
+    const adapter = adapters[capability.providerId];
+    if (!adapter) return context.json({ error: 'provider_not_supported_for_execution' }, 400);
+
+    const grant = {
+      userId: grantRecord.userId, providerId: grantRecord.providerId,
+      scopes: grantRecord.scopes, connected: grantRecord.status === 'active',
+      expiresAt: grantRecord.expiresAt ?? undefined,
+    };
+    const idempotency = {
+      userId, providerId: capability.providerId, capabilityId: capability.id,
+      key: idempotencyKey,
+      requestHash: await requestDigest({ capabilityId, version, payload: body.value.payload }),
+    };
+    const result = await executeCapability({
+      userId, capability, grants: [grant], approvalGranted: body.value.approvalGranted === true,
+      payload: body.value.payload, idempotency, adapter,
+      ledger: new PostgresIdempotencyLedger(connectionString),
+      audit: new PostgresProviderExecutionAudit(connectionString),
+    });
+    if (result.status === 'succeeded') {
+      return context.json({ status: result.status, result: result.result, replayed: result.replayed }, 200);
+    }
+    if (result.status === 'pending') return context.json({ status: result.status, code: result.code }, 202);
+    return context.json({ status: result.status, code: result.code },
+      result.code === 'capability_not_authorized' ? 403 : 409);
+  });
 
   app.post('/api/v1/security-gates/dispatch', async (context) => {
     const env = context.env ?? {};
@@ -443,6 +669,8 @@ export function createControlPlaneApp(options: {
         userId: pending.userId, grantId: pending.grantId,
         expiresAt: tokens.accessTokenExpiresAt, accessToken, refreshToken,
       });
+      const returnUrl = providerCallbackRedirect(env, 'google-drive');
+      if (returnUrl) return context.redirect(returnUrl, 302);
       return context.json({
         connected: true, provider: 'google-drive',
         grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
@@ -733,9 +961,10 @@ export function createControlPlaneApp(options: {
         externalAccountId: String(identity.id),
         externalAccountLogin: identity.login,
       });
+      const returnUrl = providerCallbackRedirect(env, 'github');
+      if (returnUrl) return context.redirect(returnUrl, 302);
       return context.json({
-        connected: true,
-        provider: 'github',
+        connected: true, provider: 'github',
         account: { id: identity.id, login: identity.login },
         grant: { id: grant.id, scopes: grant.scopes, expiresAt: grant.expiresAt },
       }, 200);
@@ -840,6 +1069,41 @@ export function createControlPlaneApp(options: {
       return context.json({ error: 'github_disconnect_failed' }, 502);
     }
   });
+
+  // Cloudflare and Neon API keys are unlinked locally. Revoke the original key
+  // in its provider dashboard as well; the provider key itself is not remotely revoked here.
+  app.post('/api/v1/providers/:providerId/:grantId/disconnect', async (context) => {
+    const providerId = context.req.param('providerId');
+    if (providerId !== 'cloudflare' && providerId !== 'neon') {
+      return context.json({ error: 'unsupported_provider_disconnect' }, 404);
+    }
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'database_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (body.value.confirm !== true) {
+      return context.json({ error: 'explicit_confirmation_required' }, 400);
+    }
+    const userId = context.get('authenticatedUserId');
+    const grantId = context.req.param('grantId');
+    const grants = new PostgresProviderGrantRepository(connectionString);
+    try {
+      const grant = await grants.get(userId, grantId);
+      if (!grant || grant.providerId !== providerId) {
+        return context.json({ error: 'grant_not_found' }, 404);
+      }
+      const revoked = await grants.revoke(userId, grantId);
+      return context.json({
+        disconnected: revoked || grant.status === 'revoked',
+        provider: providerId,
+        localCredentialRemoved: revoked,
+        providerTokenRevocationRequired: true,
+      }, 200);
+    } catch {
+      return context.json({ error: 'provider_disconnect_failed' }, 503);
+    }
+  });
+
   app.post('/api/v1/tasks', async (context) => {
     const repository = getTaskRepository(context);
     if (!repository) return context.json({ error: 'database_unavailable' }, 503);
