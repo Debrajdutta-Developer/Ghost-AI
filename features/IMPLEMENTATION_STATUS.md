@@ -1,78 +1,91 @@
 # GHOST AI — Implementation Status
 
 **Last reviewed:** 2026-12-12  
-**Review basis:** PR #33 feature branch, package scripts, Cloud-Mesh Worker staging workflow, provider adapters, and deployment readiness runbook.  
-**Rule:** this file describes evidence, not aspiration.
+**Review basis:** repository feature branch, CI, Cloud-Mesh staging deployment, Render frontend deployment, provider adapters and deployment runbook.  
+**Rule:** this file records verified implementation, not roadmap intent.
 
 ## Status summary
 
 | Area | Status | Evidence / limitation |
 |---|---|---|
-| TypeScript/React/Vite/Express application | DONE (baseline) | README, package.json, architecture docs |
-| Scientific/epistemic domain model | DONE (baseline) | `src/types/domain.ts`, `src/features/*`, unit tests listed in package.json |
-| Intent classification | DONE (baseline) | `src/lib/ai/intent-router.ts`; deterministic intent list |
-| Gemini and FreeModel provider boundary | DONE (baseline) | README and `src/lib/ai/`; server-side configuration |
-| Default/advanced model routing | DONE (baseline) | README describes two-tier routing and fallback |
-| Independent second opinion | PARTIAL | Separate teacher review; explicitly unverified, not proof |
-| Public research discovery | DONE (bounded) | OpenAlex, Crossref, Wikipedia discovery endpoint; not universal search |
-| Live source retrieval | PARTIAL | Implemented, opt-in, exact-host allowlist; network integration testing still needed |
-| Source snapshots and citation ID validation | PARTIAL | SHA-256/provenance workflow; does not prove semantic entailment |
-| PostgreSQL source snapshot persistence | PARTIAL | Optional migration/repository; integration test is environment-gated |
-| Evidence graph/adjudication/semantic verification | PARTIAL | Modules/tests exist; end-to-end research quality and benchmark validation remain |
-| Research workflow orchestration | PARTIAL | Domain services and structured outputs exist; full autonomous research lifecycle not demonstrated |
-| Experiment execution sandbox | NOT STARTED / NOT VERIFIED | Roadmap describes future bounded execution; no production worker evidence |
-| Student-model training | PLANNED | Roadmap only; no production training pipeline verified |
-| Federated learning | PLANNED / SIMULATION ONLY | Roadmap explicitly says current FedAvg is synthetic simulation; no real participants |
-| User-controlled long-term memory | PLANNED | Product requirement; complete controls/integration not verified |
-| Defensive cybersecurity guardrails | DONE (baseline) | Policy module, authorization-reference requirement and tests; not a cyber execution platform |
-| Chat UI | DONE (baseline) | Existing React application; full feature parity/accessibility review still required |
-| File/image/video/Drive ingestion | PARTIAL / NOT VERIFIED | Drive backup exists in Cloud-Mesh code; user-facing upload/ingestion flow not proven complete |
-| Voice | PLANNED | No end-to-end voice implementation verified |
+| TypeScript/React/Vite/Express application | DONE (baseline) | Existing app, build and CI |
+| Scientific/epistemic domain model | DONE (baseline) | `src/types/domain.ts`, `src/features/*`, tests |
+| Intent classification | DONE (baseline) | Deterministic intent router and tests |
+| Gemini and FreeModel provider boundary | DONE (baseline) | Provider modules and server-side configuration |
+| Default/advanced model routing | DONE (baseline) | Routing modules and tests; comparative quality benchmarks remain |
+| Independent second opinion | PARTIAL | Reviewer output is not independent proof |
+| Public research discovery | DONE (bounded) | OpenAlex, Crossref and Wikipedia discovery; not universal search |
+| Live source retrieval | PARTIAL | Opt-in retrieval and exact-host allowlist; live network integration testing remains |
+| Source snapshots and citation integrity | PARTIAL | Hash/provenance checks do not prove semantic entailment |
+| PostgreSQL source snapshot persistence | PARTIAL | Repository/migration exist; production-like integration coverage remains |
+| Evidence graph/adjudication/semantic verification | PARTIAL | Modules and tests exist; end-to-end benchmark quality remains |
+| Research workflow orchestration | PARTIAL | Domain services exist; full autonomous research lifecycle is not demonstrated |
+| Experiment execution sandbox | NOT STARTED / NOT VERIFIED | No production isolated execution worker |
+| Student-model training | PLANNED | No production training pipeline |
+| Federated learning | PLANNED / SIMULATION ONLY | Current FedAvg work is synthetic simulation |
+| User-controlled long-term memory | PLANNED | Complete user controls and integration not verified |
+| Defensive cybersecurity guardrails | DONE (baseline) | Policy modules and tests; not an offensive/automated cyber execution platform |
+| Chat UI | DONE (baseline) | Existing React UI; full accessibility and feature-parity audit remains |
+| File/image/video ingestion | PARTIAL / NOT VERIFIED | Full user-facing ingestion workflow not proven complete |
+| Voice | PLANNED | No end-to-end voice flow verified |
 | Cloud-Mesh task/capability/idempotency core | DONE (foundation) | Core modules and tests |
-| Cloud-Mesh Hono Worker API | DONE (staging deployment) | Dedicated `src/cloud-mesh/worker/wrangler.staging.toml`; staging Worker deploy and `/readyz` verified 2026-12-12; live provider-account E2E still pending |
-| Neon Cloud-Mesh migrations 001–009 | DONE (production schema) | `docs/cloud-mesh/PRODUCTION_MIGRATION_RECORD.md`; schema only, not live Worker |
-| Runtime DB grants/RLS | DONE (verified at migration time) | Migration record; owner context still needs staging E2E tests |
-| GitHub OAuth/PKCE | PARTIAL (routes/UI implemented) | Owner-scoped S256 PKCE routes, refresh/disconnect, Settings controls; staging OAuth app credentials and live E2E pending |
-| Google OAuth/Drive backup | PARTIAL (routes/UI implemented) | `drive.file` OAuth, callback, refresh/disconnect, owner-bound backup export and Settings controls; live OAuth E2E pending |
-| Credential vault | PARTIAL | Encryption code exists; Cloudflare key binding and rotation test remain |
-| GitHub App token issuer | PARTIAL | Provider code exists; app installation/key/secrets not configured |
-| GitHub Actions security gate | PARTIAL | Exact SHA/webhook/API verification foundation; staging end-to-end integration pending |
-| Cloudflare Pages read adapter | DONE (code) | Authenticated `cloudflare.pages.projects.list@1` capability; live provider-account verification pending |
-| Neon management read adapter | DONE (code) | Authenticated `neon.projects.list@1` and `neon.branches.list@1` capabilities; live provider-account verification pending |
-| GitHub read-only adapter | DONE (code) | `github.user.profile.read@1` uses only OAuth `read:user`; no repository access or writes |
-| Google Drive read-only adapter | DONE (code) | `google-drive.backups.list@1` lists only owner-tagged Ghost AI backups using `drive.file`; no Drive writes |
-| Provider execution engine | DONE (read-only boundary) | PostgreSQL idempotency ledger, durable audit, encrypted owner-scoped credential resolution and five read-only capabilities; provider writes not registered |
-| Google Drive backup export | PARTIAL (code) | Bounded owner-bound versioned export, retention and validation-only restore; live OAuth account E2E pending |
-| Restore validation | PARTIAL | Validates snapshot only; does not write/restore database records |
-| Actual restore execution | NOT STARTED | Requires separately reviewed restore implementation and drills |
-| Cloudflare Hyperdrive staging | BLOCKED | Staging workflow expects owner-created Hyperdrive ID; no staging Hyperdrive config verified in connected account |
-| Dedicated Cloud-Mesh Worker deployment | DONE (staging only) | `ghost-ai-cloud-mesh-staging` deployed; `/readyz` previously verified ready; production untouched |
-| Cloud-Mesh Pages deployment | NOT STARTED | No Ghost AI Pages project found |
-| OAuth/GitHub App secrets | BLOCKED | Must be created and stored by owner in provider/Cloudflare secret dashboards |
-| Staging E2E test suite | NOT COMPLETE | Requires deployed staging Worker, Hyperdrive, GitHub/Google OAuth configuration and server-side secrets |
-| Production Cloud-Mesh activation | BLOCKED | Must follow staging validation and separate explicit production approval |
-| GHOST OS | PLANNED / ARCHITECTURE ONLY | Separate track; no bootable image or installer |
+| Cloud-Mesh Worker API | DONE (staging) | Dedicated Worker deployed; `/healthz` and `/readyz` verified |
+| Cloud-Mesh staging frontend | DONE (staging) | Render static site deployed; Neon Auth and Worker public URLs configured |
+| Neon Cloud-Mesh migrations 001–009 | DONE (production schema only) | Migration record exists; does not mean Cloud-Mesh production runtime is active |
+| Runtime DB grants/RLS | DONE (migration-time verification) | Production migration record; staging cross-owner E2E still required |
+| GitHub OAuth/PKCE | IMPLEMENTED; LIVE CONSENT PENDING | Routes, S256 PKCE, refresh/disconnect and Settings UI; real user authorization not yet completed |
+| Google OAuth/Drive | IMPLEMENTED; LIVE CONSENT PENDING | `drive.file` scope, callback, refresh/disconnect and backup inventory UI; real user authorization not yet completed |
+| Credential vault | IMPLEMENTED; ROTATION TEST PENDING | Envelope encryption and active staging key configured; rotation/recovery drill remains |
+| Cloudflare Pages read adapter | DONE (code) | Authenticated read-only capability; live owner token execution pending |
+| Neon management read adapter | DONE (code) | Project/branch read-only capabilities; live owner token execution pending |
+| GitHub read-only adapter | DONE (code) | Profile-only capability with `read:user`; no repository access or writes |
+| Google Drive read-only adapter | DONE (code) | Owner-tagged app-created backup inventory with `drive.file`; no Drive writes |
+| Cloudflare/Neon credential onboarding | DONE (code) | Read-only verification, envelope encryption and owner-scoped grant storage; live provider account verification pending |
+| Provider execution engine | DONE (read-only boundary) | Owner-scoped vault resolution, idempotency ledger, audit persistence and five read-only capabilities |
+| Google Drive backup export | PARTIAL | Bounded export and validation-only restore exist; live account E2E pending |
+| Restore validation | PARTIAL | Validation only; does not restore database records |
+| Actual restore execution | NOT STARTED | Separate reviewed implementation and drills required |
+| Staging Hyperdrive and Worker | DONE (staging only) | Dedicated Hyperdrive/Worker configured; readiness probe verified |
+| GitHub/Google OAuth app secrets | CONFIGURED (staging) | Secret bindings exist; user-owned OAuth consent/round-trip remains |
+| GitHub App security-gate integration | PARTIAL | Verification foundation exists; app installation, webhook and full E2E remain |
+| Staging CI and deployment workflow | DONE (automated checks) | CI and staging deployment workflow; current head run must remain green |
+| Authenticated staging E2E | NOT COMPLETE | Requires the owner to authorize provider accounts and execute live checks |
+| Production Cloud-Mesh activation | BLOCKED BY DESIGN | Separate explicit production approval and production-specific resources required |
+| GHOST OS | PLANNED / ARCHITECTURE ONLY | Separate project; no bootable image or installer |
 
-## Verified Cloud-Mesh infrastructure facts
+## Verified staging infrastructure
 
-- Neon production project/database: Ghost-AI / `ghost_ai`.
-- Production migrations 001–009 were applied and recorded.
-- Pre-migration backup branch exists: `pre-cloud-mesh-migrations-2026-12-10`.
-- Staging branch exists: `cloud-mesh-auth-poc`.
-- Production migration verification recorded required tables, forced RLS, runtime grants, no RLS bypass, and restricted PUBLIC execution of privileged functions.
-- Dedicated staging Hyperdrive is bound to the staging Worker; the readiness probe verified database connectivity, Neon Auth, origin allowlist and active vault key.
-- An unrelated existing Worker was intentionally left untouched.
-- Staging Worker `ghost-ai-cloud-mesh-staging` is deployed; no Cloud-Mesh Pages deployment or live provider-account operation has been performed. Production remains untouched.
-- A staging deployment workflow exists at `.github/workflows/deploy-cloud-mesh-staging.yml`; source changes in `src/cloud-mesh/**` trigger a staging-only deployment. OAuth client secrets and frontend-host public URL configuration remain owner-controlled.
-- Existing Render application configuration remains separate and unchanged.
+- Dedicated Cloudflare Worker: `ghost-ai-cloud-mesh-staging`.
+- Worker URL: `https://ghost-ai-cloud-mesh-staging.debrajdutta200de.workers.dev`.
+- Active Render staging frontend: `https://ghost-ai-cloud-mesh-ui-staging.onrender.com/`.
+- Staging frontend build uses `bun run build` and publishes `dist`.
+- Staging Worker `/healthz` returns healthy.
+- Staging Worker `/readyz` returned `ready` with no missing dependencies, including Hyperdrive database, Neon Auth, origin allowlist and active vault key.
+- Frontend public configuration points to the staging Neon Auth issuer and staging Worker API.
+- GitHub and Google OAuth client secrets and the active vault key are configured as server-side Cloudflare secret bindings; secret values are never stored in repository files.
+- The active staging frontend origin is included in the Worker origin allowlist and Neon Auth trusted domains.
+- The separate production Render service and production app remain untouched.
+- An unrelated Cloudflare Worker remains untouched.
+
+## Remaining release gates
+
+1. Owner completes Neon Auth sign-in on the staging frontend.
+2. Owner authorizes GitHub and Google Drive OAuth and verifies callback round trips.
+3. Owner connects a least-privilege Cloudflare Pages token and Neon API key through the Settings UI.
+4. Run all five authenticated read-only provider capabilities and inspect sanitized outputs.
+5. Verify refresh, disconnect, token revocation guidance, owner isolation, idempotency replay/conflict and durable audit records.
+6. Complete vault rotation/recovery and backup-validation drills.
+7. Complete GitHub App/webhook security-gate E2E only if that feature is being activated.
+8. Review PR #33 and its final CI/deployment evidence.
+9. Keep production activation behind a separate explicit approval.
 
 ## Important implementation caveats
 
-1. A passing unit test is not a deployed integration.
-2. A database migration is not proof that the application is connected to that database.
-3. A provider adapter is not available to users until authenticated routes, scopes, secrets and end-to-end tests are wired.
+1. Passing unit tests are not proof of a live provider integration.
+2. A database migration is not proof that the production application is connected to that database.
+3. Provider adapters are usable only after an authenticated owner grant exists.
 4. Backup validation is not database restoration.
 5. A model reviewer is not an independent factual verifier.
 6. Source hash integrity is not proof that a source supports a claim.
 7. A research roadmap is not an implemented research agent.
-8. Never mark a feature DONE without file/test/infrastructure evidence and a dated review.
+8. Do not mark a feature complete without code, test and deployment evidence.
