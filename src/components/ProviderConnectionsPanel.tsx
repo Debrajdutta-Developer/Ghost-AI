@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { neonAuthClient, getNeonAuthConfigurationError, getNeonBearerToken } from '../cloud-mesh/client/neon-auth-client';
 
-type ProviderId = 'cloudflare' | 'neon';
+type ProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon';
+type ApiTokenProviderId = 'cloudflare' | 'neon';
 type ProviderEntry = {
   providerId: 'github' | 'cloudflare' | 'google-drive' | 'neon';
   connected: boolean;
@@ -106,7 +107,7 @@ export function ProviderConnectionsPanel() {
     } finally { setBusy(false); }
   }
 
-  async function connect(provider: ProviderId, event: FormEvent<HTMLFormElement>) {
+  async function connect(provider: ApiTokenProviderId, event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(null); setNotice(null);
     try {
       const form = event.currentTarget;
@@ -125,6 +126,36 @@ export function ProviderConnectionsPanel() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function connectOAuth(provider: 'github' | 'google-drive') {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const payload = await workerRequest(`/api/v1/providers/${provider}/connect`, { method: 'POST' });
+      if (typeof payload.authorizationUrl !== 'string') throw new Error('authorization_url_missing');
+      const target = new URL(payload.authorizationUrl);
+      const validTarget = provider === 'github'
+        ? target.origin === 'https://github.com' && target.pathname === '/login/oauth/authorize'
+        : target.origin === 'https://accounts.google.com' && target.pathname === '/o/oauth2/v2/auth';
+      if (!validTarget || target.username || target.password || target.hash) {
+        throw new Error('unsafe_authorization_url');
+      }
+      window.location.assign(target.toString());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'OAuth connection could not start.');
+      setBusy(false);
+    }
+  }
+
+  async function refreshOAuth(provider: 'github' | 'google-drive', grantId: string) {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await workerRequest(`/api/v1/providers/${provider}/${encodeURIComponent(grantId)}/refresh`, { method: 'POST' });
+      await refreshProviders();
+      setNotice(`${provider === 'github' ? 'GitHub' : 'Google Drive'} authorization refreshed.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Provider refresh failed.');
+    } finally { setBusy(false); }
   }
 
   async function disconnect(provider: ProviderId, grantId: string) {
@@ -193,9 +224,18 @@ export function ProviderConnectionsPanel() {
               return <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-[#13151A]">
                 <span className="font-medium">{id}</span>
                 <span className={entry?.connected ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}>{entry?.connected ? 'Connected' : 'Not connected'}</span>
-                {entry?.grant && (id === 'cloudflare' || id === 'neon') ? <button type="button" disabled={busy} onClick={() => void disconnect(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Disconnect</button> : null}
+                {entry?.grant ? <div className="flex gap-3">{(id === 'github' || id === 'google-drive') ? <button type="button" disabled={busy} onClick={() => void refreshOAuth(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Refresh</button> : null}<button type="button" disabled={busy} onClick={() => void disconnect(id, entry.grant!.id)} className="text-xs underline disabled:opacity-50">Disconnect</button></div> : null}
               </div>;
             })}
+          </div>
+
+          <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <h3 className="text-sm font-semibold">Connect OAuth providers (read-only)</h3>
+            <p className="text-xs text-slate-500">GitHub grants profile-read access only. Google Drive grants access to Ghost AI app-created backup files only. Neither connection enables provider writes.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy || !apiBaseUrl || providers.some(item => item.providerId === 'github' && item.connected)} onClick={() => void connectOAuth('github')} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50 dark:border-slate-700">Connect GitHub</button>
+              <button type="button" disabled={busy || !apiBaseUrl || providers.some(item => item.providerId === 'google-drive' && item.connected)} onClick={() => void connectOAuth('google-drive')} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50 dark:border-slate-700">Connect Google Drive</button>
+            </div>
           </div>
 
           <form onSubmit={event => void connect('cloudflare', event)} className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
