@@ -1,6 +1,6 @@
 # Cloud-Mesh Deployment Readiness Runbook
 
-**Status:** prepared; deployment is blocked on owner-controlled credentials and infrastructure.
+**Status:** staging Worker deployment and readiness probe verified on 2026-12-12. Live GitHub/Google OAuth account round trips and frontend-host environment configuration remain owner-controlled gates.
 **Last verified:** 2026-12-12 (Worker staging deploy and frontend code CI; live provider-account E2E remains pending)
 **Target repository:** `Debrajdutta-Developer/Ghost-AI`
 
@@ -12,7 +12,7 @@ This runbook deliberately separates code readiness from live activation. Do not 
 - Production migrations 001–009 are recorded in [PRODUCTION_MIGRATION_RECORD.md](PRODUCTION_MIGRATION_RECORD.md).
 - A pre-migration branch named `pre-cloud-mesh-migrations-2026-12-10` exists.
 - A non-production branch named `cloud-mesh-auth-poc` exists.
-- The connected Cloudflare account currently has **no Hyperdrive configuration** and **no Ghost AI Worker**. The unrelated Worker `private-chat-companion-by-debrajdutta` must remain untouched.
+- Dedicated staging Worker `ghost-ai-cloud-mesh-staging` is deployed at `https://ghost-ai-cloud-mesh-staging.debrajdutta200de.workers.dev`; the latest verified `/readyz` response reported `ready` with Hyperdrive, Neon Auth, origin allowlist and provider execution configured. The unrelated Worker `private-chat-companion-by-debrajdutta` must remain untouched.
 - No Cloud-Mesh Worker or Pages deployment has been performed.
 
 ## Required owner actions (secrets stay in dashboards)
@@ -52,9 +52,7 @@ After deployment, request `/readyz` and verify that the deployed source reports 
 same checks as the reviewed branch. A 503 containing
 `provider_execution_and_verification_not_implemented` means the older Worker bundle
 is still deployed; do not remove that guard or manually force readiness to 200.
-Deploy the reviewed branch bundle to the staging Worker, then retest authenticated
-read-only Cloudflare Pages and Neon project/branch operations and their verification
-results. Do not merge the PR or deploy production as part of this staging step.
+Each push to the reviewed feature branch that changes `src/cloud-mesh/**` triggers the staging deployment workflow. After the latest deployment, verify `/healthz` and `/readyz`, then test authenticated read-only capabilities for GitHub profile, Google Drive backup inventory, Cloudflare Pages and Neon projects/branches. Do not merge the PR or deploy production as part of this staging step.
 
 ## Staging verification sequence
 
@@ -69,7 +67,7 @@ results. Do not merge the PR or deploy production as part of this staging step.
 - [ ] Vault encryption/decryption round-trip passes using a staging-only key; key rotation and invalid-ciphertext handling are tested.
 - [ ] Security-gate webhook rejects invalid signatures, replayed events, wrong repository/workflow, and mismatched commit SHA.
 - [ ] Only an independently verified successful workflow run for the exact expected SHA can pass the gate.
-- [ ] Authenticated `POST /api/v1/providers/execute` is tested with `cloudflare.pages.projects.list@1`, `neon.projects.list@1`, and `neon.branches.list@1`; verify owner-bound grants, encrypted credential resolution, idempotency replay/conflict, audit persistence, and provider verification.
+- [ ] Authenticated `POST /api/v1/providers/execute` is tested with `github.user.profile.read@1`, `google-drive.backups.list@1`, `cloudflare.pages.projects.list@1`, `neon.projects.list@1`, and `neon.branches.list@1`; verify owner-bound grants, exact OAuth scopes, encrypted credential resolution, idempotency replay/conflict, audit persistence, and provider verification.
 - [ ] Provider adapters are read-only and enforce capability scopes.
 - [ ] Drive backup export excludes credentials, OAuth state, grants, and idempotency secrets; owner binding and schema validation reject tampering.
 - [ ] Restore validation is tested as validation only. It must not write to the database.
@@ -97,7 +95,7 @@ Production activation is a separate change and must not happen automatically aft
 | GitHub and Google OAuth | Client IDs/secrets and registered callback URLs must be configured in provider consoles. |
 | GitHub App and webhook | Requires app installation, private key, webhook secret, and repository permissions. |
 | Vault key | A high-entropy key must be generated and stored as a Worker secret; never commit it. |
-| Frontend Neon Auth integration | The React app currently has no Neon Auth SDK/client, sign-in screen, or session-token bridge to the Worker. Provider connection UI must wait for this to be implemented and configured. |
+| Frontend hosting configuration | Settings now includes Neon Auth sign-in, Cloudflare/Neon API-token connections, and GitHub/Google Drive OAuth controls. The frontend host still needs `VITE_NEON_AUTH_URL` and `VITE_CLOUD_MESH_API_BASE_URL`, followed by a frontend deployment. |
 | End-to-end validation | Requires the staging services and OAuth applications to exist. |
 
 ## Safety rules
@@ -111,7 +109,7 @@ Production activation is a separate change and must not happen automatically aft
 
 ## Frontend provider connection UI
 
-The Settings panel includes a Neon Auth sign-in/create-account form and Cloudflare/Neon connection controls. It uses the official `@neon/auth` browser SDK and requests a bearer token for Worker API calls. Provider secrets are read from the form at submit time, the form is cleared before the network request, and secrets are not written to local storage, React state, URLs, logs, or model context.
+The Settings panel includes a Neon Auth sign-in/create-account form, GitHub/Google Drive OAuth controls, and Cloudflare/Neon connection controls. It uses the official `@neon/auth` browser SDK and requests a bearer token for Worker API calls. API credentials are read from the form at submit time, the form is cleared before the network request, and secrets are not written to local storage, React state, URLs, logs, or model context. GitHub OAuth requests only `read:user`; Google Drive requests only `drive.file` and the app lists only owner-tagged Ghost AI backups. OAuth callbacks return to the configured frontend origin.
 
 Configure these **public URLs only** in the frontend hosting environment before building the frontend:
 
