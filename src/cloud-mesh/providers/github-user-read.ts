@@ -43,6 +43,7 @@ export class GitHubUserReadAdapter implements ProviderExecutionAdapter {
       url: new URL('https://api.github.com/user'),
       token,
       fetcher: this.fetcher,
+      headers: { 'User-Agent': 'Ghost-AI-Cloud-Mesh', 'X-GitHub-Api-Version': '2022-11-28' },
     });
     if (!isRecord(payload) || !Number.isSafeInteger(payload.id) ||
         typeof payload.login !== 'string' || !/^[A-Za-z0-9-]{1,39}$/.test(payload.login) ||
