@@ -96,6 +96,26 @@ test('GitHub refresh route requires an authenticated session', async () => {
 
 
 
+test('Cloudflare credential connection route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/cloudflare/connect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountId: 'a'.repeat(32), apiToken: 'never-send-a-real-token' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Neon credential connection route requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/neon/connect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiKey: 'never-send-a-real-key' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
 test('provider execution route requires an authenticated session', async () => {
   const app = createControlPlaneApp();
   const response = await app.request('/api/v1/providers/execute', {
