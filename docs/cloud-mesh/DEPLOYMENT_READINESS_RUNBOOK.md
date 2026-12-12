@@ -106,3 +106,26 @@ Production activation is a separate change and must not happen automatically aft
 - Never modify the unrelated Cloudflare Worker.
 - Never enable provider writes before the production activation gates are approved.
 - Do not describe the service as deployed until a deployed Worker URL and passing end-to-end evidence exist.
+
+
+## Read-only provider credential onboarding
+
+After staging authentication is available, connect each provider through the
+authenticated Worker API. Do not send tokens to ChatGPT, commit them, or put them in
+URL parameters.
+
+- [ ] Cloudflare: submit the account ID and a token limited to Cloudflare Pages Read.
+      The Worker verifies access with a single-page Pages project list before vault storage.
+- [ ] Neon: submit an API key intended for read-only inventory use and the organization
+      ID when required. Prefer a project-scoped key where supported. The Worker verifies
+      access with a one-project inventory request before vault storage.
+- [ ] Confirm the connection response contains only provider ID, grant ID, and
+      `resourceAccess: read-only`; it must never contain the supplied credential.
+- [ ] Execute the three read capabilities with a valid owner session and verify
+      sanitized results, audit persistence, and idempotency replay behavior.
+- [ ] Verify a second owner cannot use the first owner's grant or credential.
+- [ ] Disconnect/revoke each test grant after verification.
+
+A successful CI test validates the onboarding logic with mocked provider responses.
+It does not prove a real provider account is connected; live E2E verification requires
+an authorized owner to connect their own staging credentials through the application.
