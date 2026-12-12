@@ -24,6 +24,8 @@ import { PostgresIdempotencyLedger } from '../db/postgres-idempotency-ledger';
 import { PostgresProviderExecutionAudit } from '../db/postgres-provider-execution-audit';
 import { CloudflarePagesReadAdapter } from '../providers/cloudflare-pages-read';
 import { NeonManagementReadAdapter } from '../providers/neon-management-read';
+import { GitHubUserReadAdapter } from '../providers/github-user-read';
+import { GoogleDriveReadAdapter } from '../providers/google-drive-read';
 import { ProviderCredentialConnectionService } from '../providers/provider-credential-connection';
 import { PostgresVaultCredentialResolver } from '../providers/postgres-vault-credential-resolver';
 
@@ -95,6 +97,21 @@ READ_CAPABILITIES.register({
   description: 'List sanitized Neon project metadata.',
   validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
     (value as Record<string, unknown>).action === 'projects.list'),
+});
+READ_CAPABILITIES.register({
+  id: 'github.user.profile.read', version: 1, providerId: 'github',
+  operation: 'read', risk: 'low', requiredScopes: ['read:user'], requiresApproval: false,
+  description: 'Read the connected GitHub account profile only.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'user.profile.read'),
+});
+READ_CAPABILITIES.register({
+  id: 'google-drive.backups.list', version: 1, providerId: 'google-drive',
+  operation: 'read', risk: 'low',
+  requiredScopes: ['https://www.googleapis.com/auth/drive.file'], requiresApproval: false,
+  description: 'List only Ghost AI backup files tagged to the authenticated owner.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'backups.list'),
 });
 READ_CAPABILITIES.register({
   id: 'neon.branches.list', version: 1, providerId: 'neon',
@@ -330,10 +347,12 @@ export function createControlPlaneApp(options: {
     const vault = new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env));
     const credentials = new PostgresVaultCredentialResolver(grantRepository, vault);
     const adapters = {
+      github: new GitHubUserReadAdapter(credentials),
       cloudflare: new CloudflarePagesReadAdapter(credentials),
+      'google-drive': new GoogleDriveReadAdapter(credentials),
       neon: new NeonManagementReadAdapter(credentials),
     } as const;
-    const adapter = adapters[capability.providerId as 'cloudflare' | 'neon'];
+    const adapter = adapters[capability.providerId];
     if (!adapter) return context.json({ error: 'provider_not_supported_for_execution' }, 400);
 
     const grant = {
