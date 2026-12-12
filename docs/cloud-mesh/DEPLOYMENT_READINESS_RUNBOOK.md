@@ -1,6 +1,6 @@
 # Cloud-Mesh Deployment Readiness Runbook
 
-**Status:** staging Worker deployment and readiness probe verified on 2026-12-12. Live GitHub/Google OAuth account round trips and frontend-host environment configuration remain owner-controlled gates.
+**Status:** staging Worker and frontend deployments plus readiness probe verified on 2026-12-12. Owner-authorized GitHub/Google OAuth round trips and authenticated provider E2E remain.
 **Last verified:** 2026-12-12 (Worker staging deploy and frontend code CI; live provider-account E2E remains pending)
 **Target repository:** `Debrajdutta-Developer/Ghost-AI`
 
