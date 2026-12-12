@@ -1,7 +1,7 @@
 # GHOST AI — Implementation Status
 
-**Last reviewed:** 2026-12-11  
-**Review basis:** repository files inspected on the current main branch, package scripts, Cloud-Mesh migration record, and deployment readiness runbook.  
+**Last reviewed:** 2026-12-12  
+**Review basis:** PR #33 feature branch, package scripts, Cloud-Mesh Worker staging workflow, provider adapters, and deployment readiness runbook.  
 **Rule:** this file describes evidence, not aspiration.
 
 ## Status summary
@@ -29,22 +29,24 @@
 | File/image/video/Drive ingestion | PARTIAL / NOT VERIFIED | Drive backup exists in Cloud-Mesh code; user-facing upload/ingestion flow not proven complete |
 | Voice | PLANNED | No end-to-end voice implementation verified |
 | Cloud-Mesh task/capability/idempotency core | DONE (foundation) | Core modules and tests |
-| Cloud-Mesh Hono Worker API | PARTIAL | Worker entrypoint `src/cloud-mesh/worker/index.ts`, root staging config `wrangler.jsonc`, and manual workflow `.github/workflows/deploy-cloud-mesh-staging.yml` are merged; actual deployment and staging E2E remain blocked |
+| Cloud-Mesh Hono Worker API | DONE (staging deployment) | Dedicated `src/cloud-mesh/worker/wrangler.staging.toml`; staging Worker deploy and `/readyz` verified 2026-12-12; live provider-account E2E still pending |
 | Neon Cloud-Mesh migrations 001–009 | DONE (production schema) | `docs/cloud-mesh/PRODUCTION_MIGRATION_RECORD.md`; schema only, not live Worker |
 | Runtime DB grants/RLS | DONE (verified at migration time) | Migration record; owner context still needs staging E2E tests |
-| GitHub OAuth/PKCE | PARTIAL | Client and state/vault foundation; no OAuth app credentials or E2E |
-| Google OAuth/Drive backup | PARTIAL | OAuth/backup code; no deployed callback or E2E |
+| GitHub OAuth/PKCE | PARTIAL (routes/UI implemented) | Owner-scoped S256 PKCE routes, refresh/disconnect, Settings controls; staging OAuth app credentials and live E2E pending |
+| Google OAuth/Drive backup | PARTIAL (routes/UI implemented) | `drive.file` OAuth, callback, refresh/disconnect, owner-bound backup export and Settings controls; live OAuth E2E pending |
 | Credential vault | PARTIAL | Encryption code exists; Cloudflare key binding and rotation test remain |
 | GitHub App token issuer | PARTIAL | Provider code exists; app installation/key/secrets not configured |
 | GitHub Actions security gate | PARTIAL | Exact SHA/webhook/API verification foundation; staging end-to-end integration pending |
-| Cloudflare Pages read adapter | PARTIAL | Adapter exists; not wired into authenticated Worker capability routes |
-| Neon management read adapter | PARTIAL | Adapter exists; not wired into authenticated Worker capability routes |
-| Provider execution engine | NOT READY | Worker readiness currently returns blocked for provider execution/verification |
-| Google Drive backup export | PARTIAL | Server-side export/retention/owner binding code; live Worker not deployed |
+| Cloudflare Pages read adapter | DONE (code) | Authenticated `cloudflare.pages.projects.list@1` capability; live provider-account verification pending |
+| Neon management read adapter | DONE (code) | Authenticated `neon.projects.list@1` and `neon.branches.list@1` capabilities; live provider-account verification pending |
+| GitHub read-only adapter | DONE (code) | `github.user.profile.read@1` uses only OAuth `read:user`; no repository access or writes |
+| Google Drive read-only adapter | DONE (code) | `google-drive.backups.list@1` lists only owner-tagged Ghost AI backups using `drive.file`; no Drive writes |
+| Provider execution engine | DONE (read-only boundary) | PostgreSQL idempotency ledger, durable audit, encrypted owner-scoped credential resolution and five read-only capabilities; provider writes not registered |
+| Google Drive backup export | PARTIAL (code) | Bounded owner-bound versioned export, retention and validation-only restore; live OAuth account E2E pending |
 | Restore validation | PARTIAL | Validates snapshot only; does not write/restore database records |
 | Actual restore execution | NOT STARTED | Requires separately reviewed restore implementation and drills |
 | Cloudflare Hyperdrive staging | BLOCKED | Staging workflow expects owner-created Hyperdrive ID; no staging Hyperdrive config verified in connected account |
-| Dedicated Cloud-Mesh Worker deployment | BLOCKED | No Ghost AI Worker deployment found; wrangler config says local development only |
+| Dedicated Cloud-Mesh Worker deployment | DONE (staging only) | `ghost-ai-cloud-mesh-staging` deployed; `/readyz` previously verified ready; production untouched |
 | Cloud-Mesh Pages deployment | NOT STARTED | No Ghost AI Pages project found |
 | OAuth/GitHub App secrets | BLOCKED | Must be created and stored by owner in provider/Cloudflare secret dashboards |
 | Staging E2E test suite | NOT COMPLETE | Requires deployed staging Worker, Hyperdrive, GitHub/Google OAuth configuration and server-side secrets |
