@@ -1,6 +1,6 @@
 # Cloud-Mesh Provider Execution Boundary
 
-**Status:** Shared execution boundary is wired to authenticated, read-only Cloudflare Pages and Neon Management capabilities in the Worker API. Provider writes remain disabled.
+**Status:** Shared execution boundary is wired to authenticated, read-only GitHub profile, Cloudflare Pages, Google Drive backup inventory, and Neon Management capabilities in the Worker API. Provider writes remain disabled.
 
 ## Execution sequence
 
@@ -33,7 +33,9 @@
 
 `POST /api/v1/providers/execute` is authenticated and accepts a capability ID/version, JSON payload, and an `Idempotency-Key` header. The initial registry exposes only:
 
+- `github.user.profile.read@1` — uses only the OAuth `read:user` grant; it does not list or modify repositories.
 - `cloudflare.pages.projects.list@1`
+- `google-drive.backups.list@1` — lists only app-created backup files tagged to the authenticated owner, under `drive.file`.
 - `neon.projects.list@1`
 - `neon.branches.list@1`
 
@@ -45,7 +47,7 @@ Readiness now requires the Hyperdrive database probe, Neon Auth configuration, o
 
 - Provider quota observation and explicit cross-provider data-transfer consent are not wired into Worker execution.
 - Durable reconciliation and provider-native idempotency are still pending; the current route therefore exposes read-only operations only.
-- Capability `requiredScopes` are currently empty for the initial adapters because the connected provider grant scopes are provider-specific; actual API authorization is still enforced by the provider token and provider response. Before expanding capability scope or enabling writes, map exact provider permission identifiers into the registry.
+- GitHub and Google Drive capabilities enforce the exact OAuth scopes (`read:user` and `https://www.googleapis.com/auth/drive.file`). Cloudflare and Neon API-token grants still rely on the provider token's own permissions; keep those tokens least-privileged and do not assume the application read-only registry narrows the original token.
 - No live provider operation or production database change has been performed.
 
 ## Tests
@@ -79,3 +81,14 @@ or support messages.
 
 These endpoints establish credential onboarding; they do not grant permission for
 provider writes. The execution registry remains read-only.
+
+
+## GitHub and Google Drive execution scope
+
+The GitHub capability reads only the connected account's profile through `GET https://api.github.com/user`. The OAuth grant is `read:user`; repository inventory, source contents, Actions, and all GitHub writes are deliberately outside this capability.
+
+The Google Drive capability lists only app-created backup files whose private `appProperties` include both the Ghost AI backup marker and a SHA-256 owner binding. It uses the existing `drive.file` consent and returns metadata only; it does not download arbitrary Drive files, upload, update, or delete files.
+
+The Settings panel starts the two OAuth flows, validates the provider authorization URL before navigating, refreshes expiring grants, and supports explicit disconnect. Successful callbacks return to the configured frontend origin. OAuth client secrets remain Worker-only.
+
+These are code-level capabilities. Live OAuth round trips still require the owner to configure GitHub and Google OAuth client secrets, callback URLs, Google consent-screen test users/scopes, and staging vault secrets. No live account has been connected as part of this code change.
