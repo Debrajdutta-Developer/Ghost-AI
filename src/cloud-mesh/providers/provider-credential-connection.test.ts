@@ -93,3 +93,26 @@ test('rejects malformed identifiers and empty credentials before network access'
   await assert.rejects(service.connectNeon({ userId: 'owner-1', apiKey: '' }));
   assert.equal(calls, 0);
 });
+
+
+test('provider verification requests disable redirects and use a bounded timeout', async () => {
+  let init: RequestInit | undefined;
+  const { service } = harness(async (_input, requestInit) => {
+    init = requestInit;
+    return Response.json({ projects: [] });
+  });
+  await service.connectNeon({ userId: 'owner-1', apiKey: 'napi-test-token' });
+  assert.equal(init?.method, 'GET');
+  assert.equal(init?.redirect, 'error');
+  assert.ok(init?.signal instanceof AbortSignal);
+});
+
+test('oversized provider verification responses are rejected before grant creation', async () => {
+  const { service, calls } = harness(async () =>
+    new Response('x'.repeat(512_001), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  await assert.rejects(
+    service.connectNeon({ userId: 'owner-1', apiKey: 'napi-test-token' }),
+    /provider_credential_verification_failed/,
+  );
+  assert.deepEqual(calls, []);
+});
