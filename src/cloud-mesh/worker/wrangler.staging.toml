@@ -13,6 +13,7 @@ id = "2d2f942bd9d44697b80efa2b7034f5be"
 APP_ORIGIN = "https://ghost-ai-omkf.onrender.com"
 NEON_AUTH_BASE_URL = "https://ep-polished-haze-bioth2au.neonauth.c-5.ap-southeast-1.aws.neon.tech/ghost_ai/auth"
 NEON_AUTH_JWKS_URL = "https://ep-polished-haze-bioth2au.neonauth.c-5.ap-southeast-1.aws.neon.tech/ghost_ai/auth/.well-known/jwks.json"
+VAULT_ACTIVE_KEY_VERSION = "1"
 
 # VAULT_ACTIVE_KEY_VERSION and VAULT_KEY_V1 remain Worker secrets.
 # Configure them with wrangler secret put; never place secret values in this file.
