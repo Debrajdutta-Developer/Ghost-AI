@@ -60,10 +60,10 @@
 - Pre-migration backup branch exists: `pre-cloud-mesh-migrations-2026-12-10`.
 - Staging branch exists: `cloud-mesh-auth-poc`.
 - Production migration verification recorded required tables, forced RLS, runtime grants, no RLS bypass, and restricted PUBLIC execution of privileged functions.
-- Cloudflare inspection found no Hyperdrive configuration and no dedicated Ghost AI Worker or Pages project.
+- Dedicated staging Hyperdrive is bound to the staging Worker; the readiness probe verified database connectivity, Neon Auth, origin allowlist and active vault key.
 - An unrelated existing Worker was intentionally left untouched.
-- No Cloud-Mesh Worker/Pages deployment or live provider operation has been performed.
-- A manual staging deployment workflow exists at `.github/workflows/deploy-cloud-mesh-staging.yml`; it requires the protected GitHub environment `cloud-mesh-staging` and owner-provided deployment settings.
+- Staging Worker `ghost-ai-cloud-mesh-staging` is deployed; no Cloud-Mesh Pages deployment or live provider-account operation has been performed. Production remains untouched.
+- A staging deployment workflow exists at `.github/workflows/deploy-cloud-mesh-staging.yml`; source changes in `src/cloud-mesh/**` trigger a staging-only deployment. OAuth client secrets and frontend-host public URL configuration remain owner-controlled.
 - Existing Render application configuration remains separate and unchanged.
 
 ## Important implementation caveats
