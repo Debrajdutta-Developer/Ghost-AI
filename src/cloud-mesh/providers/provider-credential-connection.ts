@@ -10,7 +10,7 @@ export interface ProviderCredentialConnectionResult {
 }
 
 function requiredSecret(value: unknown, maxLength = 4096): string {
-  if (typeof value !== 'string' || !value.trim() || value.length > maxLength || /[\\r\\n]/.test(value)) {
+  if (typeof value !== 'string' || !value.trim() || value.length > maxLength || (value.includes('\r') || value.includes('\n'))) {
     throw new Error('invalid_provider_credential');
   }
   return value;
