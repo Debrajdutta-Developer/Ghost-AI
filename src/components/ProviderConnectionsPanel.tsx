@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { neonAuthClient, getNeonAuthConfigurationError, getNeonBearerToken } from '../cloud-mesh/client/neon-auth-client';
 
 type ProviderId = 'cloudflare' | 'neon';
@@ -43,9 +44,7 @@ export function ProviderConnectionsPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [cloudflareAccountId, setCloudflareAccountId] = useState('');
-  const [cloudflareToken, setCloudflareToken] = useState('');
   const [neonOrgId, setNeonOrgId] = useState('');
-  const [neonApiKey, setNeonApiKey] = useState('');
 
   const refreshProviders = useCallback(async () => {
     const payload = await workerRequest('/api/v1/providers');
@@ -102,19 +101,21 @@ export function ProviderConnectionsPanel() {
   async function connect(provider: ProviderId, event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(null); setNotice(null);
     try {
+      const form = event.currentTarget;
+      const values = new FormData(form);
       const body = provider === 'cloudflare'
-        ? { accountId: cloudflareAccountId.trim(), apiToken: cloudflareToken }
-        : { orgId: neonOrgId.trim() || undefined, apiKey: neonApiKey };
+        ? { accountId: cloudflareAccountId.trim(), apiToken: String(values.get('apiToken') ?? '') }
+        : { orgId: neonOrgId.trim() || undefined, apiKey: String(values.get('apiKey') ?? '') };
+      form.reset();
       await workerRequest(`/api/v1/providers/${provider}/connect`, {
         method: 'POST', body: JSON.stringify(body),
       });
-      setCloudflareToken(''); setNeonApiKey('');
       await refreshProviders();
       setNotice(`${provider === 'cloudflare' ? 'Cloudflare' : 'Neon'} connected with read-only application capability.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Provider connection failed.');
     } finally {
-      setCloudflareToken(''); setNeonApiKey(''); setBusy(false);
+      setBusy(false);
     }
   }
 
@@ -192,7 +193,7 @@ export function ProviderConnectionsPanel() {
           <form onSubmit={event => void connect('cloudflare', event)} className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <h3 className="text-sm font-semibold">Connect Cloudflare Pages (read-only)</h3>
             <label className="block text-sm">Cloudflare account ID<input required value={cloudflareAccountId} onChange={e => setCloudflareAccountId(e.target.value)} autoComplete="off" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
-            <label className="block text-sm">API token<input required type="password" value={cloudflareToken} onChange={e => setCloudflareToken(e.target.value)} autoComplete="new-password" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
+            <label className="block text-sm">API token<input required type="password" name="apiToken" autoComplete="new-password" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
             <p className="text-xs text-slate-500">Use a narrowly scoped token with Cloudflare Pages Read for the selected account only.</p>
             <button disabled={busy || !apiBaseUrl} className="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">Connect Cloudflare</button>
           </form>
@@ -200,7 +201,7 @@ export function ProviderConnectionsPanel() {
           <form onSubmit={event => void connect('neon', event)} className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <h3 className="text-sm font-semibold">Connect Neon (read-only app capability)</h3>
             <label className="block text-sm">Organization ID (optional)<input value={neonOrgId} onChange={e => setNeonOrgId(e.target.value)} autoComplete="off" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
-            <label className="block text-sm">Neon API key<input required type="password" value={neonApiKey} onChange={e => setNeonApiKey(e.target.value)} autoComplete="new-password" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
+            <label className="block text-sm">Neon API key<input required type="password" name="apiKey" autoComplete="new-password" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
             <p className="text-xs text-slate-500">Use a project-scoped key where available. The application exposes only approved read operations; Neon API key permissions themselves may be broader.</p>
             <button disabled={busy || !apiBaseUrl} className="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">Connect Neon</button>
           </form>
