@@ -116,6 +116,35 @@ test('Neon credential connection route requires an authenticated session', async
   assert.equal((await response.json()).error, 'unauthorized');
 });
 
+test('provider connection listing requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers');
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Cloudflare local disconnect requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/cloudflare/grant-123/disconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Neon local disconnect requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/neon/grant-123/disconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
 test('provider execution route requires an authenticated session', async () => {
   const app = createControlPlaneApp();
   const response = await app.request('/api/v1/providers/execute', {
