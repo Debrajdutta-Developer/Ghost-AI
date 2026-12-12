@@ -1,7 +1,7 @@
 # Cloud-Mesh Deployment Readiness Runbook
 
 **Status:** prepared; deployment is blocked on owner-controlled credentials and infrastructure.
-**Last verified:** 2026-12-11
+**Last verified:** 2026-12-12 (code and CI state; live provider-account E2E remains pending)
 **Target repository:** `Debrajdutta-Developer/Ghost-AI`
 
 This runbook deliberately separates code readiness from live activation. Do not deploy provider-write capabilities until the read-only and recovery gates below pass.
@@ -97,6 +97,7 @@ Production activation is a separate change and must not happen automatically aft
 | GitHub and Google OAuth | Client IDs/secrets and registered callback URLs must be configured in provider consoles. |
 | GitHub App and webhook | Requires app installation, private key, webhook secret, and repository permissions. |
 | Vault key | A high-entropy key must be generated and stored as a Worker secret; never commit it. |
+| Frontend Neon Auth integration | The React app currently has no Neon Auth SDK/client, sign-in screen, or session-token bridge to the Worker. Provider connection UI must wait for this to be implemented and configured. |
 | End-to-end validation | Requires the staging services and OAuth applications to exist. |
 
 ## Safety rules
@@ -110,9 +111,10 @@ Production activation is a separate change and must not happen automatically aft
 
 ## Read-only provider credential onboarding
 
-After staging authentication is available, connect each provider through the
-authenticated Worker API. Do not send tokens to ChatGPT, commit them, or put them in
-URL parameters.
+After the frontend is wired to the configured Neon Auth session, connect each provider through the
+authenticated Worker API. The Worker already verifies bearer JWTs, but the current React app has no
+Neon Auth client or sign-in/session UI; do not expose credential entry until that frontend integration
+is complete. Do not send tokens to ChatGPT, commit them, or put them in URL parameters.
 
 - [ ] Cloudflare: submit the account ID and a token limited to Cloudflare Pages Read.
       The Worker verifies access with a single-page Pages project list before vault storage.
@@ -121,6 +123,12 @@ URL parameters.
       access with a one-project inventory request before vault storage.
 - [ ] Confirm the connection response contains only provider ID, grant ID, and
       `resourceAccess: read-only`; it must never contain the supplied credential.
+- [ ] Use authenticated `GET /api/v1/providers` to retrieve owner-scoped connection
+      metadata only; verify that no credential envelope or token is returned.
+- [ ] For Cloudflare/Neon, authenticated `POST /api/v1/providers/{provider}/{grantId}/disconnect`
+      requires `{ "confirm": true }` and removes the encrypted credential locally. It does
+      not revoke the original API key at the provider; revoke that key separately in its
+      provider dashboard and never report local unlink as remote token revocation.
 - [ ] Execute the three read capabilities with a valid owner session and verify
       sanitized results, audit persistence, and idempotency replay behavior.
 - [ ] Verify a second owner cannot use the first owner's grant or credential.
