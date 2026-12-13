@@ -12,7 +12,9 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express, { type Express } from 'express';
+import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { loadServerConfig, type ServerConfig } from './src/lib/config/server-config.ts';
@@ -81,8 +83,79 @@ export function createApiApp(
   dependencies: ApiDependencies = {},
 ): Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '20mb' }));
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        fontSrc: ["'self'", 'data:', 'https:'],
+        connectSrc: config.nodeEnv === 'production'
+          ? ["'self'", 'https:', 'wss:']
+          : ["'self'", 'https:', 'wss:', 'ws:'],
+        mediaSrc: ["'self'", 'blob:', 'https:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
+        ...(config.nodeEnv === 'production' ? { upgradeInsecureRequests: [] } : {}),
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    strictTransportSecurity: config.nodeEnv === 'production'
+      ? { maxAge: 31_536_000, includeSubDomains: true, preload: false }
+      : false,
+  }));
+
+  const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'api_rate_limit_exceeded' },
+  });
+  const analyzeLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 8,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'analysis_rate_limit_exceeded' },
+  });
+  const searchLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'search_rate_limit_exceeded' },
+  });
+  const liveLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'live_data_rate_limit_exceeded' },
+  });
+  const approvalLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'approval_rate_limit_exceeded' },
+  });
+
+  app.use('/api', apiLimiter);
+  app.use('/api/ai/analyze', analyzeLimiter);
+  app.use('/api/search', searchLimiter);
+  app.use('/api/live', liveLimiter);
+  app.use('/api/approvals', approvalLimiter);
+
+  // The analysis route accepts bounded base64 attachments; every other API
+  // endpoint receives a much smaller JSON budget.
+  app.use('/api/ai/analyze', express.json({ limit: '22mb' }));
+  app.use(express.json({ limit: '64kb' }));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
@@ -534,6 +607,27 @@ export function createApiApp(
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
+  });
+
+  // Do not leak parser diagnostics, request bodies, stack traces, or secrets.
+  app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    const candidate = error as { status?: unknown; type?: unknown } | null;
+    const status = candidate?.status === 413 || candidate?.type === 'entity.too.large'
+      ? 413
+      : candidate?.status === 400 || candidate?.type === 'entity.parse.failed'
+        ? 400
+        : 500;
+    res.status(status).json({
+      error: status === 413
+        ? 'request_payload_too_large'
+        : status === 400
+          ? 'invalid_request_body'
+          : 'internal_server_error',
+    });
   });
 
   return app;

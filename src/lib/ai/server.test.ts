@@ -596,3 +596,32 @@ test('automatic web discovery does not run for ordinary conversation', async () 
     searchFetch: async () => { searchCalls += 1; return new Response('{}'); },
   });
 });
+
+
+test('API responses include baseline security headers', async () => {
+  const provider = makeProvider(() => undefined);
+  await withServer(provider, async (baseUrl) => {
+    const response = await fetch(baseUrl + '/api/health');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.get('x-powered-by'), null);
+  });
+});
+
+test('analysis endpoint applies a dedicated per-IP rate limit', async () => {
+  const provider = makeProvider(() => undefined);
+  await withServer(provider, async (baseUrl) => {
+    let lastStatus = 0;
+    for (let index = 0; index < 9; index += 1) {
+      const response = await fetch(baseUrl + '/api/ai/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskQuestion: 'hi' }),
+      });
+      lastStatus = response.status;
+    }
+    assert.equal(lastStatus, 429);
+  });
+});
