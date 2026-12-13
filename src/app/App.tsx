@@ -39,10 +39,13 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    const isHome = window.location.pathname === '/' || window.location.pathname === '/index.html';
     const sectionTitle = SECTION_TITLES[workspace.activeSection];
-    document.title = sectionTitle
-      ? `${sectionTitle} | GHOST AI`
-      : 'GHOST AI — Research Intelligence';
+    document.title = !isHome
+      ? 'Page not found | GHOST AI'
+      : sectionTitle
+        ? `${sectionTitle} | GHOST AI`
+        : 'GHOST AI — Research Intelligence';
   }, [workspace.activeSection]);
 
   const handleToggleTheme = () => {
@@ -55,6 +58,22 @@ export default function App() {
     workspace.activeSection === 'experiments' ||
     workspace.activeSection === 'evidence' ||
     workspace.activeSection === 'verification';
+
+  const isHomePath = window.location.pathname === '/' || window.location.pathname === '/index.html';
+
+  if (!isHomePath) {
+    return (
+      <main className="min-h-[100dvh] w-full flex items-center justify-center p-6 bg-white dark:bg-[#13151A] text-slate-900 dark:text-slate-100">
+        <section className="w-full max-w-md text-center space-y-5">
+          <div className="flex justify-center"><GhostMark className="w-12 h-12" /></div>
+          <p className="text-xs font-semibold tracking-[0.24em] text-slate-500">ERROR 404</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Page not found</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">This GHOST AI workspace route does not exist. Return to the research workspace to continue.</p>
+          <button type="button" onClick={() => window.location.assign('/')} className="min-h-[44px] px-5 rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 font-medium">Return to GHOST AI</button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-white dark:bg-[#13151A] text-slate-900 dark:text-slate-100">
