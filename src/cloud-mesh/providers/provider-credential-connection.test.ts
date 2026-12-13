@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ProviderCredentialConnectionService } from './provider-credential-connection';
+import { PostgresProviderGrantRepository } from '../db/postgres-provider-grant-repository';
 
 function harness(fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
   const calls: Array<Record<string, unknown>> = [];
@@ -117,4 +118,51 @@ test('oversized provider verification responses are rejected before grant creati
     /provider_credential_verification_failed/,
   );
   assert.deepEqual(calls, []);
+});
+
+
+test('provider reconnect atomically activates the new grant and revokes older grants', async () => {
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const activeRow = {
+    id: 'new-grant', user_id: 'owner-1', provider_id: 'cloudflare', scopes: ['pages:read'],
+    status: 'active', expires_at: null, created_at: new Date('2026-01-01T00:00:00Z'),
+    updated_at: new Date('2026-01-01T00:00:00Z'), external_account_id: 'account-1',
+    external_account_login: null,
+  };
+  const pendingRow = { ...activeRow, status: 'pending' as const };
+  const client = {
+    connect: async () => undefined,
+    end: async () => undefined,
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT * FROM cloud_mesh.provider_grants') && sql.includes('FOR UPDATE')) {
+        return { rows: [pendingRow] };
+      }
+      if (sql.includes("UPDATE cloud_mesh.provider_grants SET status = 'active'")) {
+        return { rows: [activeRow] };
+      }
+      if (sql.includes("UPDATE cloud_mesh.provider_grants SET status = 'revoked'")) {
+        return { rows: [{ id: 'old-grant-1' }, { id: 'old-grant-2' }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const repository = new PostgresProviderGrantRepository('postgres://test.invalid/db', () => client as never);
+  const result = await repository.activateReplacingProviderGrants({
+    userId: 'owner-1', providerId: 'cloudflare', grantId: 'new-grant', expiresAt: null,
+    accessToken: { algorithm: 'A256GCM-ENVELOPE', keyVersion: 1, ciphertext: 'cipher',
+      nonce: 'nonce', wrappedDataKey: 'wrapped', wrappingNonce: 'wrap-nonce' },
+    externalAccountId: 'account-1',
+  });
+  assert.equal(result.status, 'active');
+  const lockIndex = statements.findIndex(({ sql }) => sql.includes('pg_advisory_xact_lock'));
+  const revokeIndex = statements.findIndex(({ sql }) => sql.includes("SET status = 'revoked'"));
+  const deleteIndex = statements.findIndex(({ sql }) => sql.includes('DELETE FROM cloud_mesh.encrypted_credentials'));
+  assert.ok(lockIndex >= 0);
+  assert.ok(revokeIndex > lockIndex);
+  assert.ok(deleteIndex > revokeIndex);
+  assert.deepEqual(statements[lockIndex].values, ['owner-1', 'cloudflare']);
+  assert.deepEqual(statements[revokeIndex].values, ['owner-1', 'cloudflare', 'new-grant']);
+  assert.deepEqual(statements[deleteIndex].values, ['owner-1', ['old-grant-1', 'old-grant-2']]);
+  assert.ok(statements.some(({ sql }) => sql === 'COMMIT'));
 });
