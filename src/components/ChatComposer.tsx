@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, File, Image, Mic, Paperclip, Square, Video, X } from 'lucide-react';
+import { ArrowUp, AudioLines, File, Image, Mic, Plus, Square, Video, X } from 'lucide-react';
 import type { AIAttachment } from '../lib/ai/provider';
 
 interface ChatComposerProps {
@@ -149,8 +149,8 @@ export function ChatComposer({
   };
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="relative rounded-[26px] bg-slate-100/95 dark:bg-[#1E222B] border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_16px_rgba(15,23,42,0.05)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.28)] transition-shadow focus-within:border-blue-500/50 dark:focus-within:border-blue-400/50 focus-within:ring-2 focus-within:ring-blue-500/15 dark:focus-within:ring-blue-400/20">
+    <div className="ghost-composer-wrap w-full max-w-4xl mx-auto px-3 sm:px-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="ghost-composer relative rounded-[32px] bg-[#f4f4f4] dark:bg-[#242424] border border-transparent shadow-none transition-colors focus-within:border-slate-300 dark:focus-within:border-[#454545]">
         {attachments.length > 0 && (
           <div className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
             {attachments.map((attachment) => (
@@ -185,7 +185,7 @@ export function ChatComposer({
           </div>
         )}
 
-        <div className="px-4 pt-3 pb-1">
+        <div className="px-5 pt-4 pb-1">
           <label htmlFor="ghost-chat-composer" className="sr-only">
             Ask GHOST AI
           </label>
@@ -197,13 +197,13 @@ export function ChatComposer({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             enterKeyHint="send"
-            placeholder="Ask GHOST AI anything..."
+            placeholder="Message GHOST AI"
             aria-label="Ask GHOST AI anything"
-            className="w-full resize-none bg-transparent text-[15px] leading-6 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none max-h-[180px] overflow-y-auto"
+            className="w-full resize-none bg-transparent text-[16px] leading-6 text-slate-900 dark:text-slate-100 placeholder:text-[#8b8b8b] focus:outline-none max-h-[180px] overflow-y-auto"
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+        <div className="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
           <div className="flex items-center gap-1.5">
             <div className="relative">
               <button
@@ -211,9 +211,9 @@ export function ChatComposer({
                 onClick={() => setAttachmentMenuOpen((open) => !open)}
                 aria-label="Add attachment"
                 aria-expanded={attachmentMenuOpen}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-[#343434] transition-colors"
               >
-                <Paperclip className="h-5 w-5" aria-hidden="true" />
+                <Plus className="h-7 w-7" aria-hidden="true" />
               </button>
 
               {attachmentMenuOpen && (
@@ -305,7 +305,7 @@ export function ChatComposer({
               aria-label={isRecording ? 'Stop voice recording' : 'Start voice input'}
               className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full transition-colors ${isRecording ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'}`}
             >
-              <Mic className="h-5 w-5" aria-hidden="true" />
+              <Mic className="h-7 w-7" aria-hidden="true" />
             </button>
 
             {isGenerating ? (
@@ -320,12 +320,12 @@ export function ChatComposer({
             ) : (
               <button
                 type="button"
-                onClick={() => void sendWithAttachments()}
+                onClick={() => value.trim() || attachments.length ? void sendWithAttachments() : void toggleVoice()}
                 disabled={!canSend}
                 aria-label="Send message"
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-blue-600 dark:bg-blue-500 text-white hover:bg-blue-700 dark:hover:bg-blue-400 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-full bg-[#3478e5] text-white hover:bg-[#2868d2] disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
-                <ArrowUp className="w-5 h-5" aria-hidden="true" />
+                {value.trim() ? <ArrowUp className="w-5 h-5" aria-hidden="true" /> : <AudioLines className="w-6 h-6" aria-hidden="true" />}
               </button>
             )}
           </div>
