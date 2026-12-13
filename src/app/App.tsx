@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Menu, Moon, PanelLeftOpen, Plus, Sun } from 'lucide-react';
+import { Compass, Menu, MessageSquare, Moon, PanelLeftOpen, Plus, Settings, Sun } from 'lucide-react';
 import { AppSidebar } from '../components/AppSidebar';
 import { ChatView } from '../components/ChatView';
 import { CreateTaskModal } from '../components/CreateTaskModal';
@@ -97,7 +97,8 @@ export default function App() {
             <button
               type="button"
               onClick={workspace.startNewChat}
-              className={`inline-flex items-center gap-2 min-h-[40px] rounded-xl cursor-pointer shrink-0 ${
+              aria-label="Start a new chat"
+              className={`inline-flex items-center gap-2 min-h-[44px] rounded-xl cursor-pointer shrink-0 ${
                 desktopSidebarOpen ? 'lg:hidden' : ''
               }`}
             >
@@ -256,6 +257,37 @@ export default function App() {
             </div>
           )}
         </main>
+
+        {/* Persistent mobile shortcuts; the drawer retains the full research navigation. */}
+        <nav
+          aria-label="Mobile primary navigation"
+          className="lg:hidden shrink-0 grid grid-cols-3 gap-1 border-t border-slate-200/70 dark:border-slate-800/80 bg-white/95 dark:bg-[#13151A]/95 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        >
+          {([
+            { id: 'chat', label: 'Chat', icon: MessageSquare },
+            { id: 'research', label: 'Research', icon: Compass },
+            { id: 'settings', label: 'Settings', icon: Settings },
+          ] as const).map((item) => {
+            const Icon = item.icon;
+            const active = workspace.activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => workspace.setActiveSection(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-50'
+                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       <CreateTaskModal
