@@ -72,7 +72,7 @@ async function fetchProviderJson(
  */
 export class ProviderCredentialConnectionService {
   constructor(
-    private readonly grants: Pick<PostgresProviderGrantRepository, 'createPending' | 'activateWithCredentials' | 'revoke'>,
+    private readonly grants: Pick<PostgresProviderGrantRepository, 'createPending' | 'activateReplacingProviderGrants' | 'revoke'>,
     private readonly vault: Pick<EncryptedCredentialVault, 'encrypt'>,
     private readonly fetcher: FetchLike = fetch,
   ) {}
@@ -98,8 +98,8 @@ export class ProviderCredentialConnectionService {
       const encrypted = await this.vault.encrypt({
         userId: input.userId, providerId: 'cloudflare', grantId: grant.id,
       }, apiToken);
-      await this.grants.activateWithCredentials({
-        userId: input.userId, grantId: grant.id, expiresAt: null,
+      await this.grants.activateReplacingProviderGrants({
+        userId: input.userId, providerId: 'cloudflare', grantId: grant.id, expiresAt: null,
         accessToken: encrypted, externalAccountId: accountId,
       });
       return { providerId: 'cloudflare', grantId: grant.id, resourceAccess: 'read-only' };
@@ -128,8 +128,8 @@ export class ProviderCredentialConnectionService {
       const encrypted = await this.vault.encrypt({
         userId: input.userId, providerId: 'neon', grantId: grant.id,
       }, apiKey);
-      await this.grants.activateWithCredentials({
-        userId: input.userId, grantId: grant.id, expiresAt: null,
+      await this.grants.activateReplacingProviderGrants({
+        userId: input.userId, providerId: 'neon', grantId: grant.id, expiresAt: null,
         accessToken: encrypted, externalAccountId: input.orgId,
       });
       return { providerId: 'neon', grantId: grant.id, resourceAccess: 'read-only' };
