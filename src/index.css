@@ -56,3 +56,163 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* GHOST AI — tactile instrument-panel design system */
+:root {
+  --ghost-bg: #d9ddd5;
+  --ghost-surface: #e8ebe4;
+  --ghost-surface-raised: #f0f2ec;
+  --ghost-ink: #202923;
+  --ghost-muted: #68736a;
+  --ghost-accent: #526b50;
+  --ghost-accent-deep: #344b36;
+  --ghost-line: rgba(54, 69, 54, .18);
+  --ghost-shadow: 8px 8px 18px rgba(83, 94, 79, .18), -7px -7px 18px rgba(255,255,255,.72);
+  --ghost-shadow-small: 4px 4px 9px rgba(83,94,79,.18), -4px -4px 9px rgba(255,255,255,.75);
+  --ghost-inset: inset 3px 3px 7px rgba(83,94,79,.16), inset -3px -3px 7px rgba(255,255,255,.72);
+}
+html { background: var(--ghost-bg); color: var(--ghost-ink); }
+body {
+  background-color: var(--ghost-bg);
+  color: var(--ghost-ink);
+  background-image: radial-gradient(ellipse at 18% 0%, rgba(255,255,255,.42), transparent 48%),
+    repeating-linear-gradient(0deg, rgba(65,78,62,.018) 0, rgba(65,78,62,.018) 1px, transparent 1px, transparent 4px);
+}
+#root { min-height: 100%; }
+html.dark {
+  --ghost-bg: #171d19;
+  --ghost-surface: #222b24;
+  --ghost-surface-raised: #29342b;
+  --ghost-ink: #e7ece3;
+  --ghost-muted: #a0ad9f;
+  --ghost-accent: #9aaf86;
+  --ghost-accent-deep: #718b68;
+  --ghost-line: rgba(207,222,199,.12);
+  --ghost-shadow: 8px 8px 18px rgba(0,0,0,.38), -6px -6px 16px rgba(255,255,255,.035);
+  --ghost-shadow-small: 4px 4px 9px rgba(0,0,0,.35), -3px -3px 8px rgba(255,255,255,.035);
+  --ghost-inset: inset 3px 3px 7px rgba(0,0,0,.3), inset -3px -3px 7px rgba(255,255,255,.035);
+  background: var(--ghost-bg);
+  color: var(--ghost-ink);
+}
+html.dark body {
+  background-color: var(--ghost-bg);
+  background-image: radial-gradient(ellipse at 20% 0%, rgba(115,143,105,.10), transparent 50%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0, rgba(255,255,255,.012) 1px, transparent 1px, transparent 4px);
+}
+
+/* Main chassis and navigation */
+#root > div { background: var(--ghost-bg) !important; color: var(--ghost-ink) !important; }
+#root header {
+  background: linear-gradient(180deg, var(--ghost-surface-raised), var(--ghost-surface)) !important;
+  border-bottom: 1px solid var(--ghost-line) !important;
+  box-shadow: 0 3px 9px rgba(30,40,30,.08), inset 0 1px rgba(255,255,255,.65);
+  backdrop-filter: none !important;
+}
+#root aside > div > div,
+#root [role="dialog"] aside > div {
+  background: linear-gradient(155deg, var(--ghost-surface-raised), var(--ghost-surface) 72%) !important;
+  border-color: var(--ghost-line) !important;
+}
+#root main { background: transparent; }
+
+/* Raised panels, instrument bezels and recessed work surfaces */
+#root main section[class*="rounded-2xl"],
+#root main div[class*="rounded-2xl"][class*="border"],
+#root main article[class*="rounded-2xl"],
+#root main [role="alert"] {
+  border: 1px solid var(--ghost-line) !important;
+  background: linear-gradient(145deg, var(--ghost-surface-raised), var(--ghost-surface)) !important;
+  box-shadow: var(--ghost-shadow);
+}
+#root main [class*="bg-white"],
+#root main [class*="dark:bg-\\[\\#1A1D24\\]"],
+#root main [class*="dark:bg-\\[\\#13151A\\]"] {
+  background-color: var(--ghost-surface) !important;
+}
+#root main [class*="border-slate-200"],
+#root main [class*="dark:border-slate-800"] { border-color: var(--ghost-line) !important; }
+#root main [class*="text-slate-900"],
+#root main [class*="dark:text-slate-50"],
+#root main [class*="dark:text-slate-100"] { color: var(--ghost-ink) !important; }
+#root main [class*="text-slate-500"],
+#root main [class*="text-slate-600"],
+#root main [class*="dark:text-slate-400"] { color: var(--ghost-muted) !important; }
+
+/* Mechanical controls: raised idle state, pressed active state */
+#root button:not(:disabled) {
+  transition: transform .14s ease, box-shadow .14s ease, filter .14s ease;
+}
+#root button:not(:disabled):active {
+  transform: translateY(1px);
+  box-shadow: var(--ghost-inset) !important;
+  filter: saturate(.9);
+}
+#root button[class*="rounded-xl"],
+#root button[class*="rounded-2xl"],
+#root button[class*="rounded-lg"] {
+  border: 1px solid var(--ghost-line);
+  box-shadow: var(--ghost-shadow-small);
+}
+#root button[class*="bg-blue-600"],
+#root button[class*="dark:bg-blue-500"],
+#root button[class*="bg-slate-900"],
+#root button[class*="dark:bg-slate-100"] {
+  background: linear-gradient(180deg, #71896a, #435d45) !important;
+  color: #f7f8f2 !important;
+  border: 1px solid rgba(24,49,28,.35) !important;
+  box-shadow: 0 4px 0 #2f4632, 0 7px 12px rgba(30,50,30,.2) !important;
+}
+#root button[class*="bg-blue-50"],
+#root button[class*="dark:bg-blue-500"] {
+  background: linear-gradient(145deg, #dce5d6, #c8d4c2) !important;
+  color: #344b36 !important;
+}
+html.dark #root button[class*="bg-blue-50"],
+html.dark #root button[class*="dark:bg-blue-500"] {
+  background: linear-gradient(145deg, #354637, #253529) !important;
+  color: #dce9d5 !important;
+}
+
+/* Recessed text wells and selectors */
+#root input, #root textarea, #root select {
+  background: var(--ghost-surface) !important;
+  color: var(--ghost-ink) !important;
+  border: 1px solid var(--ghost-line) !important;
+  border-radius: 13px !important;
+  box-shadow: var(--ghost-inset) !important;
+}
+#root input:focus, #root textarea:focus, #root select:focus {
+  outline: 2px solid color-mix(in srgb, var(--ghost-accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+/* Chat: a physical writing console */
+#root main h1 { letter-spacing: -.035em; }
+#root main [class*="max-w-3xl"] { scroll-margin-top: 1rem; }
+#root main div[class*="justify-end"] > div[class*="rounded-3xl"] {
+  background: linear-gradient(145deg, #e9eee5, #d5ded0) !important;
+  border: 1px solid rgba(75,100,72,.18);
+  box-shadow: var(--ghost-shadow-small);
+}
+html.dark #root main div[class*="justify-end"] > div[class*="rounded-3xl"] {
+  background: linear-gradient(145deg, #344237, #26342a) !important;
+}
+#root main [class*="bg-gradient-to-r"] {
+  background-image: linear-gradient(100deg, #263d2c, #587451) !important;
+}
+html.dark #root main [class*="bg-gradient-to-r"] {
+  background-image: linear-gradient(100deg, #e3ebdf, #9bb28d) !important;
+}
+#root main [class*="shadow-"] { --tw-shadow-color: rgba(40,55,40,.12); }
+
+/* Compact, high-contrast mobile ergonomics */
+@media (max-width: 640px) {
+  #root header { min-height: 56px; }
+  #root main [class*="rounded-2xl"] { border-radius: 16px; }
+  #root main section[class*="rounded-2xl"] { padding: 1rem; }
+  #root main [class*="max-w-3xl"] { max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root button { transition: none !important; }
+}
