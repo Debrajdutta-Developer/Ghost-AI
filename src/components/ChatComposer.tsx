@@ -321,8 +321,8 @@ export function ChatComposer({
               <button
                 type="button"
                 onClick={() => value.trim() || attachments.length ? void sendWithAttachments() : void toggleVoice()}
-                disabled={!canSend}
-                aria-label="Send message"
+                disabled={isPreparingAttachments || (Boolean(value.trim() || attachments.length) && !canSend)}
+                aria-label={value.trim() || attachments.length ? "Send message" : "Start voice input"}
                 className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-full bg-[#3478e5] text-white hover:bg-[#2868d2] disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {value.trim() ? <ArrowUp className="w-5 h-5" aria-hidden="true" /> : <AudioLines className="w-6 h-6" aria-hidden="true" />}
