@@ -158,7 +158,7 @@ export function AppSidebar({
                       type="button"
                       onClick={() => handleSelectConvClick(conv.id)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`flex-1 min-w-0 min-h-[42px] pl-2.5 pr-9 py-2 rounded-xl flex items-center gap-2.5 text-left text-sm transition-colors cursor-pointer ${
+                      className={`flex-1 min-w-0 min-h-[44px] pl-2.5 pr-9 py-2 rounded-xl flex items-center gap-2.5 text-left text-sm transition-colors cursor-pointer ${
                         isActive
                           ? 'bg-blue-50/90 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
@@ -200,7 +200,7 @@ export function AppSidebar({
                     type="button"
                     onClick={() => handleNavClick(item.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-sm transition-colors cursor-pointer ${
+                    className={`w-full min-h-[44px] px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-sm transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-blue-50/90 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
