@@ -348,3 +348,47 @@ html.dark #root main [class*="bg-slate-50"] { background: var(--ghost-well) !imp
   #root main section[class*="rounded-2xl"] { border-radius: 15px; }
   #root main textarea#ghost-chat-composer { font-size: 16px; }
 }
+
+
+/* Responsive hardening: prevent nested content from creating horizontal page scroll. */
+html, body, #root {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+#root, #root > div, #root main, #root main > * {
+  min-width: 0;
+  max-width: 100%;
+}
+#root img, #root video, #root canvas, #root iframe {
+  max-width: 100%;
+}
+#root pre, #root code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-width: 100%;
+}
+#root table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+#root input, #root textarea, #root select {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 767px) {
+  #root main {
+    width: 100%;
+    min-width: 0;
+  }
+  #root main [class*="grid-cols-"] {
+    min-width: 0;
+  }
+  #root main pre {
+    overflow-x: auto;
+    white-space: pre;
+  }
+}
