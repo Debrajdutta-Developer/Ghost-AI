@@ -1,14 +1,16 @@
 # GHOST AI — Delivery Backlog
 
-**Last reviewed:** 2026-12-11  
+**Last reviewed:** 2026-12-13  
 **Delivery strategy:** stabilize the existing research application first; activate Cloud-Mesh in staging only after owner-controlled infrastructure and credentials exist. Production changes require separate approval.
 
 ## P0 — Repository and staging readiness
 
 ### P0.1 Merge and reconcile documentation
-- [ ] Review the existing deployment-readiness PR and reconcile it with this feature register.
-- [ ] Merge documentation only after checking branch freshness and conflicts.
-- [ ] Keep one canonical source of truth under `features/`.
+- [x] Review PR #33 merge and reconcile the current-state and implementation records in a dedicated documentation branch.
+- [ ] Merge the documentation reconciliation PR only after checking branch freshness, CI and conflicts.
+- [x] Keep the canonical implementation register under `features/` and link current Cloud-Mesh state from `docs/personal-cloud-mesh-ai-os/CURRENT_STATE.md`.
+
+**Verified 2026-12-13:** PR #33 is merged (squash commit `6f44e2a6`); main CI run #1119 passed. Render production GHOST AI is live and its health endpoint reports the source-snapshot database connected. Cloud-Mesh staging Worker `/healthz` and `/readyz` are healthy/ready. This does not activate Cloud-Mesh in production.
 
 **Acceptance:** documentation links resolve; no contradictory deployment claims; all statuses cite evidence.
 
@@ -174,6 +176,10 @@
 - [ ] Build a read-only user-space prototype before any installer/bootable image.
 - [ ] Keep GHOST OS separate from GHOST AI release gates.
 - [ ] Keep Nexus as a separate project.
+
+## Current owner-dependent blockers (2026-12-13)
+
+The repository and deployment checks do not complete account-owner actions. Still pending: Neon Auth sign-in; GitHub and Google OAuth consent/callback checks; live Cloudflare/Neon owner-token capability tests; two-owner tenant-isolation E2E; vault rotation/recovery; GitHub App/webhook E2E; Drive upload/checksum drill; mobile 390px visual QA; and implementation/testing of actual database restore. Keep each item open until there is direct test evidence. Restore validation is not a restore.
 
 ## Production activation — separate approval required
 

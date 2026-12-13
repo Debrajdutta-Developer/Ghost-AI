@@ -1,6 +1,6 @@
 # GHOST AI — Implementation Status
 
-**Last reviewed:** 2026-12-12  
+**Last reviewed:** 2026-12-13  
 **Review basis:** repository feature branch, CI, Cloud-Mesh staging deployment, Render frontend deployment, provider adapters and deployment runbook.  
 **Rule:** this file records verified implementation, not roadmap intent.
 
@@ -41,17 +41,24 @@
 | GitHub read-only adapter | DONE (code) | Profile-only capability with `read:user`; no repository access or writes |
 | Google Drive read-only adapter | DONE (code) | Owner-tagged app-created backup inventory with `drive.file`; no Drive writes |
 | Cloudflare/Neon credential onboarding | DONE (code) | Read-only verification, envelope encryption and owner-scoped grant storage; live provider account verification pending |
-| Provider execution engine | DONE (read-only boundary) | Owner-scoped vault resolution, idempotency ledger, audit persistence and five read-only capabilities |
+| Provider execution engine | DONE (read-only boundary; PR #33 merged) | Owner-scoped vault resolution, idempotency ledger, audit persistence and five read-only capabilities; live owner-grant execution remains pending |
 | Google Drive backup export | PARTIAL | Bounded export and validation-only restore exist; live account E2E pending |
 | Restore validation | PARTIAL | Validation only; does not restore database records |
 | Actual restore execution | NOT STARTED | Separate reviewed implementation and drills required |
 | Staging Hyperdrive and Worker | DONE (staging only) | Dedicated Hyperdrive/Worker configured; readiness probe verified |
 | GitHub/Google OAuth app secrets | CONFIGURED (staging) | Secret bindings exist; user-owned OAuth consent/round-trip remains |
 | GitHub App security-gate integration | PARTIAL | Verification foundation exists; app installation, webhook and full E2E remain |
-| Staging CI and deployment workflow | DONE (automated checks) | CI and staging deployment workflow; current head run must remain green |
+| Staging CI and deployment workflow | DONE (automated checks) | PR #33 merged; main CI run #1119 passed; staging Worker readiness verified |
 | Authenticated staging E2E | NOT COMPLETE | Requires the owner to authorize provider accounts and execute live checks |
-| Production Cloud-Mesh activation | BLOCKED BY DESIGN | Separate explicit production approval and production-specific resources required |
+| Production Cloud-Mesh activation | NOT ACTIVATED — separate approval required | Existing Render GHOST AI production app is live and its `/api/health` reports database connected; Cloud-Mesh Worker remains staging-only |
 | GHOST OS | PLANNED / ARCHITECTURE ONLY | Separate project; no bootable image or installer |
+
+## Latest release evidence (2026-12-13)
+
+- PR #33 merged to `main` (squash merge `6f44e2a6`); main CI run #1119 passed.
+- Render production service `ghost-ai` is live: https://ghost-ai-omkf.onrender.com. `/api/health` reports `status: ok`, strict sandbox mode and connected source-snapshot database.
+- Cloud-Mesh staging Worker `/healthz` is healthy and `/readyz` is ready; staging frontend is live at https://ghost-ai-cloud-mesh-ui-staging.onrender.com/.
+- Production app health is not evidence of Cloud-Mesh production activation.
 
 ## Verified staging infrastructure
 
@@ -76,7 +83,7 @@
 5. Verify refresh, disconnect, token revocation guidance, owner isolation, idempotency replay/conflict and durable audit records.
 6. Complete vault rotation/recovery and backup-validation drills.
 7. Complete GitHub App/webhook security-gate E2E only if that feature is being activated.
-8. Review PR #33 and its final CI/deployment evidence.
+8. PR #33 is merged; main CI run #1119 and Render production health are verified. Keep Cloud-Mesh production activation behind separate approval.
 9. Keep production activation behind a separate explicit approval.
 
 ## Important implementation caveats

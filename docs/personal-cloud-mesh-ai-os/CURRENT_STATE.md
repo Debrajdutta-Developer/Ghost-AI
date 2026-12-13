@@ -1,6 +1,18 @@
 # Current State — Personal Cloud-Mesh AI-OS
 
-Updated: 2026-12-10  
+Updated: 2026-12-13
+
+## Latest verified release — 2026-12-13
+
+- PR #33, `Wire Cloud-Mesh read-only provider execution boundary`, is merged into `main` (squash merge commit `6f44e2a6`).
+- Main-branch CI run #1119 passed after the merge.
+- Render production service `ghost-ai` is live at https://ghost-ai-omkf.onrender.com.
+- Production `/api/health` returned `status: ok`, `sandboxMode: strict`, and source-snapshot database `connected`.
+- Cloud-Mesh staging Worker `/healthz` is healthy and `/readyz` reports `ready`; staging frontend is live at https://ghost-ai-cloud-mesh-ui-staging.onrender.com/.
+- These checks establish the existing GHOST AI production app and Cloud-Mesh staging readiness. They do **not** mean Cloud-Mesh is activated in production.
+- Repository audit at this checkpoint found zero open pull requests and zero open issues before this documentation reconciliation PR was opened.
+
+
 Main commit: `6aef059a30f49c74dac18186903b9df1cc43e356`
 
 ## Merged implementation
@@ -27,6 +39,23 @@ The repository contains:
 - Documentation PR #21 run [48583399242](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583399242) passed on its exact head.
 - Post-PR #21 merge run [48583848209](https://github.com/Debrajdutta-Developer/Ghost-AI/actions/runs/48583848209) was running at last inspection. Re-check its result before reporting latest main green.
 
+## Cloud-Mesh release boundary
+
+PR #33 completed the read-only provider execution boundary in code. Cloud-Mesh remains staging-only. The Render production GHOST AI application is live, but no Cloud-Mesh production Worker activation is implied by that deployment.
+
+## Remaining owner-controlled verification
+
+The following require the owner to sign in, grant consent, or supply provider-side configuration; they cannot be truthfully marked complete from repository/health checks alone:
+
+- Complete Neon Auth sign-in on the staging frontend.
+- Complete GitHub and Google Drive OAuth consent/callback round trips.
+- Connect owner-issued least-privilege Cloudflare and Neon credentials, then execute all five read-only capabilities.
+- Verify two-owner tenant isolation and inspect audit/idempotency behavior under authenticated staging sessions.
+- Run vault key rotation/recovery drill.
+- Complete GitHub App/webhook security-gate E2E after installation and webhook configuration.
+- Verify staging Drive backup upload/checksum; implement and separately review actual database restore (current restore is validation-only).
+- Complete mobile 390px visual QA using a real browser/device viewport.
+
 ## Not production-ready
 
 - Provider execution runner is not wired into Worker task routes.
@@ -45,7 +74,7 @@ The repository contains:
 5. Complete non-production Worker/Hyperdrive and deployment dry-run.
 6. Only then prepare production configuration and a separately approved release.
 
-Render configuration and production Neon main remain untouched. Never expose credentials.
+Render production remains the existing GHOST AI application; Cloud-Mesh production Worker activation is not done. Never expose credentials.
 
 
 ## Production database correction — 2026-12-10
