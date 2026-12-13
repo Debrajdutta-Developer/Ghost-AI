@@ -23,6 +23,7 @@ export async function requestProviderJson(
     url: URL;
     token: string;
     fetcher: ProviderFetch;
+    headers?: Record<string, string>;
   },
 ): Promise<unknown> {
   if (!input.token || input.token.length > 16_384 || /[\r\n]/.test(input.token)) {
@@ -33,6 +34,7 @@ export async function requestProviderJson(
     response = await input.fetcher(input.url.toString(), {
       method: 'GET',
       headers: {
+        ...input.headers,
         Authorization: 'Bearer ' + input.token,
         Accept: 'application/json',
       },

@@ -1,23 +1,23 @@
 # Provider OAuth, Vault and Google Drive Backup
 
-**Status:** Code implemented in draft PR #15. Not deployed and no production OAuth application is connected.
+**Status:** OAuth routes and Settings connection controls are implemented on PR #33's feature branch. Staging OAuth client credentials and live account round trips remain pending; production is untouched.
 
 ## GitHub OAuth routes
 
-- `POST /api/v1/providers/github/connect` — authenticated. Creates an owner-scoped pending grant and durable S256 PKCE state, then returns the GitHub authorization URL.
-- `GET /oauth/github/callback` — public callback. Consumes state atomically before code exchange, verifies provider and exact redirect URI, requires `read:user`, resolves account identity through GitHub's fixed API origin, encrypts tokens and activates only the grant bound to the consumed state.
+- `POST /api/v1/providers/github/connect` — authenticated. Creates an owner-scoped pending grant and durable S256 PKCE state, then returns the GitHub authorization URL. The only requested scope is `read:user`.
+- `GET /oauth/github/callback` — public callback. Consumes state atomically before code exchange, verifies provider and exact redirect URI, requires `read:user`, resolves account identity through GitHub's fixed API origin, encrypts tokens and activates only the grant bound to the consumed state. On success it returns the browser to the configured frontend origin.
 - `POST /api/v1/providers/github/:grantId/refresh` — authenticated. Acquires a database-backed refresh lease, decrypts the refresh token server-side, exchanges it and atomically stores both rotated tokens.
 - `POST /api/v1/providers/github/:grantId/disconnect` — authenticated and explicitly confirmed. Calls GitHub's remote grant-revocation endpoint before local revocation and encrypted credential deletion.
 
 ## Google Drive OAuth and backup routes
 
 - `POST /api/v1/providers/google-drive/connect` — authenticated Google OAuth initiation using S256 PKCE, offline access and explicit consent for the narrow `drive.file` scope.
-- `GET /oauth/google-drive/callback` — consumes one-time state, exchanges the code, requires Drive file scope and an offline refresh token, encrypts both tokens and activates the owner-scoped grant.
+- `GET /oauth/google-drive/callback` — consumes one-time state, exchanges the code, requires Drive file scope and an offline refresh token, encrypts both tokens and activates the owner-scoped grant. On success it returns the browser to the configured frontend origin.
 - `POST /api/v1/providers/google-drive/:grantId/refresh` — authenticated refresh using the same database lease. Google may omit a rotated refresh token; in that case the existing encrypted refresh token is preserved.
 - `POST /api/v1/providers/google-drive/:grantId/disconnect` — explicitly confirmed remote token revocation followed by local credential deletion.
 - `POST /api/v1/backups/google-drive` — authenticated and explicitly confirmed. Accepts a caller-supplied JSON snapshot, rejects obvious credential-bearing field names recursively, caps the snapshot at 12 KB, and creates or updates one app-created file named `Ghost AI Cloud-Mesh Backup.json`.
 
-**Backup limitation:** The current endpoint does not automatically export every application table or project file. It wraps the submitted snapshot with schema version, owner ID and export timestamp. A server-side project/task snapshot exporter, strict export schema, retention policy and restore validation are still required before describing backups as complete.
+**Backup limitation:** The Worker exports a bounded allowlist of Cloud-Mesh operational records (tasks, task events, security-gate runs and execution audit events), excludes provider grants, encrypted credentials, OAuth state and idempotency records, and writes versioned owner-bound files with retention. It does not export every application conversation, uploaded file, or project source tree. Restore validation is read-only; it does not restore records.
 
 ## Durable state and credential storage
 
@@ -48,10 +48,19 @@ Security gate:
 
 No production secrets or OAuth connections have been provisioned. The user must create provider applications and configure Cloudflare secrets in a disposable environment before testing.
 
+## Read-only execution capabilities
+
+- `github.user.profile.read@1` — profile metadata only, enforced by `read:user`; repository listing/content access is not included.
+- `google-drive.backups.list@1` — metadata for owner-tagged Ghost AI backup files only, enforced by `drive.file`; no arbitrary Drive browsing or writes.
+- `cloudflare.pages.projects.list@1`, `neon.projects.list@1`, and `neon.branches.list@1` — existing read-only management adapters.
+
+The Settings panel initiates GitHub and Google OAuth, validates the returned authorization host/path, supports refresh and disconnect, and reports successful callbacks after returning to the frontend.
+
 ## Remaining verification
 
-- Disposable GitHub and Google OAuth end-to-end tests.
+- Owner-configured staging GitHub and Google OAuth client secrets and callback registrations.
+- Disposable GitHub and Google OAuth end-to-end tests, including token expiry/refresh and disconnect/revocation.
+- Authenticated owner-isolation and exact-scope tests against live staging grants.
 - Cloudflare Worker runtime, Hyperdrive and Neon test-branch integration.
-- Automated server-side snapshot exporter, restore validation and backup retention.
-- Cloudflare and Neon provider adapters.
+- Frontend host environment configuration and deployment.
 - Production deployment remains disabled pending review, protected environment setup and explicit authorization.

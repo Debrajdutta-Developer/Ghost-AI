@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { ProviderConnectionsPanel } from './ProviderConnectionsPanel';
 import type { AIProvider, AIProviderStatus } from '../lib/ai/provider';
 import type { ThemeMode } from '../lib/theme/theme';
 
@@ -160,6 +161,8 @@ export function SettingsPanel({
         ) : null}
       </section>
 
+      <ProviderConnectionsPanel />
+
       {/* Scientific Integrity & Upcoming Capabilities */}
       <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-3">
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -177,9 +180,7 @@ export function SettingsPanel({
             API requests.
           </li>
           <li>
-            Planned (not yet implemented): server-side database persistence and multi-user
-            authentication. Conversations and theme preferences are currently stored in this
-            browser only.
+            Research conversations and theme preferences remain local to this browser. Cloud-Mesh provider grants are managed separately through authenticated server-side storage.
           </li>
         </ul>
       </section>

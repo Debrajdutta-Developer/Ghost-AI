@@ -64,12 +64,12 @@
 **Acceptance:** negative tests fail closed; only the exact expected SHA with independently verified success passes.
 
 ### P0.7 Read-only provider adapters
-- [ ] Wire Cloudflare Pages and Neon management read adapters into authenticated Worker capability routes.
-- [ ] Enforce provider identity, tenant ownership, scope and rate limits.
-- [ ] Add response normalization and secret/token redaction.
-- [ ] Add provider outage/timeout tests.
+- [x] Wire GitHub profile, Google Drive backup inventory, Cloudflare Pages and Neon management read adapters into authenticated Worker capability routes.
+- [x] Enforce provider identity, owner-scoped grant resolution and exact GitHub/Google OAuth scopes; Cloudflare/Neon API-token permissions remain constrained by the owner-issued token.
+- [x] Add response normalization and secret/token redaction.
+- [x] Add provider outage/timeout and malformed-response tests.
 
-**Acceptance:** owner can read only their authorized provider metadata; no write capability is exposed.
+**Acceptance:** code-level capability registry exposes only read operations. GitHub is limited to the connected user's profile (read:user); Drive is limited to owner-tagged app-created backups (drive.file). Live staging account verification remains pending.
 
 ### P0.8 Backup and recovery validation
 - [ ] Verify Drive OAuth and upload using staging only.
