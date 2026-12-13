@@ -9,8 +9,8 @@ function harness(fetcher: (input: RequestInfo | URL, init?: RequestInit) => Prom
       calls.push({ op: 'createPending', userId, providerId, scopes });
       return { id: 'grant-123' };
     },
-    activateWithCredentials: async (input: Record<string, unknown>) => {
-      calls.push({ op: 'activate', ...input });
+    activateReplacingProviderGrants: async (input: Record<string, unknown>) => {
+      calls.push({ op: 'activateReplacingProviderGrants', ...input });
       return { id: 'grant-123' };
     },
     revoke: async (userId: string, grantId: string) => {
@@ -41,9 +41,10 @@ test('Cloudflare connection verifies Pages read access before encrypting the tok
   });
   assert.match(requested, /\/accounts\/[a-f0-9]{32}\/pages\/projects/);
   assert.deepEqual(result, { providerId: 'cloudflare', grantId: 'grant-123', resourceAccess: 'read-only' });
-  assert.deepEqual(calls.map((item) => item.op), ['createPending', 'encrypt', 'activate']);
+  assert.deepEqual(calls.map((item) => item.op), ['createPending', 'encrypt', 'activateReplacingProviderGrants']);
   assert.equal(calls.some((item) => item.secret === 'cf-test-token'), true);
   assert.equal(JSON.stringify(result).includes('cf-test-token'), false);
+  assert.equal(calls.find((item) => item.op === 'activateReplacingProviderGrants')?.providerId, 'cloudflare');
 });
 
 test('Neon connection supports org-scoped API keys and stores only encrypted credentials', async () => {
@@ -58,7 +59,8 @@ test('Neon connection supports org-scoped API keys and stores only encrypted cre
   });
   assert.match(requested, /org_id=org-example-1234/);
   assert.deepEqual(result, { providerId: 'neon', grantId: 'grant-123', resourceAccess: 'read-only' });
-  assert.deepEqual(calls.map((item) => item.op), ['createPending', 'encrypt', 'activate']);
+  assert.deepEqual(calls.map((item) => item.op), ['createPending', 'encrypt', 'activateReplacingProviderGrants']);
+  assert.equal(calls.find((item) => item.op === 'activateReplacingProviderGrants')?.providerId, 'neon');
 });
 
 test('provider credentials are not stored when provider verification fails', async () => {
@@ -75,7 +77,7 @@ test('pending grants are revoked if vault persistence fails', async () => {
   const calls: string[] = [];
   const grants = {
     createPending: async () => { calls.push('pending'); return { id: 'grant-123' }; },
-    activateWithCredentials: async () => { throw new Error('database failure'); },
+    activateReplacingProviderGrants: async () => { throw new Error('database failure'); },
     revoke: async () => { calls.push('revoke'); return true; },
   };
   const vault = { encrypt: async () => ({ algorithm: 'A256GCM-ENVELOPE', keyVersion: 1,
