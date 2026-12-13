@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check, Copy, RotateCcw, Square } from 'lucide-react';
+import { AlertCircle, Check, Copy, GraduationCap, Image as ImageIcon, Pencil, RotateCcw, Square } from 'lucide-react';
 import type { ChatMessage, Conversation } from '../features/chat/chat-service';
 import type { AIAttachment } from '../lib/ai/provider';
 import { ChatComposer } from './ChatComposer';
 import { GhostMark } from './GhostMark';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { LiveDataPanel } from './LiveDataPanel';
 
 interface ChatViewProps {
   conversation: Conversation | null;
@@ -115,23 +114,27 @@ export function ChatView({
 
   if (isEmpty && !isGenerating) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col justify-between overflow-y-auto">
-        <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
-          <div className="w-full max-w-3xl mx-auto text-center space-y-4">
-            <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800">
-              <GhostMark className="w-6 h-6" />
+      <div className="ghost-chat-empty flex-1 min-h-0 flex flex-col justify-between overflow-y-auto bg-white dark:bg-[#111111]">
+        <div className="flex-1 flex flex-col justify-end sm:justify-center px-5 sm:px-8 pb-8 sm:pb-12">
+          <div className="w-full max-w-3xl mx-auto space-y-7">
+            <div className="ghost-shortcuts grid gap-1">
+              <button type="button" onClick={() => onDraftChange('Teach me a new concept step by step.')} className="ghost-shortcut">
+                <GraduationCap className="h-8 w-8" aria-hidden="true" />
+                <span>Learn something</span>
+              </button>
+              <button type="button" onClick={() => onDraftChange('Help me research and plan an image concept.')} className="ghost-shortcut">
+                <ImageIcon className="h-8 w-8" aria-hidden="true" />
+                <span>Create an image</span>
+              </button>
+              <button type="button" onClick={() => onDraftChange('Help me write or edit the following: ')} className="ghost-shortcut">
+                <Pencil className="h-8 w-8" aria-hidden="true" />
+                <span>Write or edit</span>
+              </button>
             </div>
-            <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-balance bg-gradient-to-r from-slate-900 via-slate-800 to-blue-700 dark:from-slate-50 dark:via-slate-200 dark:to-blue-300 bg-clip-text text-transparent leading-tight">
-              What would you like to explore?
-            </h1>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-xl mx-auto leading-relaxed">
-              Ask a question, start a conversation, or attach something for GHOST AI to work with.
-            </p>
           </div>
         </div>
 
         <div className="shrink-0 pt-2">
-          <LiveDataPanel />
           <ChatComposer
             value={draft}
             onChange={onDraftChange}
@@ -238,7 +241,6 @@ export function ChatView({
       </div>
 
       <div className="shrink-0 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-[#13151A] dark:via-[#13151A]/95 pt-3">
-        <LiveDataPanel />
         <ChatComposer
           value={draft}
           onChange={onDraftChange}
