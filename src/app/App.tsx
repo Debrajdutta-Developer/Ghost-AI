@@ -38,6 +38,13 @@ export default function App() {
     applyTheme(theme);
   }, [theme]);
 
+  useEffect(() => {
+    const sectionTitle = SECTION_TITLES[workspace.activeSection];
+    document.title = sectionTitle
+      ? `${sectionTitle} | GHOST AI`
+      : 'GHOST AI — Research Intelligence';
+  }, [workspace.activeSection]);
+
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
