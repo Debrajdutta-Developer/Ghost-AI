@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Compass, Menu, MessageSquare, Moon, PanelLeftOpen, Plus, Settings, Sun } from 'lucide-react';
+import { Menu, Moon, PanelLeftOpen, Plus } from 'lucide-react';
 import { AppSidebar } from '../components/AppSidebar';
 import { ChatView } from '../components/ChatView';
 import { CreateTaskModal } from '../components/CreateTaskModal';
@@ -67,18 +67,18 @@ export default function App() {
         discoveryCount={workspace.allDiscoveries.length}
       />
 
-      <div className="flex-1 min-w-0 h-full flex flex-col">
+      <div className="flex-1 min-w-0 h-full flex flex-col bg-white dark:bg-[#111111]">
         {/* Minimal top bar */}
-        <header className="h-14 shrink-0 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/90 dark:bg-[#13151A]/90 backdrop-blur-md">
+        <header className="ghost-topbar h-[76px] shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3 border-0 bg-white dark:bg-[#111111]">
           <div className="flex items-center gap-2 min-w-0">
             {/* Mobile drawer toggle */}
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer shrink-0"
+              className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-full bg-white dark:bg-[#202020] text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-[#2a2a2a] transition-colors cursor-pointer shrink-0 shadow-sm"
             >
-              <Menu className="w-5 h-5" aria-hidden="true" />
+              <Menu className="w-6 h-6" aria-hidden="true" />
             </button>
 
             {/* Desktop expand sidebar button when collapsed */}
@@ -115,7 +115,12 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {workspace.activeSection === 'chat' && (
+              <span className="ghost-plan-pill hidden sm:inline-flex items-center gap-2 rounded-full bg-[#eaf3ff] dark:bg-[#17283f] px-4 py-2 text-sm font-semibold text-[#3478d4] dark:text-[#8bbaff]">
+                <span aria-hidden="true">✦</span> Research workspace
+              </span>
+            )}
             {workspace.activeSection === 'chat' && workspace.activeConversation && (
               <button
                 type="button"
@@ -131,19 +136,15 @@ export default function App() {
               type="button"
               onClick={handleToggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="min-h-[44px] min-w-[44px] lg:min-h-[40px] lg:min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+              className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-full bg-white dark:bg-[#202020] text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-[#2a2a2a] transition-colors cursor-pointer shadow-sm"
             >
-              {theme === 'dark' ? (
-                <Sun className="w-[18px] h-[18px]" aria-hidden="true" />
-              ) : (
-                <Moon className="w-[18px] h-[18px]" aria-hidden="true" />
-              )}
+              <GhostMark className="w-6 h-6" />
             </button>
           </div>
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#111111]">
           {workspace.activeSection === 'chat' ? (
             <ChatView
               conversation={workspace.activeConversation}
@@ -258,36 +259,6 @@ export default function App() {
           )}
         </main>
 
-        {/* Persistent mobile shortcuts; the drawer retains the full research navigation. */}
-        <nav
-          aria-label="Mobile primary navigation"
-          className="lg:hidden shrink-0 grid grid-cols-3 gap-1 border-t border-slate-200/70 dark:border-slate-800/80 bg-white/95 dark:bg-[#13151A]/95 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
-        >
-          {([
-            { id: 'chat', label: 'Chat', icon: MessageSquare },
-            { id: 'research', label: 'Research', icon: Compass },
-            { id: 'settings', label: 'Settings', icon: Settings },
-          ] as const).map((item) => {
-            const Icon = item.icon;
-            const active = workspace.activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => workspace.setActiveSection(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-50'
-                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                }`}
-              >
-                <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
       </div>
 
       <CreateTaskModal
