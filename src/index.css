@@ -216,3 +216,135 @@ html.dark #root main [class*="bg-gradient-to-r"] {
 @media (prefers-reduced-motion: reduce) {
   #root button { transition: none !important; }
 }
+
+
+/* Second pass: complete the physical-console treatment across every workspace. */
+:root {
+  --ghost-metal-edge: rgba(255,255,255,.68);
+  --ghost-well: #dfe4dc;
+  --ghost-focus: rgba(82,107,80,.42);
+}
+html.dark {
+  --ghost-metal-edge: rgba(255,255,255,.06);
+  --ghost-well: #1b241e;
+  --ghost-focus: rgba(154,175,134,.48);
+}
+
+/* Side navigation: inset rail with engraved active selection. */
+#root aside {
+  background: linear-gradient(160deg,var(--ghost-surface-raised),var(--ghost-surface)) !important;
+  border-color: var(--ghost-line) !important;
+  box-shadow: 5px 0 16px rgba(30,40,30,.07), inset -1px 0 var(--ghost-metal-edge);
+}
+#root aside [aria-current="page"] {
+  background: linear-gradient(145deg, #dce5d7, #cbd7c6) !important;
+  color: #304832 !important;
+  border: 1px solid rgba(67,94,65,.22);
+  box-shadow: var(--ghost-inset);
+}
+html.dark #root aside [aria-current="page"] {
+  background: linear-gradient(145deg,#354638,#26352a) !important;
+  color: #e2ecdc !important;
+  border-color: rgba(178,202,165,.16);
+}
+
+/* Main workbench and content panels. */
+#root main {
+  color: var(--ghost-ink);
+}
+#root main section[class*="border"],
+#root main article[class*="border"] {
+  border-color: var(--ghost-line) !important;
+}
+#root main section[class*="rounded-2xl"],
+#root main article[class*="rounded-2xl"] {
+  background: linear-gradient(145deg,var(--ghost-surface-raised),var(--ghost-surface)) !important;
+  box-shadow: var(--ghost-shadow);
+}
+#root main [class*="bg-slate-50"],
+#root main [class*="dark:bg-\\[\\#13151A\\]"],
+#root main [class*="dark:bg-\\[\\#111318\\]"] {
+  background: var(--ghost-well) !important;
+  box-shadow: var(--ghost-inset);
+}
+html.dark #root main [class*="bg-slate-50"] { background: var(--ghost-well) !important; }
+
+/* Chat composer: raised metal bezel surrounding a recessed writing well. */
+#root main textarea#ghost-chat-composer {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#root main div:has(> textarea#ghost-chat-composer) {
+  background: var(--ghost-well);
+  border-radius: 15px;
+  box-shadow: var(--ghost-inset);
+}
+#root main div:has(> textarea#ghost-chat-composer) ~ div button {
+  box-shadow: none;
+}
+#root main textarea#ghost-chat-composer:focus { outline: none; }
+#root main div:has(> textarea#ghost-chat-composer) {
+  border: 1px solid var(--ghost-line);
+}
+
+/* Dialogs, menus and provider connection forms. */
+#root [role="dialog"] > div,
+#root [role="dialog"] [class*="rounded-2xl"][class*="border"] {
+  background: linear-gradient(145deg,var(--ghost-surface-raised),var(--ghost-surface)) !important;
+  border-color: var(--ghost-line) !important;
+  box-shadow: 12px 14px 36px rgba(20,30,20,.24), inset 0 1px var(--ghost-metal-edge) !important;
+}
+#root [role="menu"],
+#root [role="listbox"] {
+  background: var(--ghost-surface-raised) !important;
+  border: 1px solid var(--ghost-line) !important;
+  box-shadow: var(--ghost-shadow);
+}
+
+/* Labels and technical metadata. */
+#root main label {
+  color: var(--ghost-muted);
+  letter-spacing: .015em;
+}
+#root main code,
+#root main pre,
+#root main [class*="font-mono"] {
+  font-variant-numeric: tabular-nums;
+}
+#root main pre {
+  background: var(--ghost-well) !important;
+  border: 1px solid var(--ghost-line);
+  border-radius: 14px;
+  box-shadow: var(--ghost-inset);
+}
+
+/* Crisp focus visibility and consistent scrollbars. */
+#root button:focus-visible,
+#root a:focus-visible,
+#root input:focus-visible,
+#root textarea:focus-visible,
+#root select:focus-visible {
+  outline: 2px solid var(--ghost-focus) !important;
+  outline-offset: 2px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(104,125,99,.42) transparent;
+}
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(104,125,99,.38);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 99px;
+}
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Preserve legibility and touch targets on narrow screens. */
+@media (max-width: 640px) {
+  #root aside { box-shadow: 8px 0 24px rgba(20,30,20,.18); }
+  #root main section[class*="rounded-2xl"] { border-radius: 15px; }
+  #root main textarea#ghost-chat-composer { font-size: 16px; }
+}
