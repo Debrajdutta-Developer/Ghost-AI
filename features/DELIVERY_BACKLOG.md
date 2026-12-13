@@ -7,7 +7,7 @@
 
 ### P0.1 Merge and reconcile documentation
 - [x] Review PR #33 merge and reconcile the current-state and implementation records in a dedicated documentation branch.
-- [ ] Merge the documentation reconciliation PR only after checking branch freshness, CI and conflicts.
+- [x] Merge the documentation reconciliation PR after checking branch freshness, CI and conflicts (completed; release-state reconciliation is live on `main`).
 - [x] Keep the canonical implementation register under `features/` and link current Cloud-Mesh state from `docs/personal-cloud-mesh-ai-os/CURRENT_STATE.md`.
 
 **Verified 2026-12-13:** PR #33 is merged (squash commit `6f44e2a6`); main CI run #1119 passed. Render production GHOST AI is live and its health endpoint reports the source-snapshot database connected. Cloud-Mesh staging Worker `/healthz` and `/readyz` are healthy/ready. This does not activate Cloud-Mesh in production.
