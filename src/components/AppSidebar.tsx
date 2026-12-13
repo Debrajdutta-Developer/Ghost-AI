@@ -2,18 +2,13 @@ import { useEffect } from 'react';
 import {
   BookOpen,
   Folder,
-  Image as ImageIcon,
   Compass,
-  FileSearch,
   FlaskConical,
-  Lightbulb,
   MessageSquare,
   PanelLeftClose,
-  SlidersHorizontal,
   Plus,
   Settings,
   ShieldCheck,
-  Search,
   Trash2,
   X,
 } from 'lucide-react';
