@@ -108,6 +108,64 @@ export class PostgresProviderGrantRepository {
     });
   }
 
+  /**
+   * Atomically activates a newly verified credential and revokes every older active
+   * grant for the same owner/provider. The advisory transaction lock serializes
+   * concurrent reconnects so they cannot revoke each other's newly activated grant.
+   */
+  async activateReplacingProviderGrants(input: {
+    userId: string; providerId: ProviderId; grantId: string; expiresAt: string | null;
+    accessToken: EncryptedCredential; refreshToken?: EncryptedCredential;
+    externalAccountId?: string; externalAccountLogin?: string;
+  }): Promise<ProviderGrant> {
+    this.validateUser(input.userId);
+    if (!PROVIDERS.has(input.providerId)) throw new Error('Unknown provider.');
+    if (input.expiresAt && Number.isNaN(Date.parse(input.expiresAt))) throw new Error('Invalid grant expiry.');
+    return this.transaction(input.userId, async (client) => {
+      await client.query(
+        'SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))',
+        [input.userId, input.providerId],
+      );
+      const selected = await client.query<Row>(
+        'SELECT * FROM cloud_mesh.provider_grants WHERE id = $1 AND user_id = $2 AND provider_id = $3 FOR UPDATE',
+        [input.grantId, input.userId, input.providerId],
+      );
+      const grant = selected.rows[0];
+      if (!grant || grant.status === 'revoked') throw new Error('Provider grant is unavailable or revoked.');
+      if (input.expiresAt && Date.parse(input.expiresAt) <= Date.now()) {
+        throw new Error('Provider grant expiry must be in the future.');
+      }
+      await this.saveCredential(client, input.userId, input.grantId, 'access_token', input.accessToken);
+      if (input.refreshToken) {
+        await this.saveCredential(client, input.userId, input.grantId, 'refresh_token', input.refreshToken);
+      }
+      const activated = await client.query<Row>(
+        `UPDATE cloud_mesh.provider_grants SET status = 'active', expires_at = $4::timestamptz,
+         external_account_id = $5, external_account_login = $6,
+         updated_at = now() WHERE id = $1 AND user_id = $2 AND provider_id = $3
+         AND status <> 'revoked' RETURNING *`,
+        [input.grantId, input.userId, input.providerId, input.expiresAt,
+          input.externalAccountId ?? null, input.externalAccountLogin ?? null],
+      );
+      if (!activated.rows[0]) throw new Error('Provider grant activation failed.');
+      const superseded = await client.query<{ id: string }>(
+        `UPDATE cloud_mesh.provider_grants SET status = 'revoked',
+         refresh_lock_token = NULL, refresh_lock_expires_at = NULL, updated_at = now()
+         WHERE user_id = $1 AND provider_id = $2 AND status = 'active' AND id <> $3
+         RETURNING id`,
+        [input.userId, input.providerId, input.grantId],
+      );
+      const supersededIds = superseded.rows.map((row) => row.id);
+      if (supersededIds.length > 0) {
+        await client.query(
+          'DELETE FROM cloud_mesh.encrypted_credentials WHERE user_id = $1 AND provider_grant_id = ANY($2::uuid[])',
+          [input.userId, supersededIds],
+        );
+      }
+      return toGrant(activated.rows[0]);
+    });
+  }
+
   async findActiveByProvider(userId: string, providerId: ProviderId): Promise<ProviderGrant | null> {
     this.validateUser(userId);
     if (!PROVIDERS.has(providerId)) throw new Error('Unknown provider.');
