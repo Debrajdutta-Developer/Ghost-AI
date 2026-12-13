@@ -99,7 +99,7 @@ export default function App() {
               onClick={workspace.startNewChat}
               aria-label="Start a new chat"
               className={`inline-flex items-center gap-2 min-h-[44px] rounded-xl cursor-pointer shrink-0 ${
-                desktopSidebarOpen ? 'lg:hidden' : ''
+                desktopSidebarOpen ? 'hidden lg:inline-flex' : 'inline-flex'
               }`}
             >
               <GhostMark className="w-5 h-5 shrink-0" />
@@ -117,7 +117,7 @@ export default function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             {workspace.activeSection === 'chat' && (
-              <span className="ghost-plan-pill hidden sm:inline-flex items-center gap-2 rounded-full bg-[#eaf3ff] dark:bg-[#17283f] px-4 py-2 text-sm font-semibold text-[#3478d4] dark:text-[#8bbaff]">
+              <span className="ghost-plan-pill inline-flex items-center gap-2 rounded-full bg-[#eaf3ff] dark:bg-[#17283f] px-4 py-2 text-sm font-semibold text-[#3478d4] dark:text-[#8bbaff]">
                 <span aria-hidden="true">✦</span> Research workspace
               </span>
             )}
