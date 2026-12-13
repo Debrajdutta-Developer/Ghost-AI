@@ -4,6 +4,7 @@ import {
   Folder,
   Compass,
   FlaskConical,
+  Lightbulb,
   MessageSquare,
   PanelLeftClose,
   Plus,
