@@ -101,6 +101,42 @@ function saveStoredWorkspaceData(data: ResearchWorkspaceData, storage?: Storage)
   }
 }
 
+function extractPartialJsonStringField(source: string, field: string): string {
+  const marker = `"${field}"`;
+  const markerIndex = source.indexOf(marker);
+  if (markerIndex < 0) return '';
+  let cursor = markerIndex + marker.length;
+  while (cursor < source.length && /\s/.test(source[cursor])) cursor += 1;
+  if (source[cursor] !== ':') return '';
+  cursor += 1;
+  while (cursor < source.length && /\s/.test(source[cursor])) cursor += 1;
+  if (source[cursor] !== '"') return '';
+  cursor += 1;
+  let encoded = '';
+  while (cursor < source.length) {
+    const char = source[cursor];
+    if (char === '"') break;
+    if (char === '\\') {
+      const next = source[cursor + 1];
+      if (next === undefined) break;
+      if (next === 'u') {
+        const unicode = source.slice(cursor, cursor + 6);
+        if (!/^\\u[0-9a-fA-F]{4}$/.test(unicode)) break;
+        encoded += unicode;
+        cursor += 6;
+        continue;
+      }
+      if (!/["\\/bfnrt]/.test(next)) break;
+      encoded += char + next;
+      cursor += 2;
+      continue;
+    }
+    encoded += char;
+    cursor += 1;
+  }
+  try { return JSON.parse(`"${encoded}"`) as string; } catch { return ''; }
+}
+
 function createLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -472,28 +508,52 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
         ? `Recent thread:\n${recentContext}`.slice(0, 3800)
         : '';
 
+      const assistantMessageId = createLocalId('msg');
+      const placeholderMessage: ChatMessage = {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        createdAt: new Date().toISOString(),
+        domain: params.domain,
+        mode: params.mode,
+      };
+      setConversations((prev) => prev.map((c) => c.id === params.conversationId
+        ? { ...c, messages: [...c.messages, placeholderMessage] }
+        : c));
+      let streamedJson = '';
+
       try {
-        const res = await aiProvider.analyzeResearch(
-          {
-            taskQuestion: params.prompt,
-            domain: params.domain,
-            mode: params.mode,
-            contextSummary,
-            attachments: params.attachments,
-          },
-          { signal: controller.signal },
-        );
+        const request = {
+          taskQuestion: params.prompt,
+          domain: params.domain,
+          mode: params.mode,
+          contextSummary,
+          attachments: params.attachments,
+        };
+        const res = aiProvider.streamResearch
+          ? await aiProvider.streamResearch(request, (delta) => {
+              streamedJson += delta;
+              const partialSummary = extractPartialJsonStringField(streamedJson, 'summary');
+              if (partialSummary) {
+                setConversations((prev) => prev.map((c) => c.id === params.conversationId
+                  ? {
+                      ...c,
+                      messages: c.messages.map((message) => message.id === assistantMessageId
+                        ? { ...message, content: partialSummary }
+                        : message),
+                    }
+                  : c));
+              }
+            }, { signal: controller.signal })
+          : await aiProvider.analyzeResearch(request, { signal: controller.signal });
 
         const assistantMessage: ChatMessage = {
-          id: createLocalId('msg'),
-          role: 'assistant',
+          ...placeholderMessage,
           content: formatAIResponseAsMarkdown(res),
           createdAt: res.generatedAt || new Date().toISOString(),
           provider: res.provider,
           model: res.model,
           epistemicLabel: res.responseKind === 'conversation' ? undefined : res.epistemicLabel,
-          domain: params.domain,
-          mode: params.mode,
         };
 
         setConversations((prev) =>
@@ -502,7 +562,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
               ? {
                   ...c,
                   updatedAt: assistantMessage.createdAt,
-                  messages: [...c.messages, assistantMessage],
+                  messages: c.messages.map((message) => message.id === assistantMessageId ? assistantMessage : message),
                 }
               : c,
           ),
@@ -535,7 +595,9 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
               ? {
                   ...c,
                   updatedAt: fallbackMessage.createdAt,
-                  messages: [...c.messages, fallbackMessage],
+                  messages: c.messages.map((message) => message.id === assistantMessageId
+                    ? { ...message, ...fallbackMessage, id: assistantMessageId }
+                    : message),
                 }
               : c,
           ),
