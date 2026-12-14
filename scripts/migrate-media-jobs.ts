@@ -4,9 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
-const connectionString = process.env.GHOST_SOURCE_SNAPSHOT_DATABASE_URL?.trim();
+const connectionString = process.env.GHOST_MEDIA_MIGRATION_DATABASE_URL?.trim();
 if (!connectionString) {
-  throw new Error('GHOST_SOURCE_SNAPSHOT_DATABASE_URL is required; no database was changed.');
+  throw new Error('GHOST_MEDIA_MIGRATION_DATABASE_URL is required; no database was changed.');
 }
 const migrationsDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
