@@ -51,6 +51,8 @@ import { PostgresConversationRepository } from './src/lib/chat/postgres-conversa
 import type { ConversationRepository } from './src/lib/chat/postgres-conversation-repository.ts';
 import { createPluginRouter } from './src/lib/plugins/plugin-router.ts';
 import { PostgresPluginDraftRepository, type PluginDraftRepository } from './src/lib/plugins/plugin-draft-repository.ts';
+import { createLibraryRouter } from './src/lib/library/library-router.ts';
+import { PostgresLibraryRepository, type LibraryRepository } from './src/lib/library/postgres-library-repository.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -80,6 +82,7 @@ export interface ApiDependencies {
   sourceSnapshotRepository?: SourceSnapshotRepository;
   conversationRepository?: ConversationRepository;
   pluginDraftRepository?: PluginDraftRepository;
+  libraryRepository?: LibraryRepository;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
   liveDataFetch?: typeof fetch;
@@ -171,13 +174,16 @@ export function createApiApp(
   app.use('/api/live', neonAuth);
   app.use('/api/conversations', neonAuth);
   app.use('/api/plugins', neonAuth);
+  app.use('/api/library', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.
   app.use('/api/ai/analyze', express.json({ limit: '22mb' }));
+  app.use('/api/library', express.json({ limit: '7mb' }));
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/conversations', createConversationRouter(dependencies.conversationRepository));
   app.use('/api/plugins', createPluginRouter(dependencies.pluginDraftRepository));
+  app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
@@ -775,11 +781,14 @@ export async function startServer(): Promise<void> {
   const pluginDraftRepository = sourceSnapshotPool
     ? new PostgresPluginDraftRepository(sourceSnapshotPool)
     : undefined;
+  const libraryRepository = sourceSnapshotPool
+    ? new PostgresLibraryRepository(sourceSnapshotPool)
+    : undefined;
   const semanticEvidenceVerifier = config.semanticEvidenceEnabled && aiProvider.assessEvidence
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
