@@ -62,6 +62,7 @@ import { createMediaWorkerRouter, parseMediaWorkerRegistry, type RegisteredMedia
 import { PostgresMediaJobRepository, type MediaJobRepository } from './src/lib/media/postgres-media-job-repository.ts';
 import { PostgresMediaWorkerRepository, type MediaWorkerRepository } from './src/lib/media/postgres-media-worker-repository.ts';
 import { createS3CompatibleMediaObjectStorageFromEnv, type MediaObjectStorage } from './src/lib/media/s3-compatible-media-object-storage.ts';
+import { parseMediaModelRegistry, type MediaModelRegistry } from './src/lib/media/media-model-registry.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -98,6 +99,7 @@ export interface ApiDependencies {
   mediaWorkerRepository?: MediaWorkerRepository;
   mediaWorkers?: readonly RegisteredMediaWorker[];
   mediaObjectStorage?: MediaObjectStorage;
+  mediaModelRegistry?: MediaModelRegistry;
   schedulerDispatchSecret?: string;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
@@ -206,7 +208,7 @@ export function createApiApp(
   app.use('/api/plugins', createPluginRouter(dependencies.pluginDraftRepository));
   app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
   app.use('/api/images', createImageRouter({ generator: dependencies.imageGenerator, library: dependencies.libraryRepository }));
-  app.use('/api/media', createMediaRouter({ repository: dependencies.mediaJobRepository, storage: dependencies.mediaObjectStorage }));
+  app.use('/api/media', createMediaRouter({ repository: dependencies.mediaJobRepository, storage: dependencies.mediaObjectStorage, models: dependencies.mediaModelRegistry }));
   app.use('/internal/media/workers', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }), express.json({ limit: '16kb' }), createMediaWorkerRouter({
     repository: dependencies.mediaWorkerRepository,
     workers: dependencies.mediaWorkers ?? [],
@@ -854,6 +856,7 @@ export async function startServer(): Promise<void> {
     : undefined;
   const mediaWorkers = parseMediaWorkerRegistry(process.env.GHOST_MEDIA_WORKERS_JSON);
   const mediaObjectStorage = createS3CompatibleMediaObjectStorageFromEnv();
+  const mediaModelRegistry = parseMediaModelRegistry(process.env.GHOST_MEDIA_MODELS_JSON);
   const imageGenerator = createCloudflareImageGenerator({
     accountId: process.env.GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID,
     apiToken: process.env.GHOST_IMAGE_CLOUDFLARE_API_TOKEN,
@@ -862,7 +865,7 @@ export async function startServer(): Promise<void> {
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, scheduledTaskRepository, mediaJobRepository, mediaWorkerRepository, mediaWorkers, mediaObjectStorage, schedulerDispatchSecret: process.env.GHOST_SCHEDULER_DISPATCH_SECRET, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, scheduledTaskRepository, mediaJobRepository, mediaWorkerRepository, mediaWorkers, mediaObjectStorage, mediaModelRegistry, schedulerDispatchSecret: process.env.GHOST_SCHEDULER_DISPATCH_SECRET, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
