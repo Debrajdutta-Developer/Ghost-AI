@@ -17,6 +17,14 @@ export function createMediaRouter(options: { repository?: MediaJobRepository; st
     next();
   });
 
+  router.get('/library', async (_req, res) => {
+    if (!options.storage) { res.status(503).json({ error: 'media_object_storage_unavailable' }); return; }
+    try {
+      const items = await options.repository!.listLibrary(ownerId(res)!);
+      res.json({ items: items.map((item) => ({ ...item, downloadUrl: options.storage!.createDownloadUrl(item.objectKey) })) });
+    } catch { res.status(503).json({ error: 'media_library_lookup_failed' }); }
+  });
+
   router.get('/models', (_req, res) => {
     res.json({ models: options.models?.listEnabled() ?? [] });
   });
