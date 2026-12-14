@@ -854,9 +854,9 @@ export async function startServer(): Promise<void> {
   const mediaWorkerRepository = mediaDispatcherPool
     ? new PostgresMediaWorkerRepository(mediaDispatcherPool)
     : undefined;
-  const mediaWorkers = parseMediaWorkerRegistry(process.env.GHOST_MEDIA_WORKERS_JSON);
-  const mediaObjectStorage = createS3CompatibleMediaObjectStorageFromEnv();
   const mediaModelRegistry = parseMediaModelRegistry(process.env.GHOST_MEDIA_MODELS_JSON);
+  const mediaWorkers = parseMediaWorkerRegistry(process.env.GHOST_MEDIA_WORKERS_JSON, mediaModelRegistry);
+  const mediaObjectStorage = createS3CompatibleMediaObjectStorageFromEnv();
   const imageGenerator = createCloudflareImageGenerator({
     accountId: process.env.GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID,
     apiToken: process.env.GHOST_IMAGE_CLOUDFLARE_API_TOKEN,
