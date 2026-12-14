@@ -52,6 +52,7 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
   const [pluginError, setPluginError] = useState('');
   const [pluginSaving, setPluginSaving] = useState(false);
   const [libraryFiles, setLibraryFiles] = useState<Array<{ id: string; filename: string; mimeType: string; sizeBytes: number; createdAt: string }>>([]);
+  const [mediaLibraryFiles, setMediaLibraryFiles] = useState<Array<{ id: string; jobId: string; mediaType: string; filename: string; mimeType: string; sizeBytes: number; downloadUrl: string; createdAt: string }>>([]);
   const [libraryError, setLibraryError] = useState('');
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [imagePrompt, setImagePrompt] = useState('');
@@ -159,6 +160,13 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
     if (!response.ok) throw new Error(response.status === 503 ? 'Library storage is unavailable. Apply database migration 012 first.' : 'Unable to load Library files.');
     const payload = await response.json() as { files?: typeof libraryFiles };
     setLibraryFiles(payload.files ?? []);
+    const mediaResponse = await fetch('/api/media/library', { headers: { 'x-ghost-session': token } });
+    if (mediaResponse.ok) {
+      const mediaPayload = await mediaResponse.json() as { items?: typeof mediaLibraryFiles };
+      setMediaLibraryFiles(mediaPayload.items ?? []);
+    } else {
+      setMediaLibraryFiles([]);
+    }
   };
 
   const uploadLibraryFile = async (file?: File) => {
@@ -351,6 +359,23 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
             <input type="file" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,text/csv,application/json,image/png,image/jpeg,image/webp" disabled={libraryBusy} onChange={(event) => { void uploadLibraryFile(event.target.files?.[0]); event.currentTarget.value = ''; }} className="block w-full text-sm"/>
             {libraryBusy && <p className="text-xs text-slate-500">Uploading…</p>}
             {libraryError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{libraryError}</p>}
+          </section>
+          <section className="space-y-3">
+            <h2 className="font-medium text-sm">Generated media ({mediaLibraryFiles.length})</h2>
+            {mediaLibraryFiles.length === 0 ? <p className="text-xs text-slate-500 dark:text-slate-400">No generated media saved yet.</p> : mediaLibraryFiles.map((item) => (
+              <article key={item.id} className="rounded-xl border border-slate-200 dark:border-[#333] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">{item.filename}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{item.mediaType} · {item.mimeType} · {(item.sizeBytes / 1024).toFixed(1)} KB</div>
+                  </div>
+                  <a href={item.downloadUrl} download={item.filename} className="text-xs text-blue-600 dark:text-blue-400 hover:underline">Download</a>
+                </div>
+                {item.mimeType.startsWith('image/') && <img src={item.downloadUrl} alt={item.filename} className="max-h-80 w-auto rounded-lg" />}
+                {item.mimeType.startsWith('video/') && <video src={item.downloadUrl} controls preload="metadata" className="w-full max-h-80 rounded-lg" />}
+                {item.mimeType.startsWith('audio/') && <audio src={item.downloadUrl} controls preload="metadata" className="w-full" />}
+              </article>
+            ))}
           </section>
           <section className="space-y-3">
             <h2 className="font-medium text-sm">Saved files ({libraryFiles.length})</h2>
