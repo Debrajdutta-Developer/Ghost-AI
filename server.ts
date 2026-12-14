@@ -200,7 +200,7 @@ export function createApiApp(
   app.use('/internal/scheduler', createSchedulerDispatchRouter({
     repository: dependencies.scheduledTaskRepository,
     secret: dependencies.schedulerDispatchSecret,
-    execute: async (prompt, ownerId) => {
+    execute: async (prompt, _ownerId) => {
       const intent = classifyIntent(prompt);
       const orchestration = orchestrateTask({ input: prompt, intent });
       if (!orchestration.allowed) throw new Error('scheduled_capability_restricted');
@@ -214,7 +214,7 @@ export function createApiApp(
         taskQuestion: prompt,
         domain: 'ai_ml',
         mode,
-        contextSummary: 'This is a user-authorized scheduled execution. Account owner: ' + ownerId + '. Run only the requested task and report limitations honestly.',
+        contextSummary: 'This is a user-authorized scheduled execution. Run only the requested task and report limitations honestly.',
         intent,
         persona: orchestration.persona,
         modelTier: modelRoute.tier,
