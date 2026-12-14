@@ -27,9 +27,39 @@ Official guide: https://www.kaggle.com/docs/efficient-gpu-usage
 
 Official FAQ: https://research.google.com/colaboratory/faq.html
 
+## Google Colab — manual image pilot
+
+The active trial is now a separate Colab notebook:
+
+- Notebook: `notebooks/colab_image_generation_pilot.ipynb`
+- Open directly: https://colab.research.google.com/github/Debrajdutta-Developer/Ghost-AI/blob/feature/local-free-media-engines/notebooks/colab_image_generation_pilot.ipynb
+- Choose `Runtime → Change runtime type → T4 GPU` (or another GPU actually offered by Colab). GPU availability is not guaranteed.
+- Run the cells from top to bottom. The notebook checks CUDA before installing the model stack, verifies installed package versions, loads one public model, generates one image, and downloads a ZIP containing the PNG and run manifest.
+
+### Dependency conflict remediation
+
+The earlier Colab attempt reported that preinstalled `gradio` / `gradio-client` expected `huggingface-hub >=1.16,<3`, while the old pilot dependency set left `huggingface-hub 0.36.2` installed. This was a resolver conflict warning, not proof that image inference had started.
+
+The Colab notebook uses a matched modern stack with explicit compatible ranges:
+- `huggingface-hub >=1.16,<2`
+- `diffusers ==0.43.0`
+- `transformers ==5.27.1`
+- `accelerate >=1.1,<2`
+- `safetensors >=0.8,<1`
+
+It deliberately does not downgrade Hugging Face Hub to 0.36.x and does not uninstall Colab's Gradio packages. If pip still reports a conflict, stop and capture the full install output rather than repeatedly upgrading/downgrading packages. The notebook records the installed versions for diagnosis.
+
+Official references:
+- Colab FAQ and resource limits: https://research.google.com/colaboratory/faq.html
+- Colab runtime versions: https://research.google.com/colaboratory/runtime-version-faq.html
+- Diffusers installation: https://huggingface.co/docs/diffusers/installation
+- Transformers installation: https://huggingface.co/docs/transformers/installation
+
+Colab Free remains an interactive learning/experimentation environment only. Do not expose the notebook as a public API, run a distributed worker, automate session replacement, or attempt to bypass resource limits. Colab says free GPU availability and usage limits vary; content-generation web UIs and worker-style use may be terminated.
+
 ## Pilot sequence
 
-1. Build and run a Kaggle notebook manually, with GPU enabled only if available.
+1. Try the dedicated Colab notebook manually first; use Kaggle as an alternative manual pilot when an eligible GPU is available.
 2. Start with image generation only. Keep the first test small; record model name/revision, model license, GPU type, VRAM, runtime, and output dimensions.
 3. Save generated outputs and a small run manifest to a user-controlled persistent destination before the notebook stops. Notebook-local temporary storage must be treated as disposable.
 4. Test checkpoint/resume only if the selected model or workflow supports it. Do not claim that a finished image-generation request can be resumed mid-inference.
@@ -59,7 +89,7 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 
 ## Target architecture
 
-1. Initial pilot: user manually starts a Kaggle notebook and downloads the generated output or saves it to a user-controlled storage destination.
+1. Initial pilot: user manually starts the Colab or Kaggle notebook and downloads the generated output or saves it to a user-controlled storage destination.
 2. GHOST AI stores job metadata and output references only after the user submits/imports them; it does not keep a Kaggle session alive.
 3. Any future provider adapter must use an officially supported interface and comply with that provider's rules. No hidden remote-control tunnel, public inference server, session rotation, or quota bypass.
 4. Local device mode, if later implemented, talks from the user's browser to a separately installed local companion service bound to loopback only. It must not route through Render.
@@ -97,4 +127,4 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 
 ## Current status
 
-Planning only. No notebook has been executed, no model weights have been downloaded, and no new media-generation engine is live. The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
+Pilot code is committed, but inference remains unverified: Kaggle previously stopped because no GPU was attached, and the current Colab dependency/GPU check has not yet completed. No model weights have been confirmed downloaded and no new media-generation engine is live. The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
