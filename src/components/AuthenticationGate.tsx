@@ -28,7 +28,7 @@ export function AuthenticationGate({ children }: Props) {
     void neonAuthClient.getSession().then(async result => {
       if (!active) return;
       if (result.error) {
-        setError(result.error.message);
+        setError(result.error.message || 'Unable to check authentication session.');
       } else if (result.data?.user?.email && typeof result.data.user.id === 'string' && result.data.user.id.length > 0) {
         try {
           await getNeonBearerToken();
