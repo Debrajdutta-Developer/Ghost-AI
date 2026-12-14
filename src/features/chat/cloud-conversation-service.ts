@@ -3,8 +3,8 @@ import type { Conversation, ChatMessage } from '../../features/chat/chat-service
 import type { ResearchDomain } from '../../types/domain';
 import type { ResearchAnalysisMode } from '../../lib/ai/provider';
 
-type StoredConversation = { id: string; title: string; createdAt: string; updatedAt: string };
-type StoredMessage = { id: string; conversationId: string; role: 'user' | 'assistant'; content: string; createdAt: string };
+type StoredConversation = { id: string; title: string; createdAt: string; updatedAt: string; domain: ResearchDomain; mode: ResearchAnalysisMode };
+type StoredMessage = { id: string; conversationId: string; role: 'user' | 'assistant'; content: string; createdAt: string; domain: ResearchDomain; mode: ResearchAnalysisMode };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getNeonBearerToken();
@@ -30,6 +30,8 @@ function toChatMessage(message: StoredMessage): ChatMessage {
     role: message.role,
     content: message.content,
     createdAt: message.createdAt,
+    domain: message.domain,
+    mode: message.mode,
   };
 }
 
@@ -41,25 +43,25 @@ export async function listCloudConversations(): Promise<Conversation[]> {
       id: item.id,
       title: item.title,
       updatedAt: item.updatedAt,
-      domain: 'computer_science_algorithms' as ResearchDomain,
-      mode: 'propose_hypothesis' as ResearchAnalysisMode,
+      domain: item.domain,
+      mode: item.mode,
       messages: messages.messages.map(toChatMessage),
     };
   }));
 }
 
-export async function createCloudConversation(title: string): Promise<StoredConversation> {
+export async function createCloudConversation(title: string, domain: ResearchDomain, mode: ResearchAnalysisMode): Promise<StoredConversation> {
   const result = await request<{ conversation: StoredConversation }>('', {
     method: 'POST',
-    body: JSON.stringify({ title }),
+    body: JSON.stringify({ title, domain, mode }),
   });
   return result.conversation;
 }
 
-export async function addCloudMessage(conversationId: string, message: Pick<ChatMessage, 'role' | 'content'>): Promise<void> {
+export async function addCloudMessage(conversationId: string, message: Pick<ChatMessage, 'role' | 'content' | 'domain' | 'mode'>): Promise<void> {
   await request<{ message: StoredMessage }>(`/${conversationId}/messages`, {
     method: 'POST',
-    body: JSON.stringify({ role: message.role, content: message.content }),
+    body: JSON.stringify({ role: message.role, content: message.content, domain: message.domain, mode: message.mode }),
   });
 }
 
