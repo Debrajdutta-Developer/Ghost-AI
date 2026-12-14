@@ -80,6 +80,7 @@ Free notebooks are useful for repeatable experiments and model comparisons, not 
 
 ## Deployment configuration (server-only)
 
+- `GHOST_MEDIA_MIGRATION_DATABASE_URL`: elevated TLS PostgreSQL migration identity used only by the manual `npm run db:migrate:media-jobs` command; never configure this on the web or worker runtime.
 - `GHOST_MEDIA_API_DATABASE_URL`: dedicated TLS PostgreSQL login that is a member of the pre-provisioned `ghost_media_api_runtime` NOLOGIN role. It is used only for owner-scoped job submission, cancellation and Library metadata reads.
 - `GHOST_MEDIA_DISPATCHER_DATABASE_URL`: dedicated TLS PostgreSQL login that is a member of `ghost_media_worker_runtime`; do not use the user-facing database URL here and never distribute this credential to GPU workers.
 - `GHOST_MEDIA_WORKERS_JSON`: JSON array of trusted worker registrations. Each entry contains `id`, a random bearer `token` of at least 32 characters, `mediaTypes`, `modelIds` and `maxConcurrentJobs` (1–8). Store this only as a server secret and rotate tokens when workers are replaced.
