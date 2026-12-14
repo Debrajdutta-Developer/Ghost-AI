@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, AudioLines, File, Image, Mic, Plus, Square, Video, X } from 'lucide-react';
+import { ArrowUp, AudioLines, File, Image, Mic, Plus, Sparkles, Square, Video, X } from 'lucide-react';
 import type { AIAttachment } from '../lib/ai/provider';
 
 interface ChatComposerProps {
@@ -8,6 +8,9 @@ interface ChatComposerProps {
   onSend: (attachments: AIAttachment[]) => void;
   onStop: () => void;
   isGenerating: boolean;
+  onGenerateImage: (prompt: string) => void;
+  isGeneratingImage: boolean;
+  imageConfigured: boolean;
 }
 
 type AttachmentKind = 'image' | 'video' | 'file';
@@ -31,6 +34,9 @@ export function ChatComposer({
   onSend,
   onStop,
   isGenerating,
+  onGenerateImage,
+  isGeneratingImage,
+  imageConfigured,
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -41,8 +47,11 @@ export function ChatComposer({
   const [isRecording, setIsRecording] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [isPreparingAttachments, setIsPreparingAttachments] = useState(false);
+  const [imageMode, setImageMode] = useState(false);
 
-  const canSend = (value.trim().length > 0 || attachments.length > 0) && !isGenerating && !isPreparingAttachments;
+  const canSend = imageMode
+    ? Boolean(value.trim()) && imageConfigured && !isGeneratingImage && !isPreparingAttachments
+    : (value.trim().length > 0 || attachments.length > 0) && !isGenerating && !isPreparingAttachments;
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -102,6 +111,12 @@ export function ChatComposer({
 
   const sendWithAttachments = async () => {
     if (!canSend) return;
+    if (imageMode) {
+      onGenerateImage(value.trim());
+      onChange('');
+      setImageMode(false);
+      return;
+    }
     setIsPreparingAttachments(true);
     setVoiceError(null);
     try {
@@ -185,6 +200,13 @@ export function ChatComposer({
           </div>
         )}
 
+        {imageMode && (
+          <div className="px-5 pt-3 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Image creation mode</span>
+            <button type="button" onClick={() => setImageMode(false)} className="ml-auto rounded-lg px-2 py-1 hover:bg-slate-200 dark:hover:bg-slate-700">Cancel</button>
+          </div>
+        )}
         <div className="px-5 pt-4 pb-1">
           <label htmlFor="ghost-chat-composer" className="sr-only">
             Ask GHOST AI
@@ -225,6 +247,20 @@ export function ChatComposer({
                   >
                     <Image className="h-4 w-4" aria-hidden="true" />
                     Image
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImageMode(true);
+                      setAttachmentMenuOpen(false);
+                    }}
+                    disabled={!imageConfigured}
+                    title={imageConfigured ? 'Generate an image from your prompt.' : 'Image generation is not configured on the server.'}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Create image
+                    <span className="ml-auto text-[10px] text-slate-400">Free quota</span>
                   </button>
                   <button
                     type="button"
@@ -308,11 +344,12 @@ export function ChatComposer({
               <Mic className="h-7 w-7" aria-hidden="true" />
             </button>
 
-            {isGenerating ? (
+            {(isGenerating || isGeneratingImage) ? (
               <button
                 type="button"
                 onClick={onStop}
                 aria-label="Stop generation"
+                disabled={isGeneratingImage}
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer"
               >
                 <Square className="w-4 h-4 fill-current" aria-hidden="true" />
@@ -322,7 +359,7 @@ export function ChatComposer({
                 type="button"
                 onClick={() => value.trim() || attachments.length ? void sendWithAttachments() : void toggleVoice()}
                 disabled={isPreparingAttachments || (Boolean(value.trim() || attachments.length) && !canSend)}
-                aria-label={value.trim() || attachments.length ? "Send message" : "Start voice input"}
+                aria-label={imageMode ? "Generate image" : value.trim() || attachments.length ? "Send message" : "Start voice input"}
                 className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-full bg-[#3478e5] text-white hover:bg-[#2868d2] disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {value.trim() ? <ArrowUp className="w-5 h-5" aria-hidden="true" /> : <AudioLines className="w-6 h-6" aria-hidden="true" />}
