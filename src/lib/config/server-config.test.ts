@@ -311,3 +311,29 @@ test('OpenAlex API key is optional and placeholder values are ignored', () => {
   assert.equal(loadServerConfig({ OPENALEX_API_KEY: 'YOUR_OPENALEX_API_KEY' }).openAlexApiKey, undefined);
   assert.equal(loadServerConfig({ OPENALEX_API_KEY: 'openalex-free-test-key' }).openAlexApiKey, 'openalex-free-test-key');
 });
+
+test('core Neon Auth is disabled by default and requires a complete HTTPS configuration when enabled', () => {
+  const disabled = loadServerConfig({});
+  assert.equal(disabled.neonAuthRequired, false);
+  assert.equal(disabled.neonAuthIssuer, undefined);
+  assert.equal(disabled.neonAuthJwksUrl, undefined);
+
+  assert.throws(() => loadServerConfig({ GHOST_AUTH_REQUIRED: 'true' }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    GHOST_AUTH_ISSUER: 'https://auth.example.test',
+  }), ConfigurationError);
+  assert.throws(() => loadServerConfig({
+    GHOST_AUTH_REQUIRED: 'true',
+    GHOST_AUTH_ISSUER: 'http://auth.example.test',
+    GHOST_AUTH_JWKS_URL: 'https://auth.example.test/jwks',
+  }), ConfigurationError);
+
+  const enabled = loadServerConfig({
+    GHOST_AUTH_REQUIRED: 'true',
+    GHOST_AUTH_ISSUER: 'https://auth.example.test/',
+    GHOST_AUTH_JWKS_URL: 'https://auth.example.test/auth/.well-known/jwks.json',
+  });
+  assert.equal(enabled.neonAuthRequired, true);
+  assert.equal(enabled.neonAuthIssuer, 'https://auth.example.test');
+  assert.equal(enabled.neonAuthJwksUrl, 'https://auth.example.test/auth/.well-known/jwks.json');
+});
