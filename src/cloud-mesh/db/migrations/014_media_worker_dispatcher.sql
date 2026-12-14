@@ -240,7 +240,7 @@ BEGIN
     TO ghost_media_worker_runtime USING (true) WITH CHECK (true);
   GRANT UPDATE (
     status, attempt, worker_id, lease_expires_at, output_object_key,
-    output_mime_type, output_size_bytes, error_code, updated_at
+    output_mime_type, output_size_bytes, error_code, expires_at, updated_at
   ) ON public.ghost_media_jobs TO ghost_media_worker_runtime;
 
   DROP POLICY IF EXISTS ghost_media_jobs_worker_policy ON public.ghost_media_jobs;
