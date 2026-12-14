@@ -51,7 +51,7 @@ A model is production-eligible only after a recorded review of code license, wei
 
 ## Capacity and cost policy
 
-"No fixed daily quota" means the platform does not advertise a daily per-user generation allowance. It does not mean unlimited simultaneous jobs, unlimited output size, guaranteed availability or zero operating cost. The scheduler must enforce global and per-account concurrency, queue backpressure, storage limits, request-size limits and abuse controls. Public access without authentication or capacity controls would expose the service to denial-of-wallet and denial-of-service risks.
+"No fixed daily quota" means the platform does not advertise a daily per-user generation allowance. It does not mean unlimited simultaneous jobs, unlimited output size, guaranteed availability or zero operating cost. The scheduler enforces a five-active-job per-account queue ceiling (not a daily quota), worker-specific concurrency, queue backpressure, storage limits, request-size limits and abuse controls. The per-account admission lock prevents simultaneous submissions from racing past the active-job ceiling. Public access without authentication or capacity controls would expose the service to denial-of-wallet and denial-of-service risks.
 
 Free notebooks are useful for repeatable experiments and model comparisons, not public production serving. A production deployment requires a persistent, authorized GPU host or a provider whose terms explicitly permit the intended serving pattern. Cost must be measured per successful output, including idle time, retries, bandwidth and storage.
 
