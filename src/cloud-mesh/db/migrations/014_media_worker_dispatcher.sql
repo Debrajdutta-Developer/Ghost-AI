@@ -147,7 +147,9 @@ BEGIN
   UPDATE public.ghost_media_jobs
   SET status = 'succeeded', output_object_key = p_object_key,
       output_mime_type = p_mime_type, output_size_bytes = p_output_size_bytes,
-      worker_id = NULL, lease_expires_at = NULL, error_code = NULL, updated_at = now()
+      worker_id = NULL, lease_expires_at = NULL, error_code = NULL,
+      expires_at = CASE WHEN retention = 'temporary' THEN now() + interval '24 hours' ELSE NULL END,
+      updated_at = now()
   WHERE id = p_job_id AND worker_id = p_worker_id
     AND status = 'running' AND lease_expires_at > now()
     AND p_object_key LIKE ('media/' || retention || '/' || media_type || '/' || id::text || '/%');
