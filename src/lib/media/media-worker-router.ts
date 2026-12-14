@@ -3,6 +3,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import type { MediaWorkerRepository } from './postgres-media-worker-repository.ts';
 import type { MediaType } from './media-contract.ts';
 import type { MediaObjectStorage } from './s3-compatible-media-object-storage.ts';
+import type { MediaModelRegistry } from './media-model-registry.ts';
 
 export interface RegisteredMediaWorker {
   id: string;
@@ -12,7 +13,7 @@ export interface RegisteredMediaWorker {
   maxConcurrentJobs: number;
 }
 
-export function parseMediaWorkerRegistry(raw: string | undefined): readonly RegisteredMediaWorker[] {
+export function parseMediaWorkerRegistry(raw: string | undefined, models?: MediaModelRegistry): readonly RegisteredMediaWorker[] {
   if (!raw) return [];
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw new Error('invalid_media_worker_registry'); }
@@ -30,8 +31,14 @@ export function parseMediaWorkerRegistry(raw: string | undefined): readonly Regi
         typeof value.maxConcurrentJobs !== 'number' || !Number.isInteger(value.maxConcurrentJobs) || value.maxConcurrentJobs < 1 || value.maxConcurrentJobs > 8) {
       throw new Error('invalid_media_worker_registry');
     }
+    const mediaTypes = value.mediaTypes as MediaType[];
+    const modelIds = value.modelIds as string[];
+    if (models && modelIds.some((modelId) => {
+      const model = models.getEnabled(modelId);
+      return !model || !mediaTypes.includes(model.mediaType);
+    })) throw new Error('worker_model_not_enabled');
     ids.add(value.id);
-    return { id: value.id, token: value.token, mediaTypes: value.mediaTypes as MediaType[], modelIds: value.modelIds as string[], maxConcurrentJobs: value.maxConcurrentJobs };
+    return { id: value.id, token: value.token, mediaTypes, modelIds, maxConcurrentJobs: value.maxConcurrentJobs };
   });
 }
 
