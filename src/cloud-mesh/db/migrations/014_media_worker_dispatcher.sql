@@ -232,6 +232,7 @@ BEGIN
   GRANT USAGE ON SCHEMA public TO ghost_media_worker_runtime;
   GRANT SELECT ON public.ghost_media_jobs TO ghost_media_worker_runtime;
   GRANT SELECT, INSERT ON public.ghost_media_library_items TO ghost_media_worker_runtime;
+  GRANT SELECT ON public.ghost_media_library_items TO ghost_media_api_runtime;
   DROP POLICY IF EXISTS ghost_media_library_worker_policy ON public.ghost_media_library_items;
   CREATE POLICY ghost_media_library_worker_policy ON public.ghost_media_library_items
     TO ghost_media_worker_runtime USING (true) WITH CHECK (true);
