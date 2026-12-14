@@ -102,9 +102,10 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
       if (inserted.rows[0]) return { job: mapRow(inserted.rows[0]), created: true };
 
       const existing = await client.query<MediaJobRow>(
-        `SELECT ${RETURNING} FROM public.ghost_media_jobs
+        `SELECT ${RETURNING}, request_options = $3::jsonb AS options_match
+         FROM public.ghost_media_jobs
          WHERE owner_id = $1 AND idempotency_key = $2 FOR SHARE`,
-        [userId, request.idempotencyKey],
+        [userId, request.idempotencyKey, JSON.stringify(request.options ?? {})],
       );
       const row = existing.rows[0];
       if (!row) throw new Error('media_job_idempotency_lookup_failed');
@@ -112,7 +113,7 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
         row.prompt === request.prompt &&
         row.model_id === request.modelId &&
         row.retention === request.retention &&
-        JSON.stringify(row.request_options ?? {}) === JSON.stringify(request.options ?? {});
+        (existing.rows[0] as MediaJobRow & { options_match?: boolean }).options_match === true;
       if (!sameRequest) throw new Error('idempotency_key_conflict');
       return { job: mapRow(row), created: false };
     });
