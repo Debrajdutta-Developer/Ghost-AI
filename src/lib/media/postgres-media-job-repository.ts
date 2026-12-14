@@ -10,6 +10,7 @@ export interface MediaJobRepository {
   get(userId: string, jobId: string): Promise<MediaJobRecord | null>;
   cancelQueued(userId: string, jobId: string): Promise<boolean>;
   cancel(userId: string, jobId: string): Promise<boolean>;
+  listLibrary(userId: string): Promise<Array<{ id: string; jobId: string; mediaType: MediaJobRecord['mediaType']; filename: string; mimeType: string; sizeBytes: number; objectKey: string; createdAt: string }>>;
 }
 
 interface MediaJobRow extends QueryResultRow {
@@ -94,8 +95,8 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
     return this.scoped(userId, async (client) => {
       const inserted = await client.query<MediaJobRow>(
         `INSERT INTO public.ghost_media_jobs
-          (owner_id, media_type, prompt, model_id, retention, idempotency_key, request_options)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+          (owner_id, media_type, prompt, model_id, retention, idempotency_key, request_options, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb, CASE WHEN $5 = 'temporary' THEN now() + interval '24 hours' ELSE NULL END)
          ON CONFLICT (owner_id, idempotency_key) DO NOTHING
          RETURNING ${RETURNING}`,
         [userId, request.mediaType, request.prompt, request.modelId, request.retention,
@@ -152,6 +153,19 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
         [jobId],
       );
       return result.rowCount === 1;
+    });
+  }
+  
+  listLibrary(userId: string) {
+    return this.scoped(userId, async (client) => {
+      const result = await client.query(
+        `SELECT id, job_id AS "jobId", media_type AS "mediaType", filename,
+          mime_type AS "mimeType", size_bytes AS "sizeBytes", object_key AS "objectKey",
+          created_at AS "createdAt"
+         FROM public.ghost_media_library_items
+         ORDER BY created_at DESC LIMIT 200`,
+      );
+      return result.rows as Array<{ id: string; jobId: string; mediaType: MediaJobRecord['mediaType']; filename: string; mimeType: string; sizeBytes: number; objectKey: string; createdAt: string }>;
     });
   }
 }
