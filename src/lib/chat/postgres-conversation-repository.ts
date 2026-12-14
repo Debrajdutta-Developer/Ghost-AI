@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 
 export type StoredConversation = {
   id: string; title: string; createdAt: string; updatedAt: string;
@@ -97,8 +97,7 @@ export class PostgresConversationRepository implements ConversationRepository {
 }
 
 export function createConversationPool(connectionString: string): Pool {
-  const { Pool } = require('pg') as typeof import('pg');
-  return new Pool({
+    return new Pool({
     connectionString, ssl: { rejectUnauthorized: true }, max: 4,
     connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000,
     application_name: 'ghost-ai-conversations',
