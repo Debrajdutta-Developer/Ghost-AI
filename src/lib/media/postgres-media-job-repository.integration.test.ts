@@ -26,7 +26,7 @@ test('media API database role is owner-scoped and supports idempotent job lifecy
   try {
     const first = await repository.submit(owner, request);
     assert.equal(first.created, true);
-    assert.ok(first.job.expiresAt);
+    assert.equal(first.job.expiresAt, undefined, 'temporary retention begins after successful generation');
     const duplicate = await repository.submit(owner, request);
     assert.equal(duplicate.created, false);
     assert.equal(duplicate.job.id, first.job.id);
