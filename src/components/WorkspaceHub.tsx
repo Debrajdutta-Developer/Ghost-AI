@@ -86,8 +86,7 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
     }
   };
 
-export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, onThemeChange }: WorkspaceHubProps) {
-  const meta = META[section] ?? { title: 'Workspace', description: 'Choose a workflow to continue.' };
+  const meta == META[section] ?? { title: 'Workspace', description: 'Choose a workflow to continue.' };
   const notConnected = section === 'images' || section === 'library' || section === 'remote' || section === 'scheduled' || section === 'plugins';
 
   return (
