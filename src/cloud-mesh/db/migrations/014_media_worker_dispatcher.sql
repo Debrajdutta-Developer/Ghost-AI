@@ -25,9 +25,6 @@ BEGIN
     RAISE EXCEPTION 'invalid_media_worker_claim';
   END IF;
 
-  -- A live dispatcher recovers a bounded batch of expired jobs before claiming.
-  PERFORM public.ghost_media_requeue_expired_leases();
-
   SELECT j.id INTO candidate
   FROM public.ghost_media_jobs AS j
   WHERE j.status = 'queued'
