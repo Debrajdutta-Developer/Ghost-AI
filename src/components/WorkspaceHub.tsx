@@ -59,6 +59,14 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState('');
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [scheduledTasks, setScheduledTasks] = useState<Array<{ id: string; prompt: string; intervalSeconds: number | null; nextRunAt: string; status: string; lastRunAt: string | null }>>([]);
+  const [schedulePrompt, setSchedulePrompt] = useState('');
+  const [scheduleAt, setScheduleAt] = useState('');
+  const [scheduleInterval, setScheduleInterval] = useState('0');
+  const [scheduleError, setScheduleError] = useState('');
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [scheduleHistory, setScheduleHistory] = useState<Array<{ id: string; taskId: string; status: string; result: unknown; errorCode: string | null; startedAt: string }>>([]);
+  const [historyTaskId, setHistoryTaskId] = useState('');
 
   const loadImageStatus = async () => {
     const token = await getNeonBearerToken();
@@ -80,6 +88,9 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
     if (section === 'plugins') {
       void loadPluginDrafts().catch((error: unknown) => setPluginError(error instanceof Error ? error.message : 'Unable to load plugin drafts.'));
     }
+    if (section === 'scheduled') {
+      void loadScheduledTasks().catch((error: unknown) => setScheduleError(error instanceof Error ? error.message : 'Unable to load scheduled tasks.'));
+    }
     if (section === 'library') {
       void loadLibraryFiles().catch((error: unknown) => setLibraryError(error instanceof Error ? error.message : 'Unable to load Library files.'));
     }
@@ -87,6 +98,60 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
       void loadImageStatus().catch((error: unknown) => setImageError(error instanceof Error ? error.message : 'Unable to check image provider.'));
     }
   }, [section]);
+
+  const loadScheduledTasks = async () => {
+    const token = await getNeonBearerToken();
+    const response = await fetch('/api/scheduled', { headers: { 'x-ghost-session': token } });
+    if (!response.ok) throw new Error(response.status === 503 ? 'Scheduler database migration 013 is not applied yet.' : 'Unable to load scheduled tasks.');
+    const payload = await response.json() as { tasks?: typeof scheduledTasks };
+    setScheduledTasks(payload.tasks ?? []);
+  };
+
+  const createScheduledTask = async () => {
+    if (!schedulePrompt.trim() || !scheduleAt || scheduleBusy) return;
+    setScheduleBusy(true);
+    setScheduleError('');
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/scheduled', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-ghost-session': token },
+        body: JSON.stringify({ prompt: schedulePrompt.trim(), runAt: new Date(scheduleAt).toISOString(), intervalSeconds: Number(scheduleInterval) }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error === 'invalid_schedule' ? 'Choose a time at least one minute in the future (within one year).' : payload.error ?? 'Unable to create schedule.');
+      setSchedulePrompt('');
+      await loadScheduledTasks();
+    } catch (error) {
+      setScheduleError(error instanceof Error ? error.message : 'Unable to create schedule.');
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const cancelScheduledTask = async (id: string) => {
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/scheduled/' + id, { method: 'DELETE', headers: { 'x-ghost-session': token } });
+      if (!response.ok) throw new Error('Unable to cancel this schedule.');
+      await loadScheduledTasks();
+    } catch (error) {
+      setScheduleError(error instanceof Error ? error.message : 'Unable to cancel schedule.');
+    }
+  };
+
+  const loadScheduleHistory = async (id: string) => {
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/scheduled/' + id + '/history', { headers: { 'x-ghost-session': token } });
+      if (!response.ok) throw new Error('Unable to load execution history.');
+      const payload = await response.json() as { runs?: typeof scheduleHistory };
+      setScheduleHistory(payload.runs ?? []);
+      setHistoryTaskId(id);
+    } catch (error) {
+      setScheduleError(error instanceof Error ? error.message : 'Unable to load execution history.');
+    }
+  };
 
   const loadLibraryFiles = async () => {
     const token = await getNeonBearerToken();
@@ -295,10 +360,33 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
       )}
 
       {section === 'scheduled' && (
-        <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
-          <CalendarClock size={22}/><p className="text-sm text-slate-600 dark:text-slate-400">The scheduled-task interface is reserved here. A scheduler backend is not connected, so no recurring task is being created or run yet.</p>
-          <button onClick={() => onStartPrompt('Help me design a scheduled task. Do not claim it is scheduled until a scheduler is connected.')} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">Discuss a scheduled workflow</button>
-        </section>
+        <div className="max-w-3xl space-y-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
+            <h2 className="font-medium text-sm">Create a scheduled task</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">GHOST AI will run this prompt at the selected time. Supported recurrence: once, hourly, daily, or weekly. Scheduled runs use the configured AI provider; source retrieval and semantic evidence verification are not yet included.</p>
+            <textarea value={schedulePrompt} onChange={(event) => setSchedulePrompt(event.target.value)} maxLength={2000} rows={4} placeholder="What should GHOST AI do when this runs?" className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-sm"/>
+            <label className="block text-xs text-slate-500 dark:text-slate-400">First run time (your device's local time)</label>
+            <input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-sm"/>
+            <label className="block text-xs text-slate-500 dark:text-slate-400">Repeat</label>
+            <select value={scheduleInterval} onChange={(event) => setScheduleInterval(event.target.value)} className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-sm">
+              <option value="0">Only once</option><option value="3600">Every hour</option><option value="86400">Every day</option><option value="604800">Every week</option>
+            </select>
+            <button onClick={() => void createScheduledTask()} disabled={scheduleBusy || !schedulePrompt.trim() || !scheduleAt} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm disabled:opacity-50">{scheduleBusy ? 'Saving…' : 'Schedule task'}</button>
+            {scheduleError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{scheduleError}</p>}
+          </section>
+          <section className="space-y-3">
+            <h2 className="font-medium text-sm">Your schedules ({scheduledTasks.length})</h2>
+            {scheduledTasks.length === 0 ? <p className="text-xs text-slate-500 dark:text-slate-400">No scheduled tasks yet.</p> : scheduledTasks.map((task) => (
+              <article key={task.id} className="rounded-xl border border-slate-200 dark:border-[#333] p-3 space-y-2">
+                <div className="flex items-start justify-between gap-3"><p className="text-sm font-medium whitespace-pre-wrap">{task.prompt}</p><span className="text-[10px] uppercase text-slate-500">{task.status}</span></div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Next run: {new Date(task.nextRunAt).toLocaleString()} · {task.intervalSeconds ? ({3600:'Hourly',86400:'Daily',604800:'Weekly'} as Record<number,string>)[task.intervalSeconds] : 'Once'}</p>
+                <div className="flex gap-4 text-xs"><button onClick={() => void loadScheduleHistory(task.id)} className="text-blue-600 dark:text-blue-400 hover:underline">Run history</button>{['scheduled','failed'].includes(task.status) && <button onClick={() => void cancelScheduledTask(task.id)} className="text-red-600 dark:text-red-400 hover:underline">Cancel</button>}</div>
+              </article>
+            ))}
+          </section>
+          {historyTaskId && <section className="rounded-xl border border-slate-200 dark:border-[#333] p-4 space-y-2"><h2 className="font-medium text-sm">Execution history</h2>{scheduleHistory.length === 0 ? <p className="text-xs text-slate-500">No executions recorded yet.</p> : scheduleHistory.map((run) => <article key={run.id} className="border-t border-slate-200 dark:border-[#333] pt-2"><p className="text-xs">{run.status} · {new Date(run.startedAt).toLocaleString()}</p>{run.errorCode && <p className="text-xs text-red-500">{run.errorCode}</p>}<pre className="text-xs whitespace-pre-wrap overflow-auto max-h-48">{typeof run.result === 'string' ? run.result : JSON.stringify(run.result, null, 2)}</pre></article>)}</section>}
+          <p className="text-xs text-slate-500 dark:text-slate-400">The queue is durable, but automatic dispatch requires GHOST_SCHEDULER_DISPATCH_SECRET on Render and the scheduled GitHub Actions workflow enabled after merge.</p>
+        </div>
       )}
 
       {section === 'plugins' && (
