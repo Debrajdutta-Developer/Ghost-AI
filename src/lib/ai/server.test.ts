@@ -177,7 +177,7 @@ test('attachments are validated and forwarded to the provider', async () => {
         domain: 'computer_science_algorithms',
         mode: 'propose_hypothesis',
         contextSummary: '',
-        attachments: [{ name: 'diagram.png', mimeType: 'image/png', size: 4, data: 'iVBORw0KGgo=' }],
+        attachments: [{ name: 'diagram.png', mimeType: 'image/png', size: 8, data: 'iVBORw0KGgo=' }],
       }),
     });
 
