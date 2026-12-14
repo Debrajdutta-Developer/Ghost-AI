@@ -17,3 +17,16 @@ test('worker registry parses trusted capabilities from server configuration', ()
   assert.equal(workers.length, 1);
   assert.deepEqual(workers[0].mediaTypes, ['image']);
 });
+
+test('worker capabilities cannot include models outside the commercial registry', async () => {
+  const { MediaModelRegistry } = await import('./media-model-registry.ts');
+  const models = new MediaModelRegistry([{
+    id: 'cleared-image-v1', mediaType: 'image', provider: 'self-hosted',
+    revision: 'sha256:verified', commercialUseAllowed: true, licenseId: 'Apache-2.0',
+    licenseEvidenceUrl: 'https://example.test/license', enabled: true,
+  }]);
+  assert.throws(() => parseMediaWorkerRegistry(JSON.stringify([{
+    id: 'gpu-worker', token: 'x'.repeat(40), mediaTypes: ['image'],
+    modelIds: ['uncleared-model'], maxConcurrentJobs: 1,
+  }]), models), /worker_model_not_enabled/);
+});
