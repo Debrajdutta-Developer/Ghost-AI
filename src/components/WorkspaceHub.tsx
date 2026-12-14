@@ -244,6 +244,24 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
     }
   };
 
+  const downloadPluginScaffold = async (id: string, name: string) => {
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/plugins/drafts/' + id + '/scaffold', { headers: { 'x-ghost-session': token } });
+      if (!response.ok) throw new Error('Unable to load plugin scaffold.');
+      const payload = await response.json();
+      const blob = new Blob([JSON.stringify(payload.scaffold, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = name + '-plugin-scaffold.json';
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setPluginError(error instanceof Error ? error.message : 'Unable to download plugin scaffold.');
+    }
+  };
+
   const savePluginDraft = async () => {
     setPluginSaving(true);
     setPluginError('');
@@ -393,7 +411,7 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
         <div className="space-y-5">
           <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
             <div className="flex items-center gap-2 font-medium"><Plug size={19}/> Plugin directory</div>
-            <p className="text-sm text-slate-600 dark:text-slate-400">Review open-source candidates or ask GHOST AI to design a plugin. Generated manifests are saved as drafts only; no plugin code is executed.</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400">Review open-source candidates or ask GHOST AI to design a plugin. GHOST AI generates an MCP starter project, saves it in Neon, and lets you download the source bundle. Generated handlers remain disabled TODOs until reviewed.</p>
             <button onClick={() => onStartPrompt('Create a GHOST AI plugin. Ask what problem it should solve, then produce a versioned MCP manifest with least-privilege tools, strict input schemas, tests, license review, and a separate isolated starter project. Return the manifest as valid JSON. Do not install or execute it.')} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Design a plugin with GHOST AI</button>
           </section>
           <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
@@ -409,6 +427,7 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
               <article key={draft.id} className="rounded-xl border border-slate-200 dark:border-[#333] p-3">
                 <div className="font-medium text-sm">{draft.name}</div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">v{draft.manifest.version} · {draft.manifest.tools.length} tool(s) · Draft only</div>
+                <button onClick={() => void downloadPluginScaffold(draft.id, draft.name)} className="mt-2 text-xs text-blue-600 dark:text-blue-400 hover:underline">Download generated source bundle</button>
               </article>
             ))}
           </section>
