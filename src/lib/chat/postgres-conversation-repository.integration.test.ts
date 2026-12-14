@@ -20,16 +20,20 @@ test('Postgres conversations isolate owners across list, messages, rename, and d
   const ownerB = `chat-b-${randomUUID()}`;
   let conversationId: string | undefined;
   try {
-    const created = await repository.create(ownerA, 'Private test conversation');
+    const created = await repository.create(ownerA, 'Private test conversation', 'physics_quantum', 'critique_evidence');
     conversationId = created.id;
+    assert.equal(created.domain, 'physics_quantum');
+    assert.equal(created.mode, 'critique_evidence');
     assert.equal((await repository.list(ownerB)).length, 0);
     assert.equal(await repository.listMessages(ownerB, created.id), null);
     assert.equal(await repository.rename(ownerB, created.id, 'Stolen title'), null);
     assert.equal(await repository.remove(ownerB, created.id), false);
 
-    const message = await repository.addMessage(ownerA, created.id, 'user', 'Private test message');
+    const message = await repository.addMessage(ownerA, created.id, 'user', 'Private test message', 'physics_quantum', 'critique_evidence');
     assert.ok(message);
     assert.equal(message.content, 'Private test message');
+    assert.equal(message.domain, 'physics_quantum');
+    assert.equal(message.mode, 'critique_evidence');
     assert.equal(await repository.listMessages(ownerB, created.id), null);
     assert.equal((await repository.listMessages(ownerA, created.id))?.length, 1);
     assert.equal(await repository.remove(ownerA, created.id), true);
