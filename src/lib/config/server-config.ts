@@ -35,6 +35,9 @@ export interface ServerConfig {
   minReplicationsForDiscovery: number;
   sandboxMode: SandboxMode;
   institutionalAuthEnabled: boolean;
+  neonAuthRequired: boolean;
+  neonAuthIssuer?: string;
+  neonAuthJwksUrl?: string;
   institutionalIntrospectionUrl: string | undefined;
   institutionalClientId: string | undefined;
   institutionalClientSecret: string | undefined;
@@ -253,6 +256,30 @@ export function loadServerConfig(
     }
   }
 
+  const neonAuthRequired = env.GHOST_AUTH_REQUIRED?.trim().toLowerCase() === 'true';
+  const neonAuthIssuerRaw = env.GHOST_AUTH_ISSUER?.trim() || undefined;
+  const neonAuthJwksUrl = env.GHOST_AUTH_JWKS_URL?.trim() || undefined;
+  if ((neonAuthIssuerRaw || neonAuthJwksUrl) && !(neonAuthIssuerRaw && neonAuthJwksUrl)) {
+    throw new ConfigurationError('GHOST_AUTH_ISSUER and GHOST_AUTH_JWKS_URL must be configured together.');
+  }
+  if (neonAuthRequired && !(neonAuthIssuerRaw && neonAuthJwksUrl)) {
+    throw new ConfigurationError('GHOST_AUTH_REQUIRED=true requires GHOST_AUTH_ISSUER and GHOST_AUTH_JWKS_URL.');
+  }
+  let neonAuthIssuer: string | undefined;
+  if (neonAuthIssuerRaw && neonAuthJwksUrl) {
+    try {
+      const issuer = new URL(neonAuthIssuerRaw);
+      const jwks = new URL(neonAuthJwksUrl);
+      if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.pathname !== '/' || issuer.search || issuer.hash ||
+          jwks.protocol !== 'https:' || jwks.username || jwks.password || jwks.hash) {
+        throw new Error('invalid URL');
+      }
+      neonAuthIssuer = issuer.origin;
+    } catch {
+      throw new ConfigurationError('GHOST_AUTH_ISSUER must be an HTTPS origin and GHOST_AUTH_JWKS_URL must be a valid HTTPS URL.');
+    }
+  }
+
   return {
     nodeEnv,
     port,
@@ -269,6 +296,9 @@ export function loadServerConfig(
     minReplicationsForDiscovery,
     sandboxMode,
     institutionalAuthEnabled: authComplete,
+    neonAuthRequired,
+    neonAuthIssuer,
+    neonAuthJwksUrl,
     institutionalIntrospectionUrl: authValues.url,
     institutionalClientId: authValues.clientId,
     institutionalClientSecret: authValues.clientSecret,
