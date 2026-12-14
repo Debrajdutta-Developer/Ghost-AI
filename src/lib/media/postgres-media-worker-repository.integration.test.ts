@@ -51,10 +51,11 @@ test('PostgreSQL media worker dispatcher enforces leases, retries and concurrent
     }), true);
 
     const completed = await admin.query(
-      'SELECT status, output_object_key FROM public.ghost_media_jobs WHERE id = $1',
+      'SELECT status, output_object_key, expires_at FROM public.ghost_media_jobs WHERE id = $1',
       [concurrentJobId],
     );
     assert.equal(completed.rows[0].status, 'succeeded');
+    assert.ok(new Date(completed.rows[0].expires_at).getTime() > Date.now());
 
     const libraryJobId = await createJob('library');
     const libraryClaim = await worker.claimNext({
