@@ -15,15 +15,15 @@ export function buildPluginScaffold(manifest: PluginManifest): PluginScaffold {
   const tools = manifest.tools.map((tool) => {
     const properties = (tool.inputSchema.properties ?? {}) as Record<string,Record<string,unknown>>;
     const required = new Set((tool.inputSchema.required ?? []) as string[]);
-    const shape = Object.entries(properties).map(([key,value]) => '  ' + key + ': ' + zodType(String(value.type),value,!required.has(key))).join(',\\n');
-    return 'server.registerTool(' + JSON.stringify(tool.name) + ', {\\n' +
-      '  description: ' + JSON.stringify(tool.description) + ',\\n' +
-      '  inputSchema: { ' + shape + ' },\\n' +
-      '}, async (_input) => ({\\n' +
-      '  content: [{ type: "text", text: ' + JSON.stringify('TODO: implement ' + tool.name + ' with explicit authorization, validation, timeouts, and audit logging.') + ' }],\\n' +
-      '  isError: true,\\n' +
+    const shape = Object.entries(properties).map(([key,value]) => '  ' + key + ': ' + zodType(String(value.type),value,!required.has(key))).join(',\n');
+    return 'server.registerTool(' + JSON.stringify(tool.name) + ', {\n' +
+      '  description: ' + JSON.stringify(tool.description) + ',\n' +
+      '  inputSchema: { ' + shape + ' },\n' +
+      '}, async (_input) => ({\n' +
+      '  content: [{ type: "text", text: ' + JSON.stringify('TODO: implement ' + tool.name + ' with explicit authorization, validation, timeouts, and audit logging.') + ' }],\n' +
+      '  isError: true,\n' +
       '}));';
-  }).join('\\n\\n');
+  }).join('\n\n');
   const source = [
     "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';",
     "import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';",
@@ -35,7 +35,7 @@ export function buildPluginScaffold(manifest: PluginManifest): PluginScaffold {
     '',
     'const transport = new StdioServerTransport();',
     'await server.connect(transport);',
-  ].join('\\n');
+  ].join('\n');
   return {
     schemaVersion: 1,
     files: {
@@ -44,10 +44,10 @@ export function buildPluginScaffold(manifest: PluginManifest): PluginScaffold {
         scripts: { build: 'tsc -p tsconfig.json', start: 'node dist/index.js', test: 'node --test' },
         dependencies: { '@modelcontextprotocol/sdk': '^1.25.2', zod: '^4.0.0' },
         devDependencies: { '@types/node': '^22.0.0', typescript: '^5.8.0' },
-      },null,2) + '\\n',
-      'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, outDir: 'dist', rootDir: 'src', skipLibCheck: true }, include: ['src/**/*.ts'] },null,2) + '\\n',
+      },null,2) + '\n',
+      'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, outDir: 'dist', rootDir: 'src', skipLibCheck: true }, include: ['src/**/*.ts'] },null,2) + '\n',
       'src/index.ts': source,
-      'plugin.manifest.json': JSON.stringify(manifest,null,2) + '\\n',
+      'plugin.manifest.json': JSON.stringify(manifest,null,2) + '\n',
       'README.md': [
         '# ' + manifest.name, '', manifest.description, '',
         '## Safety status', '',
@@ -61,7 +61,7 @@ export function buildPluginScaffold(manifest: PluginManifest): PluginScaffold {
         'Install dependencies, then run npm run build.', '',
         '## Tools', '',
         ...manifest.tools.map((tool) => '- ' + tool.name + ' — ' + tool.description),
-      ].join('\\n') + '\\n',
+      ].join('\n') + '\n',
     },
   };
 }
