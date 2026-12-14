@@ -34,6 +34,9 @@ test('Postgres conversations isolate owners across list, messages, rename, and d
     assert.equal(message.content, 'Private test message');
     assert.equal(message.domain, 'physics_quantum');
     assert.equal(message.mode, 'critique_evidence');
+    const latestConversation = (await repository.list(ownerA))[0];
+    assert.equal(latestConversation.domain, 'physics_quantum');
+    assert.equal(latestConversation.mode, 'critique_evidence');
     assert.equal(await repository.listMessages(ownerB, created.id), null);
     assert.equal((await repository.listMessages(ownerA, created.id))?.length, 1);
     assert.equal(await repository.remove(ownerA, created.id), true);
