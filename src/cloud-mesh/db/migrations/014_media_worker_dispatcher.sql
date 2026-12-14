@@ -170,7 +170,7 @@ BEGIN
   END IF;
   RETURN false;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.ghost_media_fail_job(
   p_job_id uuid, p_worker_id text, p_error_code text, p_retryable boolean
