@@ -15,7 +15,7 @@ Status: approved target architecture; implementation is staged and is not yet pr
 1. React Creative Studio: Image, Video and Music modes share a consistent job experience.
 2. Express Media API: authentication, input validation, idempotency, job submission, status, cancellation and output authorization.
 3. Durable control plane: PostgreSQL is the source of truth for jobs, ownership, state transitions, attempts, model selection and output metadata.
-4. Queue/dispatcher: claims jobs using leases and bounded concurrency. PostgreSQL-backed claiming is the initial implementation; do not introduce Redis until measured throughput justifies it.
+4. Queue/dispatcher: claims jobs using leases and bounded concurrency. PostgreSQL-backed claiming is the initial implementation; do not introduce Redis until measured throughput justifies it. Migration 013 creates the owner-scoped durable job table; the application repository and privileged worker-claim path are still pending. Apply the migration explicitly with `npm run db:migrate:media-jobs` only after confirming the intended database.
 5. Python GPU workers: independent worker processes advertise capabilities (media type, model, VRAM class, supported formats). Workers fetch jobs through authenticated internal APIs, heartbeat leases, upload outputs and acknowledge completion.
 6. Model registry: versioned model IDs, runtime requirements, license evidence, allowed commercial use, input/output limits and benchmark records.
 7. Object storage: S3-compatible storage for temporary and permanent objects. PostgreSQL stores object keys and metadata, never large media blobs.
@@ -58,7 +58,7 @@ Free notebooks are useful for repeatable experiments and model comparisons, not 
 ## Staged implementation
 
 1. Define shared job contract and model registry metadata.
-2. Add durable PostgreSQL job repository, migrations, idempotency and lease-based claiming.
+2. Add durable PostgreSQL job repository, migrations, idempotency and lease-based claiming. Migration 013 now creates the owner-scoped job table and queue/lease indexes; run it explicitly with `npm run db:migrate:media-jobs` after reviewing the target database.
 3. Add authenticated dispatcher/worker protocol and a deterministic mock worker for CI.
 4. Add S3-compatible temporary and Library storage adapter.
 5. Move image generation onto the job pipeline; keep the existing Cloudflare adapter optional.
