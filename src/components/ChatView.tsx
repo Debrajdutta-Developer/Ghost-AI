@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, GraduationCap, Image as ImageIcon, Pencil, RotateCcw, Square } from 'lucide-react';
 import type { ChatMessage, Conversation } from '../features/chat/chat-service';
 import type { AIAttachment } from '../lib/ai/provider';
+import { getNeonBearerToken } from '../cloud-mesh/client/neon-auth-client';
 import { ChatComposer } from './ChatComposer';
 import { GhostMark } from './GhostMark';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -91,6 +92,79 @@ export function ChatView({
   const messages = conversation?.messages ?? [];
   const isEmpty = messages.length === 0;
   const convId = conversation?.id ?? null;
+  const [imageConfigured, setImageConfigured] = useState(false);
+  const [imageGenerating, setImageGenerating] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const [generatedImages, setGeneratedImages] = useState<Array<{ id: string; prompt: string; url: string; filename: string }>>([]);
+  const generatedImageUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await getNeonBearerToken();
+        const response = await fetch('/api/images/status', { headers: { 'x-ghost-session': token } });
+        if (!response.ok) throw new Error('status_unavailable');
+        const payload = await response.json() as { configured?: boolean };
+        if (!cancelled) setImageConfigured(Boolean(payload.configured));
+      } catch {
+        if (!cancelled) setImageConfigured(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => () => {
+    generatedImageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  const generateImage = async (prompt: string) => {
+    if (!imageConfigured || imageGenerating || !prompt.trim()) return;
+    setImageGenerating(true);
+    setImageError('');
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/images/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-ghost-session': token },
+        body: JSON.stringify({ prompt: prompt.trim(), steps: 4 }),
+      });
+      const payload = await response.json() as { error?: string; file?: { id: string; filename: string } };
+      if (!response.ok || !payload.file) {
+        const reason = payload.error === 'image_generation_not_configured'
+          ? 'Image generation is not configured on the server. Add the Cloudflare credentials and verify Library storage.'
+          : payload.error === 'library_quota_exceeded'
+            ? 'Your Library storage quota is full. Delete an old file before generating another image.'
+            : 'Image generation failed. The free provider quota may be exhausted, or the service may be temporarily unavailable.';
+        throw new Error(reason);
+      }
+      const imageResponse = await fetch('/api/library/' + payload.file.id + '/content', { headers: { 'x-ghost-session': token } });
+      if (!imageResponse.ok) throw new Error('The image was generated and saved, but its preview could not be loaded. Open Library to access it.');
+      const url = URL.createObjectURL(await imageResponse.blob());
+      generatedImageUrlsRef.current.push(url);
+      setGeneratedImages((current) => [...current, { id: payload.file!.id, prompt: prompt.trim(), url, filename: payload.file!.filename }]);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Image generation failed.');
+    } finally {
+      setImageGenerating(false);
+    }
+  };
+
+  const renderGeneratedImages = () => generatedImages.length > 0 ? (
+    <section className="space-y-4" aria-label="Generated images">
+      {generatedImages.map((image) => (
+        <article key={image.id} className="flex items-start gap-3 sm:gap-4 min-w-0">
+          <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center"><GhostMark className="w-4 h-4" /></div>
+          <div className="flex-1 min-w-0 space-y-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400">GHOST AI · Image generated · Saved to Library</p>
+            <img src={image.url} alt={'Generated image for: ' + image.prompt} className="max-w-full h-auto rounded-2xl border border-slate-200 dark:border-slate-800" />
+            <p className="text-xs text-slate-500 dark:text-slate-400 break-words">{image.prompt}</p>
+            <a href={image.url} download={image.filename} className="inline-flex min-h-9 items-center rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Download image</a>
+          </div>
+        </article>
+      ))}
+    </section>
+  ) : null;
 
   useEffect(() => {
     if (isEmpty) {
@@ -141,6 +215,9 @@ export function ChatView({
             onSend={(attachments) => onSendMessage(undefined, attachments)}
             onStop={onStopGeneration}
             isGenerating={isGenerating}
+            onGenerateImage={generateImage}
+            isGeneratingImage={imageGenerating}
+            imageConfigured={imageConfigured}
           />
         </div>
       </div>
@@ -209,6 +286,16 @@ export function ChatView({
             ),
           )}
 
+          {renderGeneratedImages()}
+          {imageError && <p role="alert" className="ml-11 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{imageError}</p>}
+
+          {imageGenerating && (
+            <div className="flex items-start gap-3 sm:gap-4" aria-live="polite" aria-busy="true">
+              <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center"><ImageIcon className="w-4 h-4 animate-pulse" /></div>
+              <div className="flex-1 min-w-0 space-y-2 pt-1"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Creating your image with FLUX.1 Schnell…</p><div className="h-2.5 max-w-md w-4/5 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse" /></div>
+            </div>
+          )}
+
           {isGenerating && (
             <div className="flex items-start gap-3 sm:gap-4" aria-live="polite" aria-busy="true">
               <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center">
@@ -247,6 +334,9 @@ export function ChatView({
           onSend={(attachments) => onSendMessage(undefined, attachments)}
           onStop={onStopGeneration}
           isGenerating={isGenerating}
+          onGenerateImage={generateImage}
+          isGeneratingImage={imageGenerating}
+          imageConfigured={imageConfigured}
         />
       </div>
     </div>
