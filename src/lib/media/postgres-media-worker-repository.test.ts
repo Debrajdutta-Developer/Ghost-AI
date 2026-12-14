@@ -22,7 +22,7 @@ test('claims only through the privileged database function with worker capabilit
   assert.equal(result, null);
   assert.match(pool.calls[0].sql, /ghost_media_requeue_expired_leases/);
   assert.match(pool.calls[1].sql, /ghost_media_claim_next/);
-  assert.deepEqual(pool.calls[1].values, ['gpu-worker-a', ['image'], ['flux.1-schnell'], 180]);
+  assert.deepEqual(pool.calls[1].values, ['gpu-worker-a', ['image'], ['flux.1-schnell'], 180, 1]);
 });
 
 test('rejects a worker with empty capabilities before database access', async () => {
