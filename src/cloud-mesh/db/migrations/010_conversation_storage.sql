@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS public.ghost_conversations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id text NOT NULL CHECK (length(owner_id) BETWEEN 1 AND 256),
   title text NOT NULL DEFAULT 'New chat' CHECK (length(title) BETWEEN 1 AND 200),
+  domain text NOT NULL DEFAULT 'computer_science_algorithms' CHECK (domain IN ('mathematics_theoretical','physics_quantum','chemistry_biology','ai_ml','computer_science_algorithms','robotics_engineering','cybersecurity_defense')),
+  mode text NOT NULL DEFAULT 'propose_hypothesis' CHECK (mode IN ('propose_hypothesis','critique_evidence','design_experiment')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -16,6 +18,8 @@ CREATE TABLE IF NOT EXISTS public.ghost_messages (
   owner_id text NOT NULL CHECK (length(owner_id) BETWEEN 1 AND 256),
   role text NOT NULL CHECK (role IN ('user', 'assistant')),
   content text NOT NULL CHECK (length(content) BETWEEN 1 AND 40000),
+  domain text NOT NULL DEFAULT 'computer_science_algorithms' CHECK (domain IN ('mathematics_theoretical','physics_quantum','chemistry_biology','ai_ml','computer_science_algorithms','robotics_engineering','cybersecurity_defense')),
+  mode text NOT NULL DEFAULT 'propose_hypothesis' CHECK (mode IN ('propose_hypothesis','critique_evidence','design_experiment')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ghost_messages_conversation_created_idx
