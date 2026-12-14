@@ -15,7 +15,7 @@ Status: approved target architecture; implementation is staged and is not yet pr
 1. React Creative Studio: Image, Video and Music modes share a consistent job experience.
 2. Express Media API: authentication, input validation, idempotency, job submission, status, cancellation and output authorization.
 3. Durable control plane: PostgreSQL is the source of truth for jobs, ownership, state transitions, attempts, model selection and output metadata.
-4. Queue/dispatcher: claims jobs using leases and bounded concurrency. PostgreSQL-backed claiming is the initial implementation; do not introduce Redis until measured throughput justifies it. Migration 013 creates the owner-scoped durable job table; the owner-scoped application repository now supports idempotent submission, owner-scoped reads and queued-job cancellation. The privileged worker-claim path is still pending. Apply the migration explicitly with `npm run db:migrate:media-jobs` only after confirming the intended database.
+4. Queue/dispatcher: claims jobs using leases and bounded concurrency. PostgreSQL-backed claiming is the initial implementation; do not introduce Redis until measured throughput justifies it. Migration 013 creates the owner-scoped durable job table and the owner-scoped application repository supports idempotent submission, reads and queued-job cancellation. Migration 014 adds capability-filtered `FOR UPDATE SKIP LOCKED` claiming, bounded leases, heartbeat, start, completion, retryable failure and stale-lease recovery. Worker functions are SECURITY INVOKER and require a separate NOLOGIN, non-BYPASSRLS `ghost_media_worker_runtime` group role with column-limited table grants and its own RLS policy. A separate worker login must be provisioned as a member of that role; never reuse the user-facing API database credential.
 5. Python GPU workers: independent worker processes advertise capabilities (media type, model, VRAM class, supported formats). Workers fetch jobs through authenticated internal APIs, heartbeat leases, upload outputs and acknowledge completion.
 6. Model registry: versioned model IDs, runtime requirements, license evidence, allowed commercial use, input/output limits and benchmark records.
 7. Object storage: S3-compatible storage for temporary and permanent objects. PostgreSQL stores object keys and metadata, never large media blobs.
@@ -58,8 +58,8 @@ Free notebooks are useful for repeatable experiments and model comparisons, not 
 ## Staged implementation
 
 1. Define shared job contract and model registry metadata.
-2. Add durable PostgreSQL job repository, migrations and idempotent submission. The owner-scoped repository is implemented with duplicate-key payload conflict detection, owner-scoped reads and queued-job cancellation. Privileged lease-based claiming is still pending. Migration 013 creates the owner-scoped job table and queue/lease indexes; run it explicitly with `npm run db:migrate:media-jobs` after reviewing the target database.
-3. Add authenticated dispatcher/worker protocol and a deterministic mock worker for CI.
+2. Add durable PostgreSQL job repository, migrations and idempotent submission. Migration 013 creates the owner-scoped job table; migration 014 adds worker claim/lease/heartbeat/retry/recovery functions. Apply migrations only after pre-provisioning and reviewing the dedicated worker role and intended database.
+3. Add authenticated dispatcher/worker protocol and a deterministic mock worker for CI. The database repository contract exists; the HTTP worker authentication protocol and worker process remain pending.
 4. Add S3-compatible temporary and Library storage adapter.
 5. Move image generation onto the job pipeline; keep the existing Cloudflare adapter optional.
 6. Add music worker after license and quality review.
