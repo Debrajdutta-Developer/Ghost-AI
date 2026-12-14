@@ -93,6 +93,7 @@ export function ChatView({
   const isEmpty = messages.length === 0;
   const convId = conversation?.id ?? null;
   const [imageConfigured, setImageConfigured] = useState(false);
+  const [mediaImageModelId, setMediaImageModelId] = useState<string | null>(null);
   const [imageGenerating, setImageGenerating] = useState(false);
   const [imageError, setImageError] = useState('');
   const [generatedImages, setGeneratedImages] = useState<Array<{ id: string; prompt: string; url: string; filename: string }>>([]);
@@ -105,12 +106,27 @@ export function ChatView({
     void (async () => {
       try {
         const token = await getNeonBearerToken();
-        const response = await fetch('/api/images/status', { headers: { 'x-ghost-session': token } });
-        if (!response.ok) throw new Error('status_unavailable');
-        const payload = await response.json() as { configured?: boolean };
-        if (!cancelled) setImageConfigured(Boolean(payload.configured));
+        const headers = { 'x-ghost-session': token };
+        const [imageResponse, mediaResponse] = await Promise.all([
+          fetch('/api/images/status', { headers }),
+          fetch('/api/media/models', { headers }),
+        ]);
+        const imagePayload = imageResponse.ok
+          ? await imageResponse.json() as { configured?: boolean }
+          : {};
+        const mediaPayload = mediaResponse.ok
+          ? await mediaResponse.json() as { models?: Array<{ id: string; mediaType: string }> }
+          : {};
+        const imageModel = mediaPayload.models?.find((model) => model.mediaType === 'image');
+        if (!cancelled) {
+          setMediaImageModelId(imageModel?.id ?? null);
+          setImageConfigured(Boolean(imagePayload.configured || imageModel));
+        }
       } catch {
-        if (!cancelled) setImageConfigured(false);
+        if (!cancelled) {
+          setMediaImageModelId(null);
+          setImageConfigured(false);
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -132,18 +148,66 @@ export function ChatView({
     setImageError('');
     try {
       const token = await getNeonBearerToken();
+      const headers = { 'Content-Type': 'application/json', 'x-ghost-session': token };
+
+      if (mediaImageModelId) {
+        const queued = await fetch('/api/media/jobs', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            mediaType: 'image',
+            prompt: prompt.trim(),
+            modelId: mediaImageModelId,
+            idempotencyKey: crypto.randomUUID(),
+            retention: 'library',
+            options: { width: 1024, height: 1024 },
+          }),
+        });
+        const queuedPayload = await queued.json() as { error?: string; job?: { id: string } };
+        if (queued.ok && queuedPayload.job) {
+          let completed: { downloadUrl?: string; job?: { status?: string; errorCode?: string } } | null = null;
+          for (let attempt = 0; attempt < 120; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 2000));
+            const statusResponse = await fetch('/api/media/jobs/' + queuedPayload.job.id, {
+              headers: { 'x-ghost-session': token },
+            });
+            if (!statusResponse.ok) throw new Error('The media job was accepted, but its status could not be checked.');
+            const statusPayload = await statusResponse.json() as { downloadUrl?: string; job?: { status?: string; errorCode?: string } };
+            if (statusPayload.job?.status === 'succeeded' && statusPayload.downloadUrl) {
+              completed = statusPayload;
+              break;
+            }
+            if (statusPayload.job?.status === 'failed' || statusPayload.job?.status === 'cancelled' || statusPayload.job?.status === 'expired') {
+              throw new Error('Image generation failed: ' + (statusPayload.job.errorCode || statusPayload.job.status));
+            }
+          }
+          if (!completed?.downloadUrl) throw new Error('The image is still queued or generating. Check the Media Library shortly.');
+          if (currentConversationIdRef.current !== convId) return;
+          setGeneratedImages((current) => [...current, {
+            id: queuedPayload.job!.id,
+            prompt: prompt.trim(),
+            url: completed!.downloadUrl!,
+            filename: 'ghost-ai-' + queuedPayload.job!.id + '.jpg',
+          }]);
+          return;
+        }
+        if (queued.status !== 503 && queued.status !== 404) {
+          throw new Error(queuedPayload.error || 'Media job submission failed.');
+        }
+      }
+
       const response = await fetch('/api/images/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-ghost-session': token },
+        headers,
         body: JSON.stringify({ prompt: prompt.trim(), steps: 4 }),
       });
       const payload = await response.json() as { error?: string; file?: { id: string; filename: string } };
       if (!response.ok || !payload.file) {
         const reason = payload.error === 'image_generation_not_configured'
-          ? 'Image generation is not configured on the server. Add the Cloudflare credentials and verify Library storage.'
+          ? 'Image generation is not configured on the server. Configure a reviewed model, worker and object storage.'
           : payload.error === 'library_quota_exceeded'
             ? 'Your Library storage quota is full. Delete an old file before generating another image.'
-            : 'Image generation failed. The free provider quota may be exhausted, or the service may be temporarily unavailable.';
+            : 'Image generation failed. The provider may be unavailable or its quota may be exhausted.';
         throw new Error(reason);
       }
       const imageResponse = await fetch('/api/library/' + payload.file.id + '/content', { headers: { 'x-ghost-session': token } });
