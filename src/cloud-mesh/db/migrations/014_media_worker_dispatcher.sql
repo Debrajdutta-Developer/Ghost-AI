@@ -6,7 +6,8 @@ CREATE OR REPLACE FUNCTION public.ghost_media_claim_next(
   p_worker_id text,
   p_media_types text[],
   p_model_ids text[],
-  p_lease_seconds integer DEFAULT 180
+  p_lease_seconds integer DEFAULT 180,
+  p_max_concurrent integer DEFAULT 1
 )
 RETURNS SETOF public.ghost_media_jobs
 LANGUAGE plpgsql
@@ -20,6 +21,7 @@ BEGIN
      OR COALESCE(cardinality(p_media_types), 0) = 0
      OR COALESCE(cardinality(p_model_ids), 0) = 0
      OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 900
+     OR p_max_concurrent IS NULL OR p_max_concurrent NOT BETWEEN 1 AND 8
      OR EXISTS (SELECT 1 FROM unnest(p_media_types) AS x WHERE x NOT IN ('image','video','music'))
      OR EXISTS (SELECT 1 FROM unnest(p_model_ids) AS x WHERE length(x) NOT BETWEEN 2 AND 128) THEN
     RAISE EXCEPTION 'invalid_media_worker_claim';
@@ -31,6 +33,9 @@ BEGIN
     AND j.attempt < j.max_attempts
     AND j.media_type = ANY(p_media_types)
     AND j.model_id = ANY(p_model_ids)
+    AND (SELECT count(*) FROM public.ghost_media_jobs AS active
+         WHERE active.worker_id = p_worker_id AND active.status IN ('claimed','running')
+           AND active.lease_expires_at > now()) < p_max_concurrent
   ORDER BY j.created_at ASC
   LIMIT 1
   FOR UPDATE SKIP LOCKED;
@@ -179,7 +184,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.ghost_media_claim_next(text,text[],text[],integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ghost_media_claim_next(text,text[],text[],integer,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ghost_media_start_job(uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ghost_media_heartbeat(uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigint) FROM PUBLIC;
