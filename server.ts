@@ -44,6 +44,7 @@ import { createWebSearchRouter, type SearchResult } from './src/lib/ai/web-searc
 import { createLiveDataRouter } from './src/lib/ai/live-data-router.ts';
 import { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';
 import { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
+import { validateAttachment } from './src/lib/security/attachment-validation.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -420,29 +421,17 @@ export function createApiApp(
     const normalizedAttachments = [] as Array<{ name: string; mimeType: string; size: number; data: string }>;
     let totalAttachmentBytes = 0;
     for (const item of attachments) {
-      if (!item || typeof item !== 'object') {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
         res.status(400).json({ error: 'Invalid attachment metadata.' });
         return;
       }
-      const name = typeof item.name === 'string' ? item.name.trim().slice(0, 160) : '';
-      const mimeType = typeof item.mimeType === 'string' ? item.mimeType.trim().toLowerCase() : '';
-      const data = typeof item.data === 'string' ? item.data : '';
-      const size = typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : 0;
-      const maxEncodedLength = Math.ceil((8 * 1024 * 1024 * 4) / 3) + 16;
-      if (!name || !mimeType || !data || data.length > maxEncodedLength || size <= 0 || size > 8 * 1024 * 1024) {
-        res.status(400).json({ error: 'Each attachment must be a valid file up to 8 MB.' });
+      const validated = validateAttachment(item as Record<string, unknown>, totalAttachmentBytes);
+      if (!validated.ok) {
+        res.status(400).json({ error: validated.error });
         return;
       }
-      if (!/^(image|video|audio|text)\/|^application\/(pdf|json|zip|x-zip-compressed|octet-stream|msword|vnd\.)/.test(mimeType)) {
-        res.status(400).json({ error: `Unsupported attachment type: ${mimeType}` });
-        return;
-      }
-      totalAttachmentBytes += size;
-      if (totalAttachmentBytes > 16 * 1024 * 1024) {
-        res.status(400).json({ error: 'Combined attachment size must not exceed 16 MB.' });
-        return;
-      }
-      normalizedAttachments.push({ name, mimeType, size, data });
+      totalAttachmentBytes += validated.bytes;
+      normalizedAttachments.push(validated.attachment);
     }
 
     try {
