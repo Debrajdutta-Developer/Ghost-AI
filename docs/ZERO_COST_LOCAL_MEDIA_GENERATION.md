@@ -38,16 +38,14 @@ The active trial is now a separate Colab notebook:
 
 ### Dependency conflict remediation
 
-The earlier Colab attempt reported that preinstalled `gradio` / `gradio-client` expected `huggingface-hub >=1.16,<3`, while the old pilot dependency set left `huggingface-hub 0.36.2` installed. This was a resolver conflict warning, not proof that image inference had started.
+The saved successful Colab run used the dependency ranges currently present in the notebook:
+- `huggingface-hub >=0.25,<1` (resolved to `0.36.2`)
+- `diffusers >=0.30.0,<1` (resolved to `0.39.0`)
+- `transformers >=4.45.0,<5` (resolved to `4.57.6`)
+- `accelerate >=1.1,<2` (resolved to `1.16.0`)
+- `safetensors >=0.4,<1` (resolved to `0.8.0`)
 
-The Colab notebook uses a matched modern stack with explicit compatible ranges:
-- `huggingface-hub >=1.16,<2`
-- `diffusers ==0.43.0`
-- `transformers ==5.27.1`
-- `accelerate >=1.1,<2`
-- `safetensors >=0.8,<1`
-
-It deliberately does not downgrade Hugging Face Hub to 0.36.x and does not uninstall Colab's Gradio packages. If pip still reports a conflict, stop and capture the full install output rather than repeatedly upgrading/downgrading packages. The notebook records the installed versions for diagnosis.
+The saved output confirms that Diffusers imported, CUDA remained available, the model loaded, and image generation completed with this package set. However, Colab's preinstalled `gradio` / `gradio-client` packages declare a newer Hugging Face Hub requirement (`>=1.16,<3`), so pip may report a resolver conflict. This pilot does not use Gradio; the successful image run does **not** prove that the entire preinstalled Colab environment is dependency-clean. Do not describe these versions as a fully compatible Gradio stack. If a future GHOST AI UI needs Gradio, resolve and test that environment separately rather than changing package versions blindly.
 
 Official references:
 - Colab FAQ and resource limits: https://research.google.com/colaboratory/faq.html
@@ -127,4 +125,24 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 
 ## Current status
 
-Pilot code is committed, but inference remains unverified: Kaggle previously stopped because no GPU was attached, and the current Colab dependency/GPU check has not yet completed. No model weights have been confirmed downloaded and no new media-generation engine is live. The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
+### Colab image pilot — successful manual run
+
+The saved execution output in `notebooks/colab_image_generation_pilot.ipynb` records a completed one-image inference run:
+- GPU: NVIDIA Tesla T4; reported VRAM: 14.56 GiB; CUDA available before and after dependency installation.
+- Runtime: Python 3.13.18; PyTorch 2.14.1+cu130.
+- Model: `segmind/tiny-sd`; model load completed.
+- Output: 512 × 512 RGB PNG; saved as `ghost_ai_pilot.png`.
+- Generation: 20 inference steps; reported generation time: 4.91 seconds.
+- Seed: `20261214`.
+- Inference API token: not used; public model weights were downloaded from Hugging Face.
+- The notebook code creates `run_manifest.json` and packages it with the PNG in `notebooks/ghost_ai_pilot.zip`.
+
+These values are taken from the notebook's saved cell outputs and source. The ZIP archive has been committed, but its PNG and JSON contents have not yet been independently extracted and inspected here. The recorded result is a successful manual experiment, not a repeatability benchmark.
+
+### Remaining state
+
+- Kaggle pilot remains unverified because the earlier session had no GPU attached.
+- The Colab run has a known package-resolver mismatch with preinstalled Gradio requirements; Diffusers inference nevertheless completed in the saved run. See the dependency notes above.
+- No persistent inference API, production GPU service, background worker, or Render integration is live.
+- The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
+- The Colab notebook is a user-operated experiment only; provider limits and availability apply.
