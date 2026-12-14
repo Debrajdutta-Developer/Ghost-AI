@@ -28,7 +28,8 @@
     "db:migrate:library": "tsx scripts/migrate-library.ts",
     "db:migrate:workspace": "npm run db:migrate:plugin-drafts && npm run db:migrate:library && npm run db:migrate:scheduled-tasks && npm run db:migrate:plugin-scaffolds",
     "db:migrate:scheduled-tasks": "tsx scripts/migrate-scheduled-tasks.ts",
-    "db:migrate:plugin-scaffolds": "tsx scripts/migrate-plugin-scaffolds.ts"
+    "db:migrate:plugin-scaffolds": "tsx scripts/migrate-plugin-scaffolds.ts",
+    "db:migrate:media-jobs": "tsx scripts/migrate-media-jobs.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
