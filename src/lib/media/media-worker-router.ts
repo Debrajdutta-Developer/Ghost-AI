@@ -46,7 +46,7 @@ export function createMediaWorkerRouter(options: {
 }) {
   const router = Router();
   const authenticate = (req: Request, res: Response, next: NextFunction) => {
-    const match = (req.header('authorization') ?? '').match(/^Bearer ([^\\s]+)$/i);
+    const match = (req.header('authorization') ?? '').match(/^Bearer ([^\s]+)$/i);
     const worker = match ? options.workers.find((item) => safeTokenEqual(match[1], item.token)) : undefined;
     if (!worker) { res.status(401).json({ error: 'worker_unauthorized' }); return; }
     if (!options.repository) { res.status(503).json({ error: 'media_dispatcher_unavailable' }); return; }
