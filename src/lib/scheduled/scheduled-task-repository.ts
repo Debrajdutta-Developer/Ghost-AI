@@ -5,7 +5,7 @@ export type ScheduleInterval = 0 | 3600 | 86400 | 604800;
 export interface ScheduledTask {
   id: string;
   prompt: string;
-  intervalSeconds: ScheduleInterval;
+  intervalSeconds: ScheduleInterval | null;
   nextRunAt: string;
   status: 'scheduled' | 'running' | 'completed' | 'failed' | 'cancelled';
   createdAt: string;
@@ -104,7 +104,7 @@ export class PostgresScheduledTaskRepository implements ScheduledTaskRepository 
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.ghost_scheduler', 'true', true)");
       await client.query("INSERT INTO public.ghost_scheduled_task_runs(task_id,owner_id,status,result) VALUES($1,$2,'succeeded',$3::jsonb)",[task.id,task.ownerId,JSON.stringify(result)]);
-      await client.query("UPDATE public.ghost_scheduled_tasks SET status=CASE WHEN interval_seconds IS NULL THEN 'completed' ELSE 'scheduled' END, next_run_at=CASE WHEN interval_seconds IS NULL THEN next_run_at ELSE GREATEST(next_run_at + make_interval(secs => interval_seconds), now() + interval '10 seconds') END, last_run_at=now(), lease_until=NULL, attempts=0, updated_at=now() WHERE id=$1 AND owner_id=$2",[task.id,task.ownerId]);
+      await client.query("UPDATE public.ghost_scheduled_tasks SET status=CASE WHEN interval_seconds IS NULL THEN 'completed' ELSE 'scheduled' END, next_run_at=CASE WHEN interval_seconds IS NULL THEN next_run_at ELSE now() + make_interval(secs => interval_seconds) END, last_run_at=now(), lease_until=NULL, attempts=0, updated_at=now() WHERE id=$1 AND owner_id=$2",[task.id,task.ownerId]);
       await client.query('COMMIT');
     } catch(error) { await client.query('ROLLBACK').catch(()=>undefined); throw error; }
     finally { client.release(); }
@@ -115,7 +115,7 @@ export class PostgresScheduledTaskRepository implements ScheduledTaskRepository 
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.ghost_scheduler', 'true', true)");
       await client.query("INSERT INTO public.ghost_scheduled_task_runs(task_id,owner_id,status,error_code) VALUES($1,$2,'failed',$3)",[task.id,task.ownerId,errorCode.slice(0,80)]);
-      await client.query("UPDATE public.ghost_scheduled_tasks SET status=CASE WHEN attempts >= 5 AND interval_seconds IS NULL THEN 'failed' ELSE 'scheduled' END, next_run_at=CASE WHEN interval_seconds IS NOT NULL THEN GREATEST(next_run_at + make_interval(secs => interval_seconds),now()+interval '10 seconds') ELSE now()+make_interval(secs => LEAST(3600, 30 * (2 ^ LEAST(attempts,6))::int)) END, lease_until=NULL, updated_at=now() WHERE id=$1 AND owner_id=$2",[task.id,task.ownerId]);
+      await client.query("UPDATE public.ghost_scheduled_tasks SET status=CASE WHEN attempts >= 5 AND interval_seconds IS NULL THEN 'failed' ELSE 'scheduled' END, next_run_at=CASE WHEN interval_seconds IS NOT NULL THEN now() + make_interval(secs => interval_seconds) ELSE now()+make_interval(secs => LEAST(3600, 30 * (2 ^ LEAST(attempts,6))::int)) END, lease_until=NULL, updated_at=now() WHERE id=$1 AND owner_id=$2",[task.id,task.ownerId]);
       await client.query('COMMIT');
     } catch(error) { await client.query('ROLLBACK').catch(()=>undefined); throw error; }
     finally { client.release(); }
