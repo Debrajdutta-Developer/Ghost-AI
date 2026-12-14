@@ -41,6 +41,7 @@ export interface FreeModelClientLike {
           model: string;
           messages: Array<{ role: 'system' | 'user'; content: string | Array<{ type: 'text' | 'image_url'; text?: string; image_url?: { url: string } }> }>;
           response_format?: { type: 'json_object' };
+          stream?: boolean;
         },
         options?: { signal?: AbortSignal },
       ): Promise<{
@@ -256,6 +257,125 @@ export class FreeModelProvider implements AIProvider {
       );
       return parseEvidenceAssessment(extractMessageText(completion.choices?.[0]?.message?.content));
     } catch (error) {
+      throw mapProviderError(error);
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', abortFromCaller);
+    }
+  }
+
+  /**
+   * Streams the primary model's actual OpenAI-compatible response.
+   * Advanced tier is intentionally excluded because it requires an independent
+   * reviewer pass; callers should use analyzeResearch for that workflow.
+   */
+  public async streamResearch(
+    request: AIResearchRequest,
+    onDelta: (delta: string) => void,
+    options: AIRequestOptions = {},
+  ): Promise<AIResearchResponse> {
+    assertDefensiveResearchIntent({
+      domain: request.domain,
+      text: `${request.taskQuestion}\n${request.contextSummary}`,
+      cybersecurityAuthorizationRef:
+        request.domain === 'cybersecurity_defense' ? 'SERVER-VERIFIED-SCOPE' : undefined,
+    });
+    if (request.modelTier === 'advanced') {
+      throw new AIProviderError(
+        'UPSTREAM_ERROR',
+        501,
+        'Advanced generation uses an independent review pass and is not available through streaming yet.',
+      );
+    }
+    const apiKey = this.config.freeModelDefaultApiKey;
+    const model = this.config.aiModel;
+    if (!apiKey || !model) {
+      throw new AIProviderError('CONFIG_ERROR', 503, 'FreeModel streaming is not configured.');
+    }
+    const client = this.clientFactory({
+      apiKey,
+      baseURL: this.config.freeModelBaseUrl,
+      timeout: this.config.aiTimeoutMs,
+    });
+    const controller = new AbortController();
+    const abortFromCaller = () => controller.abort();
+    options.signal?.addEventListener('abort', abortFromCaller, { once: true });
+    const timer = setTimeout(() => controller.abort(), this.config.aiTimeoutMs);
+    let rawText = '';
+    try {
+      const keyFingerprint = createHash('sha256').update(apiKey).digest('hex');
+      await this.ensureModelAvailable(client, model, controller.signal, keyFingerprint);
+      const completion = await client.chat.completions.create({
+        model,
+        stream: true,
+        messages: [
+          { role: 'system', content: SCIENTIFIC_SYSTEM_INSTRUCTION },
+          request.attachments?.length
+            ? {
+                role: 'user',
+                content: [
+                  { type: 'text', text: buildResearchPrompt(request) },
+                  ...request.attachments.map((attachment) => {
+                    if (!attachment.mimeType.startsWith('image/')) {
+                      throw new AIProviderError(
+                        'UPSTREAM_ERROR',
+                        415,
+                        'The configured FreeModel provider currently accepts image attachments only.',
+                      );
+                    }
+                    return {
+                      type: 'image_url' as const,
+                      image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` },
+                    };
+                  }),
+                ],
+              }
+            : { role: 'user', content: buildResearchPrompt(request) },
+        ],
+        response_format: { type: 'json_object' },
+      }, { signal: controller.signal }) as unknown as AsyncIterable<{
+        choices?: Array<{ delta?: { content?: string | Array<{ text?: string }> | null } }>;
+      }>;
+      for await (const chunk of completion) {
+        if (controller.signal.aborted) {
+          throw new AIProviderError('TIMEOUT', 504, 'FreeModel streaming request was cancelled or timed out.');
+        }
+        const content = chunk.choices?.[0]?.delta?.content;
+        const delta = typeof content === 'string'
+          ? content
+          : Array.isArray(content)
+            ? content.map((part) => typeof part.text === 'string' ? part.text : '').join('')
+            : '';
+        if (delta) {
+          rawText += delta;
+          onDelta(delta);
+        }
+      }
+      if (!rawText.trim()) {
+        throw new AIProviderError('UPSTREAM_ERROR', 502, 'FreeModel returned an empty streaming response.');
+      }
+      const parsed = parseStructuredAnalysis(rawText);
+      return {
+        provider: this.providerName,
+        model,
+        epistemicLabel: EPISTEMIC_LABEL_BY_MODE[request.mode],
+        summary: parsed.summary,
+        proposedStatements: parsed.proposedStatements,
+        falsificationCriteria: parsed.falsificationCriteria,
+        identifiedLimitations: parsed.identifiedLimitations,
+        researchPlan: parsed.researchPlan,
+        evidenceGaps: parsed.evidenceGaps,
+        counterarguments: parsed.counterarguments,
+        generatedAt: new Date().toISOString(),
+        responseKind: request.intent === 'GENERAL_CONVERSATION' || request.intent === 'QUESTION' || request.intent === 'CODING'
+          ? 'conversation'
+          : 'research',
+        intent: request.intent,
+      };
+    } catch (error) {
+      if (controller.signal.aborted && !(error instanceof AIProviderError)) {
+        throw new AIProviderError('TIMEOUT', 504, 'FreeModel streaming request was cancelled or timed out.');
+      }
       throw mapProviderError(error);
     } finally {
       clearTimeout(timer);

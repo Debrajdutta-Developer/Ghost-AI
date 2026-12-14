@@ -154,11 +154,19 @@ export interface AIEvidenceAssessmentResponse {
   explanation: string;
 }
 
+export type AIStreamDeltaHandler = (delta: string) => void;
+
 export interface AIProvider {
   readonly providerName: string;
   getStatus(): Promise<AIProviderStatus>;
   analyzeResearch(
     request: AIResearchRequest,
+    options?: AIRequestOptions,
+  ): Promise<AIResearchResponse>;
+  /** Optional true upstream token stream. Deltas are raw provider text; callers must parse/validate the completed response. */
+  streamResearch?(
+    request: AIResearchRequest,
+    onDelta: AIStreamDeltaHandler,
     options?: AIRequestOptions,
   ): Promise<AIResearchResponse>;
   /** Optional, separately invoked evidence assessment; never treated as proof. */

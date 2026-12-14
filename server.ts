@@ -203,6 +203,109 @@ export function createApiApp(
     }
   });
 
+  // True provider streaming is deliberately limited to ordinary conversation.
+  // Research requests continue through /analyze so retrieval, citation checks,
+  // semantic review, and source persistence are never silently skipped.
+  app.post('/api/ai/stream', analyzeLimiter, async (req, res) => {
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const taskQuestion = typeof body.taskQuestion === 'string' ? body.taskQuestion.trim() : '';
+    const domain = typeof body.domain === 'string' ? body.domain.trim() as ResearchDomain : undefined;
+    const mode = typeof body.mode === 'string' ? body.mode.trim() as ResearchAnalysisMode : undefined;
+    const contextSummary = typeof body.contextSummary === 'string' ? body.contextSummary.trim() : '';
+    if (!taskQuestion || taskQuestion.length > 2000 || contextSummary.length > 4000 ||
+      !domain || !mode || !ALLOWED_DOMAINS.has(domain) || !ALLOWED_MODES.has(mode) ||
+      body.attachments !== undefined && (!Array.isArray(body.attachments) || body.attachments.length > 0)) {
+      res.status(400).json({ error: 'Invalid streaming request. Streaming currently accepts text-only conversation requests.' });
+      return;
+    }
+    const intent = classifyIntent(taskQuestion);
+    if (intent === 'GREETING') {
+      const greeting: AIResearchResponse = {
+        provider: 'ghost-ai',
+        model: 'intent-router',
+        epistemicLabel: 'HYPOTHESIS_PROPOSAL',
+        summary: 'Hello! I’m GHOST AI. What would you like to explore today?',
+        proposedStatements: [],
+        falsificationCriteria: '',
+        identifiedLimitations: [],
+        generatedAt: new Date().toISOString(),
+        responseKind: 'conversation',
+        intent,
+      };
+      res.json(greeting);
+      return;
+    }
+    if (intent !== 'GENERAL_CONVERSATION') {
+      res.status(409).json({ error: 'This request requires the full research pipeline; retry through the standard analysis route.', code: 'STREAM_NOT_SUPPORTED_FOR_RESEARCH' });
+      return;
+    }
+    const orchestration = orchestrateTask({
+      input: taskQuestion,
+      intent,
+      domain,
+    });
+    if (!orchestration.allowed || orchestration.capability === 'defensive_cybersecurity') {
+      res.status(403).json({ error: 'This capability is restricted and is not enabled for this session.' });
+      return;
+    }
+    const modelRoute = routeModel(taskQuestion, intent);
+    if (modelRoute.tier === 'advanced' || !aiProvider.streamResearch) {
+      res.status(409).json({ error: 'Streaming is not available for this model route; retry through standard analysis.', code: 'STREAM_NOT_AVAILABLE' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    req.on('aborted', abort);
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    res.status(200);
+    res.set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+    const send = (event: string, data: unknown) => {
+      if (!res.writableEnded && !controller.signal.aborted) {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
+    };
+    send('start', { provider: aiProvider.providerName });
+    try {
+      const result = await aiProvider.streamResearch({
+        taskQuestion,
+        domain,
+        mode,
+        contextSummary,
+        intent,
+        persona: orchestration.persona,
+        modelTier: modelRoute.tier,
+      }, (delta) => send('delta', { delta }), { signal: controller.signal });
+      send('completed', result);
+      if (!res.writableEnded) res.end();
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        if (error instanceof SecurityPolicyError) {
+          send('error', { error: 'This request is restricted by the security policy.' });
+        } else if (error instanceof AIProviderError) {
+          send('error', { error: error.publicMessage, code: error.code });
+        } else {
+          send('error', { error: 'AI streaming failed due to an upstream provider error.' });
+        }
+        if (!res.writableEnded) res.end();
+      }
+    } finally {
+      req.off('aborted', abort);
+    }
+  });
+
   app.post('/api/ai/analyze', async (req, res) => {
     const body = req.body as Record<string, unknown> | null;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {

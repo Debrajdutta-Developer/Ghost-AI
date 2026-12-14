@@ -30,6 +30,81 @@ export class HttpAIProvider implements AIProvider {
     return (await res.json()) as AIProviderStatus;
   }
 
+  public async streamResearch(
+    request: AIResearchRequest,
+    onDelta: (delta: string) => void,
+    options?: AIRequestOptions,
+  ): Promise<AIResearchResponse> {
+    // The current SSE contract is text-only; preserve attachment analysis through
+    // the established endpoint instead of returning a misleading client error.
+    if (request.attachments?.length) {
+      return this.analyzeResearch(request, options);
+    }
+    const res = await fetch(`${this.apiBaseUrl}/ai/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+      body: JSON.stringify(request),
+      signal: options?.signal,
+    });
+
+    // Research, advanced-tier, and unsupported requests must use the complete
+    // existing pipeline rather than losing retrieval or independent review.
+    if (res.status === 409) {
+      return this.analyzeResearch(request, options);
+    }
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({})) as { error?: string };
+      throw new Error(payload.error || `AI streaming request failed (HTTP ${res.status}).`);
+    }
+    if (res.headers.get('content-type')?.includes('application/json')) {
+      return await res.json() as AIResearchResponse;
+    }
+    if (!res.body) {
+      throw new Error('The server did not provide a readable streaming response.');
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let completed: AIResearchResponse | undefined;
+    let streamError: string | undefined;
+    const consumeFrame = (frame: string) => {
+      let event = 'message';
+      const dataLines: string[] = [];
+      for (const line of frame.split(/\r?\n/)) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let payload: unknown;
+      try { payload = JSON.parse(dataLines.join('\n')); } catch { return; }
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as Record<string, unknown>;
+      if (event === 'delta' && typeof item.delta === 'string') onDelta(item.delta);
+      if (event === 'completed') completed = payload as AIResearchResponse;
+      if (event === 'error') streamError = typeof item.error === 'string' ? item.error : 'AI streaming failed.';
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        let boundary = buffer.indexOf('\n\n');
+        while (boundary >= 0) {
+          consumeFrame(buffer.slice(0, boundary));
+          buffer = buffer.slice(boundary + 2);
+          boundary = buffer.indexOf('\n\n');
+        }
+        if (done) break;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    if (streamError) throw new Error(streamError);
+    if (!completed) throw new Error('The AI stream ended before a completed response was received.');
+    return completed;
+  }
+
   public async analyzeResearch(
     request: AIResearchRequest,
     options?: AIRequestOptions,
