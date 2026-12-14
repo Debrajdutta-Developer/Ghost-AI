@@ -108,19 +108,6 @@ export function ProviderConnectionsPanel() {
     } finally { setBusy(false); }
   }
 
-  async function handleSignOut() {
-    if (!neonAuthClient) return;
-    setBusy(true); setError(null); setNotice(null);
-    try {
-      const result = await neonAuthClient.signOut();
-      if (result.error) throw new Error(result.error.message);
-      setSignedInEmail(null); setProviders([]);
-      setNotice('Signed out.');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Sign-out failed.');
-    } finally { setBusy(false); }
-  }
-
   async function connect(provider: ApiTokenProviderId, event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(null); setNotice(null);
     try {
