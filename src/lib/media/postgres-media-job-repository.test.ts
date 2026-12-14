@@ -115,3 +115,17 @@ test('cancels queued, claimed or running jobs and revokes the active lease', asy
   const repository = new PostgresMediaJobRepository(pool as never);
   assert.equal(await repository.cancel('owner-1', 'job-1'), true);
 });
+
+test('enforces a bounded active-job queue without a daily generation quota', async () => {
+  const { pool } = makePool((sql) => {
+    if (sql === 'BEGIN' || sql === 'COMMIT') return { rows: [], rowCount: 0 };
+    if (sql.includes("set_config('app.ghost_user_id'")) return { rows: [], rowCount: 1 };
+    if (sql.includes('INSERT INTO public.ghost_media_jobs')) return { rows: [row], rowCount: 1 };
+    if (sql.includes('active_count')) return { rows: [{ active_count: 6 }], rowCount: 1 };
+    return { rows: [], rowCount: 0 };
+  });
+  await assert.rejects(
+    () => new PostgresMediaJobRepository(pool).submit('user-1', request),
+    /media_user_queue_limit/,
+  );
+});
