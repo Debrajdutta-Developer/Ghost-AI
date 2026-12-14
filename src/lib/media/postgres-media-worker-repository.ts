@@ -55,6 +55,7 @@ export class PostgresMediaWorkerRepository implements MediaWorkerRepository {
     if (!input.workerId || input.mediaTypes.length === 0 || input.modelIds.length === 0) {
       throw new Error('invalid_media_worker_capability');
     }
+    await this.requeueExpiredLeases();
     const result = await this.pool.query<WorkerJobRow>(
       'SELECT * FROM public.ghost_media_claim_next($1,$2::text[],$3::text[],$4)',
       [input.workerId, [...input.mediaTypes], [...input.modelIds], input.leaseSeconds ?? 180],
