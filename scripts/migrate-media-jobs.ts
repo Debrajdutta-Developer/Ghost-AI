@@ -8,11 +8,14 @@ const connectionString = process.env.GHOST_SOURCE_SNAPSHOT_DATABASE_URL?.trim();
 if (!connectionString) {
   throw new Error('GHOST_SOURCE_SNAPSHOT_DATABASE_URL is required; no database was changed.');
 }
-const migrationPath = path.resolve(
+const migrationsDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../src/cloud-mesh/db/migrations/013_media_jobs.sql',
+  '../src/cloud-mesh/db/migrations',
 );
-const sql = await fs.readFile(migrationPath, 'utf8');
+const migrationFiles = ['013_media_jobs.sql', '014_media_worker_dispatcher.sql'];
+const migrations = await Promise.all(
+  migrationFiles.map((file) => fs.readFile(path.join(migrationsDirectory, file), 'utf8')),
+);
 const host = new URL(connectionString).hostname;
 const pool = new Pool({
   connectionString,
@@ -25,9 +28,9 @@ try {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(sql);
+    for (const sql of migrations) await client.query(sql);
     await client.query('COMMIT');
-    process.stdout.write('Media jobs migration 013 applied successfully.\\n');
+    process.stdout.write('Media jobs migrations 013 and 014 applied successfully.\\n');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
