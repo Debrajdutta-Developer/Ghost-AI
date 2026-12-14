@@ -2,13 +2,14 @@ import { Router, type Response } from 'express';
 import type { MediaJobRepository } from './postgres-media-job-repository.ts';
 import { validateMediaGenerationRequest } from './media-contract.ts';
 import type { MediaObjectStorage } from './s3-compatible-media-object-storage.ts';
+import type { MediaModelRegistry } from './media-model-registry.ts';
 
 function ownerId(res: Response): string | null {
   const value = res.locals.ghostUserId;
   return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : null;
 }
 
-export function createMediaRouter(options: { repository?: MediaJobRepository; storage?: MediaObjectStorage }) {
+export function createMediaRouter(options: { repository?: MediaJobRepository; storage?: MediaObjectStorage; models?: MediaModelRegistry }) {
   const router = Router();
   router.use((_req, res, next) => {
     if (!ownerId(res)) { res.status(401).json({ error: 'unauthorized' }); return; }
@@ -16,9 +17,17 @@ export function createMediaRouter(options: { repository?: MediaJobRepository; st
     next();
   });
 
+  router.get('/models', (_req, res) => {
+    res.json({ models: options.models?.listEnabled() ?? [] });
+  });
+
   router.post('/jobs', async (req, res) => {
     const parsed = validateMediaGenerationRequest(req.body);
     if (!parsed.valid) { res.status(400).json({ error: parsed.reason }); return; }
+    if (!options.models?.getEnabled(parsed.value.modelId, parsed.value.mediaType)) {
+      res.status(422).json({ error: 'media_model_unavailable_or_not_commercially_cleared' });
+      return;
+    }
     try {
       const result = await options.repository!.submit(ownerId(res)!, parsed.value);
       res.status(result.created ? 202 : 200).json({ job: result.job, created: result.created });
