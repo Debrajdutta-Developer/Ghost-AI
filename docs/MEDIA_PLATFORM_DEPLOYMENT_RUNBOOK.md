@@ -91,3 +91,29 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 - Do not reuse the Cloud-Mesh staging branch without confirmation.
 - Do not claim unlimited compute or zero-cost production inference.
 - Do not enable Music/Video generation before model licensing, benchmarks and workers are complete.
+
+
+## Staging execution record (2026-12-14)
+
+- Created Neon branch `media-platform-staging` from `main`: `br-lively-sky-biv4ne6w`.
+- Confirmed its database is `ghost_ai` (not the default `neondb`).
+- Applied migrations 013 and 014 successfully to this staging branch in one transaction.
+- Verified `ghost_media_jobs` and `ghost_media_library_items` exist.
+- Provisioned non-login, non-superuser, non-BYPASSRLS group roles:
+  - `ghost_media_api_runtime`
+  - `ghost_media_worker_runtime`
+- Provisioned separate login roles:
+  - `ghost_media_api_login`
+  - `ghost_media_worker_login`
+- Granted each login role membership in its matching runtime group. Revoked broad direct table and sequence privileges inherited from Neon read-only role provisioning; intended access is through the matching runtime group grants.
+- The production Neon `main` branch remains untouched.
+
+### Deployment capacity blocker
+
+- Render service creation was attempted for a separate staging API service, but the workspace rejected it: Hobby Tier is limited to 25 services and the workspace is already at that limit.
+- No existing production service was modified to work around this limit.
+- The staging API and persistent worker therefore remain undeployed. Do not repurpose unrelated services.
+- A Render plan/service-capacity change or an explicitly approved cleanup of unused services is required before creating separate staging services.
+- The staging Neon Auth integration is available. Its trusted origins currently include the production origin only; add the new staging origin after the staging API URL exists.
+- No Cloudflare R2 bucket, credentials, or lifecycle rule has been provisioned or verified.
+- The model registry remains disabled; no commercial-use model has been approved.
