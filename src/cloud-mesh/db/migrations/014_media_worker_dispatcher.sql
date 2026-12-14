@@ -1,6 +1,6 @@
--- Privileged media-worker control plane.
--- Pre-provision ghost_media_worker_runtime as a dedicated NOLOGIN group role.
--- The user-facing API role receives no access to these SECURITY DEFINER functions.
+-- Media-worker control plane. Functions are SECURITY INVOKER, not SECURITY DEFINER.
+-- Pre-provision ghost_media_worker_runtime as a dedicated NOLOGIN, non-BYPASSRLS group role.
+-- Worker connections must use a separate login that is a member of this role.
 
 CREATE OR REPLACE FUNCTION public.ghost_media_claim_next(
   p_worker_id text,
@@ -10,9 +10,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_claim_next(
 )
 RETURNS SETOF public.ghost_media_jobs
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, public
-SET row_security = off
 AS $$
 DECLARE
   candidate uuid;
@@ -55,9 +53,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_start_job(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, public
-SET row_security = off
 AS $$
 BEGIN
   IF p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128
@@ -79,9 +75,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_heartbeat(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, public
-SET row_security = off
 AS $$
 BEGIN
   IF p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128
@@ -103,9 +97,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_complete_job(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, public
-SET row_security = off
 AS $$
 BEGIN
   IF p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128
@@ -131,9 +123,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_fail_job(
 )
 RETURNS text
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, public
-SET row_security = off
 AS $$
 DECLARE
   next_status text;
@@ -157,9 +147,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.ghost_media_requeue_expired_leases()
 RETURNS integer
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, public
-SET row_security = off
 AS $$
 DECLARE affected integer;
 BEGIN
@@ -188,16 +176,35 @@ REVOKE ALL ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigin
 REVOKE ALL ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ghost_media_requeue_expired_leases() FROM PUBLIC;
 
-DO $$
+DO $
+DECLARE
+  role_is_safe boolean;
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ghost_media_worker_runtime') THEN
-    GRANT USAGE ON SCHEMA public TO ghost_media_worker_runtime;
-    GRANT EXECUTE ON FUNCTION public.ghost_media_claim_next(text,text[],text[],integer) TO ghost_media_worker_runtime;
-    GRANT EXECUTE ON FUNCTION public.ghost_media_start_job(uuid,text,integer) TO ghost_media_worker_runtime;
-    GRANT EXECUTE ON FUNCTION public.ghost_media_heartbeat(uuid,text,integer) TO ghost_media_worker_runtime;
-    GRANT EXECUTE ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigint) TO ghost_media_worker_runtime;
-    GRANT EXECUTE ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) TO ghost_media_worker_runtime;
-    GRANT EXECUTE ON FUNCTION public.ghost_media_requeue_expired_leases() TO ghost_media_worker_runtime;
+  SELECT (NOT rolsuper AND NOT rolbypassrls AND NOT rolcanlogin)
+    INTO role_is_safe
+  FROM pg_catalog.pg_roles
+  WHERE rolname = 'ghost_media_worker_runtime';
+
+  IF COALESCE(role_is_safe, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Pre-provision ghost_media_worker_runtime as NOLOGIN and without SUPERUSER or BYPASSRLS';
   END IF;
+
+  GRANT USAGE ON SCHEMA public TO ghost_media_worker_runtime;
+  GRANT SELECT ON public.ghost_media_jobs TO ghost_media_worker_runtime;
+  GRANT UPDATE (
+    status, attempt, worker_id, lease_expires_at, output_object_key,
+    output_mime_type, output_size_bytes, error_code, updated_at
+  ) ON public.ghost_media_jobs TO ghost_media_worker_runtime;
+
+  DROP POLICY IF EXISTS ghost_media_jobs_worker_policy ON public.ghost_media_jobs;
+  CREATE POLICY ghost_media_jobs_worker_policy ON public.ghost_media_jobs
+    TO ghost_media_worker_runtime USING (true) WITH CHECK (true);
+
+  GRANT EXECUTE ON FUNCTION public.ghost_media_claim_next(text,text[],text[],integer) TO ghost_media_worker_runtime;
+  GRANT EXECUTE ON FUNCTION public.ghost_media_start_job(uuid,text,integer) TO ghost_media_worker_runtime;
+  GRANT EXECUTE ON FUNCTION public.ghost_media_heartbeat(uuid,text,integer) TO ghost_media_worker_runtime;
+  GRANT EXECUTE ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigint) TO ghost_media_worker_runtime;
+  GRANT EXECUTE ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) TO ghost_media_worker_runtime;
+  GRANT EXECUTE ON FUNCTION public.ghost_media_requeue_expired_leases() TO ghost_media_worker_runtime;
 END;
-$$;
+$;
