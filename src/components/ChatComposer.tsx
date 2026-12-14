@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, AudioLines, File, Image, Mic, Plus, Sparkles, Square, Video, X } from 'lucide-react';
+import { ArrowUp, AudioLines, File, Image, LoaderCircle, Mic, Plus, Sparkles, Square, Video, X } from 'lucide-react';
 import type { AIAttachment } from '../lib/ai/provider';
 
 interface ChatComposerProps {
@@ -50,7 +50,7 @@ export function ChatComposer({
   const [imageMode, setImageMode] = useState(false);
 
   const canSend = imageMode
-    ? Boolean(value.trim()) && imageConfigured && !isGeneratingImage && !isPreparingAttachments
+    ? Boolean(value.trim()) && imageConfigured && !isGenerating && !isGeneratingImage && !isPreparingAttachments
     : (value.trim().length > 0 || attachments.length > 0) && !isGenerating && !isPreparingAttachments;
 
   useEffect(() => {
@@ -219,8 +219,8 @@ export function ChatComposer({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             enterKeyHint="send"
-            placeholder="Message GHOST AI"
-            aria-label="Ask GHOST AI anything"
+            placeholder={imageMode ? 'Describe the image you want to create…' : 'Message GHOST AI'}
+            aria-label={imageMode ? 'Describe an image to generate' : 'Ask GHOST AI anything'}
             className="w-full resize-none bg-transparent text-[16px] leading-6 text-slate-900 dark:text-slate-100 placeholder:text-[#8b8b8b] focus:outline-none max-h-[180px] overflow-y-auto"
           />
         </div>
@@ -254,8 +254,8 @@ export function ChatComposer({
                       setImageMode(true);
                       setAttachmentMenuOpen(false);
                     }}
-                    disabled={!imageConfigured}
-                    title={imageConfigured ? 'Generate an image from your prompt.' : 'Image generation is not configured on the server.'}
+                    disabled={!imageConfigured || attachments.length > 0}
+                    title={!imageConfigured ? 'Image generation is not configured on the server.' : attachments.length > 0 ? 'Remove attachments before creating an image.' : 'Generate an image from your prompt.'}
                     className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -348,11 +348,11 @@ export function ChatComposer({
               <button
                 type="button"
                 onClick={onStop}
-                aria-label="Stop generation"
+                aria-label={isGeneratingImage ? 'Image is being generated' : 'Stop generation'}
                 disabled={isGeneratingImage}
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer"
               >
-                <Square className="w-4 h-4 fill-current" aria-hidden="true" />
+                {isGeneratingImage ? <LoaderCircle className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Square className="w-4 h-4 fill-current" aria-hidden="true" />}
               </button>
             ) : (
               <button
