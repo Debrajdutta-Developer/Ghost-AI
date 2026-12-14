@@ -28,7 +28,7 @@ Status: approved target architecture; implementation is staged and is not yet pr
 - Every submit request carries an idempotency key scoped to the authenticated user.
 - Claiming is transactional and lease-based; expired leases can be reclaimed.
 - Retries are bounded and only applied to retryable failures.
-- Cancellation is cooperative; a worker checks cancellation between safe processing stages.
+- Cancellation is owner-authorized for queued, claimed and running jobs. Cancelling clears the lease; the worker's next heartbeat is rejected and it must stop at a safe processing checkpoint. A late completion cannot overwrite the cancelled state.
 - A generated object is temporary by default with a configurable TTL. Saving to Library creates/retains a durable user-owned object.
 - Output download is authorized against the owning user; object-store URLs are short-lived.
 - Job status responses never expose worker credentials, internal hostnames or provider secrets.
