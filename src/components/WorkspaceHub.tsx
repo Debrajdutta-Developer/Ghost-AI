@@ -1,6 +1,7 @@
 import { CalendarClock, Cloud, Compass, FileText, Image, Plug, SlidersHorizontal, Sparkles, FolderKanban, ArrowUpRight } from 'lucide-react';
 import type { WorkspaceSection } from '../app/useResearchWorkspace';
 import type { ThemeMode } from '../lib/theme/theme';
+import { PLUGIN_CATALOG } from '../lib/plugins/catalog';
 
 interface WorkspaceHubProps {
   section: WorkspaceSection;
@@ -103,10 +104,29 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
       )}
 
       {section === 'plugins' && (
-        <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
-          <Plug size={22}/><p className="text-sm text-slate-600 dark:text-slate-400">The plugin directory and connected-plugin execution layer are not yet wired into this app. Existing provider connections remain available in Settings.</p>
-          <button onClick={onOpenSettings} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Open provider settings</button>
-        </section>
+        <div className="space-y-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
+            <div className="flex items-center gap-2 font-medium"><Plug size={19}/> Plugin directory</div>
+            <p className="text-sm text-slate-600 dark:text-slate-400">Reviewed open-source projects and existing GHOST AI providers. A catalog entry is not an installed or executable plugin.</p>
+            <button onClick={() => onStartPrompt('Create a GHOST AI plugin. First ask what problem it should solve, then generate a least-privilege plugin manifest, input/output schemas, tests, license review, and an isolated MCP server starter. Do not install or execute it until I approve it.')} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Create a plugin with GHOST AI</button>
+            <button onClick={onOpenSettings} className="ml-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">Provider settings</button>
+          </section>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {PLUGIN_CATALOG.map((plugin) => (
+              <article key={plugin.id} className="rounded-2xl border border-slate-200 dark:border-[#333] p-4 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-medium text-sm">{plugin.name}</h2>
+                  <span className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{plugin.status.replaceAll('-', ' ')}</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400">{plugin.description}</p>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">License: {plugin.license}</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{plugin.notes}</p>
+                <a href={plugin.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex text-xs text-blue-600 dark:text-blue-400 hover:underline">Source project ↗</a>
+              </article>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-500">Plugin creation currently starts a guided design request. Secure manifest storage, isolated execution, installation, and per-plugin permissions are still backend work.</p>
+        </div>
       )}
 
       {notConnected && <p className="text-xs text-slate-500 dark:text-slate-500">This screen is a navigation destination, not a claim that the underlying service is already active.</p>}
