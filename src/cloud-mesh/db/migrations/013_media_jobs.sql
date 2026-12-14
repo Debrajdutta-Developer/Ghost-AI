@@ -52,3 +52,15 @@ CREATE POLICY ghost_media_jobs_owner_policy ON public.ghost_media_jobs
   WITH CHECK (owner_id = current_setting('app.ghost_user_id', true));
 
 REVOKE ALL ON public.ghost_media_jobs FROM PUBLIC;
+
+DO $$
+DECLARE role_is_safe boolean;
+BEGIN
+  SELECT (NOT rolsuper AND NOT rolbypassrls AND NOT rolcanlogin)
+    INTO role_is_safe FROM pg_catalog.pg_roles WHERE rolname = 'ghost_media_api_runtime';
+  IF COALESCE(role_is_safe, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Pre-provision ghost_media_api_runtime as NOLOGIN and without SUPERUSER or BYPASSRLS';
+  END IF;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON public.ghost_media_jobs TO ghost_media_api_runtime;
+END;
+$$;
