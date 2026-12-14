@@ -1,56 +1,57 @@
 # GHOST AI Workspace Backend Status
 
-This document tracks the real implementation state of the ChatGPT-style workspace branch. A UI destination is not treated as a live capability unless its API and persistence are connected.
+This document tracks the implementation state of the ChatGPT-style workspace branch. A UI destination is not treated as live unless its API, persistence, and required deployment configuration are present.
 
-## Implemented in this branch
-
-### Images
+## Images
 - Authenticated API: GET /api/images/status and POST /api/images/generate.
 - Provider: Cloudflare Workers AI, model @cf/black-forest-labs/flux-1-schnell.
-- Generated JPEGs are saved to the user's Neon Library.
-- Server-side environment required:
+- Generated JPEGs are stored in the user's persistent Neon Library.
+- Required server-only environment:
   - GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID
   - GHOST_IMAGE_CLOUDFLARE_API_TOKEN
-- The API token must have Workers AI permissions. Provider usage may incur charges; check Cloudflare's current plan and usage before enabling.
-- No secret is exposed to browser code.
+- Provider usage may incur charges. Check current Cloudflare plan and usage before enabling.
 
-### Persistent Library
+## Persistent Library
 - Authenticated API: GET/POST /api/library, GET /api/library/:id/content, DELETE /api/library/:id.
-- Neon/Postgres stores file metadata and bounded binary content.
+- Neon/Postgres stores metadata and bounded binary content.
 - Per-file limit: 5 MB. Per-user quota: 100 files and 50 MB total.
 - Accepted formats: PDF, plain text, Markdown, CSV, JSON, PNG, JPEG, WebP.
 - MIME type and file signatures are checked. Ownership is enforced with forced PostgreSQL RLS.
 
-### Plugins
+## Scheduled Tasks
+- Authenticated API: GET/POST /api/scheduled, GET /api/scheduled/:id/history, DELETE /api/scheduled/:id.
+- Supports one-time, hourly, daily, and weekly schedules.
+- PostgreSQL stores schedules, run history, attempts, leases, and status. Claiming uses row locks with SKIP LOCKED; failed one-time jobs retry with backoff and stop after five attempts.
+- Internal dispatch endpoint: POST /internal/scheduler/dispatch. It requires a server-only bearer secret and claims at most five due tasks per call.
+- The GitHub Actions workflow `.github/workflows/scheduler-dispatch.yml` calls the Render endpoint every five minutes. Scheduled GitHub workflows run from the default branch only, so this starts after the PR is merged.
+- Required secret: set the same random value (at least 32 URL-safe characters) as:
+  - Render environment variable: GHOST_SCHEDULER_DISPATCH_SECRET
+  - GitHub repository Actions secret: GHOST_SCHEDULER_DISPATCH_SECRET
+- The free Render service may cold-start; runs can be delayed. The trigger cadence is five minutes, not exact-to-the-second scheduling.
+- Scheduled runs call the configured AI provider. Automatic source retrieval and semantic evidence verification are not yet included in scheduled runs.
+
+## Plugins
 - Curated open-source catalog is displayed in the Plugins workspace.
-- Authenticated API: GET /api/plugins/catalog, GET/POST /api/plugins/drafts, DELETE /api/plugins/drafts/:id.
-- GHOST AI can design a plugin manifest in chat; the user can validate and save the manifest as a Neon-backed draft.
-- Drafts are data only. Plugin code is not executed, installed, or trusted automatically.
-- MCP runtime, isolated execution, permission grants, credential vault binding, installation, and signature/provenance checks remain future work.
-- See [PLUGIN_CATALOG.md](./PLUGIN_CATALOG.md) for candidate projects, licenses, and review notes.
+- Authenticated API: GET /api/plugins/catalog, GET/POST /api/plugins/drafts, GET /api/plugins/drafts/:id/scaffold, DELETE /api/plugins/drafts/:id.
+- GHOST AI can produce a validated MCP manifest and a downloadable starter source bundle (package.json, TypeScript entrypoint, manifest, README).
+- Generated handlers are deliberate TODO stubs and return errors. Drafts are data only; code is not executed, installed, or trusted automatically.
+- Actual plugin runtime, isolated execution, per-tool permission grants, credential vault binding, installation, signature/provenance checks, and review workflow remain future work.
+- MCP SDK reference: https://github.com/modelcontextprotocol/typescript-sdk
+- See the curated catalog in src/lib/plugins/catalog.ts for candidates and license notes.
 
 ## Database migrations
-
-Two additive migrations are included:
+The additive migrations are:
 - 011_plugin_drafts.sql
 - 012_persistent_library.sql
+- 013_scheduled_tasks.sql
+- 014_plugin_scaffolds.sql
 
-After this branch is merged and before the updated app is deployed, apply them against the production Neon database using the configured server-side GHOST_SOURCE_SNAPSHOT_DATABASE_URL:
-
+After the PR is merged and before the updated app is deployed, apply them against production Neon using the server-side GHOST_SOURCE_SNAPSHOT_DATABASE_URL:
 ```bash
 npm run db:migrate:workspace
 ```
-
-Do not run the migration scripts with a browser-exposed or client-side database credential. Both tables use owner-scoped forced RLS.
-
-## Not yet implemented
-
-### Scheduled tasks
-The current Scheduled page is still a placeholder. No schedule is being created or executed yet. A reliable scheduler needs a durable queue plus an external trigger/worker. The Render web service is on the free plan and may sleep, so an in-process timer would silently miss tasks. The scheduler design must account for retries, leases, idempotency, time zones, run history, cancellation, and a continuously available trigger.
-
-### Plugin execution
-The plugin draft API is not an execution runtime. Do not enable arbitrary JavaScript or shell execution inside the Express process. The next stage needs a separately isolated MCP worker with explicit tool scopes, per-user approvals, outbound-host allowlists, quotas, timeouts, and audit logs.
+Do not use a browser-exposed database credential. The migrations were tested together on a temporary Neon branch; production was not changed by that test.
 
 ## Release state
 - Changes are on feature/chatgpt-style-workspace and included in PR #49.
-- Do not consider production updated until the PR is merged, database migrations are applied, required Cloudflare environment variables are configured, and Render deploy/health checks pass.
+- Do not consider production updated until the PR is merged, migrations are applied, Cloudflare image credentials and scheduler secrets are configured, and Render deploy/health checks pass.
