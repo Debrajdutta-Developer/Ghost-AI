@@ -1,19 +1,50 @@
-# Zero-Cost Local Media Generation — Integration Plan
+# Zero-Cost Media Generation — Integration and Notebook Pilot Plan
 
 ## Goal
 
-Offer image, video, and music generation without API tokens, per-request provider billing, or hidden hosted inference charges. The only technically honest zero-cost path is local inference on hardware controlled by the user. GHOST AI must not silently proxy generation to a paid cloud service.
+Test open-source image, video, and music models without third-party inference API tokens or per-request API charges. A free notebook is a temporary, quota-limited interactive environment—not a permanent GPU server. GHOST AI must not disguise a notebook as an always-on backend or bypass provider limits.
 
-This document is an implementation boundary and integration plan, not a claim that generation is already live.
+This document is a plan. It does not claim media generation is already live.
+
+## Notebook provider constraints
+
+### Kaggle
+
+- Kaggle's official efficient-GPU guide currently documents a weekly GPU quota of 30 hours (the available quota can vary with platform conditions).
+- Interactive sessions have a documented 60-minute idle timeout.
+- Use Kaggle first for a manually started, interactive proof-of-concept notebook: load one approved model, generate a small test image, save the output, and record runtime/GPU/memory results.
+- Do not treat Kaggle as an always-on public inference API, a guaranteed background worker, or a way to chain sessions indefinitely.
+- A new session may be started only when Kaggle makes it available and the account remains within its current quota and rules. No automatic account/session rotation or limit evasion.
+
+Official guide: https://www.kaggle.com/docs/efficient-gpu-usage
+
+### Google Colab Free
+
+- Google's FAQ says free runtimes can run for at most 12 hours, but actual availability and idle limits vary and are not guaranteed.
+- Colab's managed-runtime rules prohibit distributed-computing workers, remote-control patterns, and using multiple accounts to work around usage restrictions.
+- Google specifically notes that free runtimes used for content generation through a web UI are commonly terminated.
+- Therefore, Colab Free is not an acceptable always-on GHOST AI media backend or automatic worker pool. It may be used for ordinary interactive learning/experimentation that complies with Colab's rules.
+
+Official FAQ: https://research.google.com/colaboratory/faq.html
+
+## Pilot sequence
+
+1. Build and run a Kaggle notebook manually, with GPU enabled only if available.
+2. Start with image generation only. Keep the first test small; record model name/revision, model license, GPU type, VRAM, runtime, and output dimensions.
+3. Save generated outputs and a small run manifest to a user-controlled persistent destination before the notebook stops. Notebook-local temporary storage must be treated as disposable.
+4. Test checkpoint/resume only if the selected model or workflow supports it. Do not claim that a finished image-generation request can be resumed mid-inference.
+5. Evaluate video and music separately after image generation succeeds; their model weights, memory needs, and licenses differ.
+6. Only after the pilot is reproducible should GHOST AI add a UI for submitting/downloadable jobs. A user-operated notebook export/import workflow is the initial safe integration boundary—not a hidden remote worker.
+7. Do not automatically launch replacement sessions. A user may manually start a new permitted session and resume eligible queued work.
 
 ## Important deployment constraint
 
 The production GHOST AI web app runs on Render. Render's ordinary web instance is not a GPU inference host, and a browser user's localhost is not reachable from the Render server. Therefore:
-- Do not point the hosted backend at localhost and claim that it reaches the user's computer.
+- Do not point the hosted backend at localhost and claim that it reaches the user's device.
 - Do not ship public shared inference endpoints as free forever; they can impose quotas, disappear, or charge later.
 - Do not download multi-gigabyte model weights into the web deployment image.
-- Do not make the user supply Cloudflare, Hugging Face, or other provider API tokens for the local mode.
-- The UI must clearly distinguish Local (no API token) from Hosted provider (may cost money).
+- Do not make the user supply Cloudflare, Hugging Face, or other provider API tokens for a local mode.
+- The UI must clearly distinguish Local / user-operated notebook mode (no inference API token; provider limits apply) from Hosted provider mode (may cost money).
 
 ## Candidate open-source projects
 
@@ -21,25 +52,26 @@ The production GHOST AI web app runs on Render. Render's ordinary web instance i
 |---|---|---|---|---|
 | Image workflow runtime | ComfyUI | https://github.com/Comfy-Org/ComfyUI | GPL-3.0; preserve notices and review distribution obligations | Local companion runtime; call its documented workflow API |
 | Video model | Wan2.1 | https://github.com/Wan-Video/Wan2.1 | Apache-2.0 repository; model weights and dependencies must be checked individually | Optional ComfyUI workflow; 1.3B T2V is the lightest listed variant but still reports about 8.19 GB VRAM |
-| Music model candidate | AudioCraft / MusicGen | https://github.com/facebookresearch/audiocraft | Code MIT, but published model weights are CC-BY-NC-4.0; non-commercial only | Do not enable in a commercial generation service; consider only for personal/non-commercial local mode after explicit acknowledgement |
+| Music model candidate | AudioCraft / MusicGen | https://github.com/facebookresearch/audiocraft | Code MIT, but published model weights are CC-BY-NC-4.0; non-commercial only | Do not enable in a commercial generation service; consider only for personal/non-commercial use after explicit acknowledgement |
 | Music model candidate | ACE-Step | https://github.com/ACE-Music/ACE-Step | Repository code license and model-weight license are separate; verify exact checkpoint terms before enabling | Candidate only; no checkpoint is approved by this document |
 
 No upstream repository should be copied wholesale into this codebase. Integrate through documented APIs or a separately installed local companion process, retain attribution and license notices, pin versions, and scan dependencies.
 
 ## Target architecture
 
-1. GHOST AI web UI exposes a provider selector: Local device / Hosted provider.
-2. Local device talks from the user's browser to a separately installed local companion service bound to loopback only. It must not route through Render.
-3. The companion service exposes a small versioned API for image, video, and music jobs and adapts to the selected local engine (ComfyUI, Wan2.1 workflow, or an approved music runtime).
-4. The companion service validates browser Origin, binds only to loopback, uses a per-install pairing secret, rejects arbitrary destination URLs, enforces request/body/time limits, and exposes no filesystem browsing or shell execution.
-5. The UI polls job status and downloads completed media. Saving to the cloud Library is optional and clearly warns that upload uses the user's storage quota.
-6. If the local runtime is unavailable, show setup instructions and a clear unavailable state. Never silently fall back to a billable API.
+1. Initial pilot: user manually starts a Kaggle notebook and downloads the generated output or saves it to a user-controlled storage destination.
+2. GHOST AI stores job metadata and output references only after the user submits/imports them; it does not keep a Kaggle session alive.
+3. Any future provider adapter must use an officially supported interface and comply with that provider's rules. No hidden remote-control tunnel, public inference server, session rotation, or quota bypass.
+4. Local device mode, if later implemented, talks from the user's browser to a separately installed local companion service bound to loopback only. It must not route through Render.
+5. The companion service validates browser Origin, binds only to loopback, uses a per-install pairing secret, rejects arbitrary destination URLs, enforces request/body/time limits, and exposes no filesystem browsing or shell execution.
+6. If the selected runtime is unavailable, show setup instructions and a clear unavailable state. Never silently fall back to a billable API.
 
 ## Hardware and zero-cost reality
 
-- Local inference avoids per-generation API charges, but uses the user's electricity, storage, RAM, and GPU/CPU.
+- Local inference avoids per-generation API charges, but uses electricity, storage, RAM, and GPU/CPU.
 - Wan2.1's published 1.3B text-to-video configuration reports approximately 8.19 GB VRAM. A typical phone or a low-memory server cannot run it at useful speed.
 - Model downloads are large and require an initial internet connection.
+- Free notebook GPU access is quota-limited, not guaranteed, and may be unavailable.
 - The current GHOST AI Render deployment cannot host these models at zero cost.
 - The user's current phone-only environment is not a practical host for these image/video/music foundation models. Do not imply otherwise.
 
@@ -48,22 +80,21 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 - Never ask for or store third-party API tokens for local mode.
 - Never expose a local engine port to the public internet.
 - Never let a webpage send arbitrary URLs to the companion service (SSRF risk).
-- Restrict the companion service to loopback, explicit GHOST AI origins, a pairing secret, strict CORS, and bounded job queues.
+- Restrict any local companion service to loopback, explicit GHOST AI origins, a pairing secret, strict CORS, and bounded job queues.
 - Do not execute arbitrary workflow files or plugin code uploaded by users.
 - Enforce per-user ownership for any cloud Library upload and apply existing file validation and quotas.
 - Provide cancellation, timeout, and resource limits; do not run jobs in the web request process.
 
 ## Release gates
 
+- [ ] Kaggle image pilot completes manually and saves a reproducible run manifest.
 - [ ] License review for source code, model weights, VAE/text encoders, LoRAs, and dependencies separately.
-- [ ] Local companion service security review and tests.
-- [ ] Image workflow smoke test on supported local GPU hardware.
-- [ ] Video workflow smoke test on supported local GPU hardware.
+- [ ] Video workflow smoke test on supported GPU hardware.
 - [ ] Music checkpoint license confirmation before enabling any music generation mode.
-- [ ] Browser-to-loopback connectivity and CORS tests on desktop browsers.
+- [ ] Any local companion service passes security review and tests.
 - [ ] UI never silently invokes a hosted/billable provider.
-- [ ] Documentation clearly states supported hardware, disk requirements, and expected local resource usage.
+- [ ] Documentation clearly states supported hardware, disk requirements, notebook quotas, and expected local resource usage.
 
 ## Current status
 
-Planning only. This document does not add a running inference service, download model weights, or enable media generation. The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
+Planning only. No notebook has been executed, no model weights have been downloaded, and no new media-generation engine is live. The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
