@@ -123,6 +123,57 @@ test('FreeModelProvider verifies model list, sends OpenAI-compatible request, an
   assert.equal(result.counterarguments?.length, 1);
 });
 
+test('FreeModelProvider streams real upstream deltas and validates the completed structured response', async () => {
+  const cfg = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    GHOST_AI_MODEL: 'gpt-6-luna',
+    FREEMODEL_DEFAULT_API_KEY: 'fm-stream-test-key',
+  });
+  let streamRequested = false;
+  async function* chunks() {
+    yield { choices: [{ delta: { content: VALID_MOCK_JSON.slice(0, 37) } }] };
+    yield { choices: [{ delta: { content: VALID_MOCK_JSON.slice(37) } }] };
+  }
+  const mockClient = {
+    models: {
+      async list() {
+        return { data: [{ id: 'gpt-6-luna' }] };
+      },
+    },
+    chat: {
+      completions: {
+        async create(params: { stream?: boolean }) {
+          streamRequested = params.stream === true;
+          return chunks();
+        },
+      },
+    },
+  } as unknown as FreeModelClientLike;
+  const provider = new FreeModelProvider(cfg, () => mockClient);
+  const deltas: string[] = [];
+  const result = await provider.streamResearch(SAMPLE_REQUEST, (delta) => deltas.push(delta));
+  assert.equal(streamRequested, true);
+  assert.equal(deltas.join(''), VALID_MOCK_JSON);
+  assert.equal(result.summary, 'Proposed hypothesis separating unverified predictions from measured cache baselines.');
+  assert.equal(result.proposedStatements.length, 2);
+});
+
+test('FreeModelProvider streaming rejects advanced tier rather than skipping independent review', async () => {
+  const cfg = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    GHOST_AI_MODEL: 'gpt-6-luna',
+    FREEMODEL_DEFAULT_API_KEY: 'fm-stream-test-key',
+  });
+  const provider = new FreeModelProvider(cfg, () => ({
+    models: { async list() { return { data: [{ id: 'gpt-6-luna' }] }; } },
+    chat: { completions: { async create() { throw new Error('must not stream advanced tier'); } } },
+  }));
+  await assert.rejects(
+    () => provider.streamResearch({ ...SAMPLE_REQUEST, modelTier: 'advanced' }, () => undefined),
+    (error: unknown) => error instanceof AIProviderError && error.statusCode === 501,
+  );
+});
+
 test('FreeModelProvider rejects model ID not present in provider model list', async () => {
   const cfg = loadServerConfig({
     GHOST_AI_PROVIDER: 'freemodel',
