@@ -95,8 +95,8 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
     return this.scoped(userId, async (client) => {
       const inserted = await client.query<MediaJobRow>(
         `INSERT INTO public.ghost_media_jobs
-          (owner_id, media_type, prompt, model_id, retention, idempotency_key, request_options, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb, CASE WHEN $5 = 'temporary' THEN now() + interval '24 hours' ELSE NULL END)
+          (owner_id, media_type, prompt, model_id, retention, idempotency_key, request_options)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
          ON CONFLICT (owner_id, idempotency_key) DO NOTHING
          RETURNING ${RETURNING}`,
         [userId, request.mediaType, request.prompt, request.modelId, request.retention,
