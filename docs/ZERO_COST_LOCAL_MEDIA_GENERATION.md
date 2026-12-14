@@ -104,12 +104,13 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 
 ## Target architecture
 
-1. Initial pilot: user manually starts the Colab or Kaggle notebook and downloads the generated output or saves it to a user-controlled storage destination.
-2. GHOST AI stores job metadata and output references only after the user submits/imports them; it does not keep a Kaggle session alive.
-3. Any future provider adapter must use an officially supported interface and comply with that provider's rules. No hidden remote-control tunnel, public inference server, session rotation, or quota bypass.
-4. Local device mode, if later implemented, talks from the user's browser to a separately installed local companion service bound to loopback only. It must not route through Render.
-5. The companion service validates browser Origin, binds only to loopback, uses a per-install pairing secret, rejects arbitrary destination URLs, enforces request/body/time limits, and exposes no filesystem browsing or shell execution.
-6. If the selected runtime is unavailable, show setup instructions and a clear unavailable state. Never silently fall back to a billable API.
+1. In-chat image generation uses the authenticated GHOST AI image route and the Cloudflare Workers AI Free allocation when configured; the server saves the result to the user's Library and the chat displays it inline.
+2. Cloudflare credentials remain server-side. Free-plan quota exhaustion must return a clear unavailable state; do not upgrade to a paid plan or silently route to a billable provider.
+3. Colab and Kaggle notebooks remain manual, user-operated, tokenless experiments. They are not production APIs or background workers and are not connected as a hidden Render backend.
+4. Any future provider adapter must use an officially supported interface and comply with that provider's rules. No hidden remote-control tunnel, public inference server, session rotation, or quota bypass.
+5. Local device mode, if later implemented, talks from the user's browser to a separately installed local companion service bound to loopback only. It must not route through Render.
+6. The companion service validates browser Origin, binds only to loopback, uses a per-install pairing secret, rejects arbitrary destination URLs, enforces request/body/time limits, and exposes no filesystem browsing or shell execution.
+7. If the selected runtime is unavailable, show setup instructions and a clear unavailable state. Never silently fall back to a billable API.
 
 ## Hardware and zero-cost reality
 
@@ -138,9 +139,20 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 - [ ] Music checkpoint license confirmation before enabling any music generation mode.
 - [ ] Any local companion service passes security review and tests.
 - [ ] UI never silently invokes a hosted/billable provider.
+- [ ] In-chat image generation passes authenticated API, Library persistence, free-quota exhaustion, and mobile-browser smoke tests.
+- [ ] Confirm the Cloudflare account remains on Workers Free and no paid overage or upgrade is enabled.
 - [ ] Documentation clearly states supported hardware, disk requirements, notebook quotas, and expected local resource usage.
 
 ## Current status
+
+### ChatGPT-style in-chat image generation — implemented on branch, pending verification
+
+- The chat composer has a **Create image** action in its attachment menu.
+- Image prompts call the existing authenticated `POST /api/images/generate` route using FLUX.1 Schnell.
+- Generated images are persisted to the authenticated user's Library, previewed inline in the chat, and can be downloaded from the preview.
+- Image previews are scoped to the active conversation and released when the conversation changes or the chat view unmounts.
+- The UI reports provider/setup failures and does not fall back to another provider.
+- This implementation requires `GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID`, `GHOST_IMAGE_CLOUDFLARE_API_TOKEN`, and the persistent Library database to be configured server-side. It is not yet confirmed by a successful CI run or production smoke test.
 
 ### Colab image pilot — successful manual run
 
@@ -160,6 +172,6 @@ These values are taken from the notebook's saved cell outputs and source. The ZI
 
 - Kaggle pilot remains unverified because the earlier session had no GPU attached.
 - The Colab run has a known package-resolver mismatch with preinstalled Gradio requirements; Diffusers inference nevertheless completed in the saved run. See the dependency notes above.
-- No persistent inference API, production GPU service, background worker, or Render integration is live.
-- The existing Cloudflare image adapter remains a separate optional hosted provider and may incur usage charges.
+- No persistent GPU host or background inference worker is live. The in-chat path uses Cloudflare Workers AI's quota-limited hosted inference, not a GPU running on Render.
+- Cloudflare Workers AI Free currently includes 10,000 Neurons/day. Requests beyond the Workers Free allocation fail; paid usage is not enabled by this implementation. See the provider pricing reference above.
 - The Colab notebook is a user-operated experiment only; provider limits and availability apply.
