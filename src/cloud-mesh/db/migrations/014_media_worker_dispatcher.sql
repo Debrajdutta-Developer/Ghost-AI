@@ -1,4 +1,5 @@
 -- Media-worker control plane. Functions are SECURITY INVOKER, not SECURITY DEFINER.
+DROP FUNCTION IF EXISTS public.ghost_media_claim_next(text,text[],text[],integer);
 -- Pre-provision ghost_media_worker_runtime as a dedicated NOLOGIN, non-BYPASSRLS group role.
 -- A separate trusted dispatcher login must be a member of this group role.
 
@@ -215,7 +216,7 @@ BEGIN
   CREATE POLICY ghost_media_jobs_worker_policy ON public.ghost_media_jobs
     TO ghost_media_worker_runtime USING (true) WITH CHECK (true);
 
-  GRANT EXECUTE ON FUNCTION public.ghost_media_claim_next(text,text[],text[],integer) TO ghost_media_worker_runtime;
+  GRANT EXECUTE ON FUNCTION public.ghost_media_claim_next(text,text[],text[],integer,integer) TO ghost_media_worker_runtime;
   GRANT EXECUTE ON FUNCTION public.ghost_media_start_job(uuid,text,integer) TO ghost_media_worker_runtime;
   GRANT EXECUTE ON FUNCTION public.ghost_media_heartbeat(uuid,text,integer) TO ghost_media_worker_runtime;
   GRANT EXECUTE ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigint) TO ghost_media_worker_runtime;
