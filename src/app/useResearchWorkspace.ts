@@ -172,6 +172,9 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
     userScope ? [] : loadStoredConversations(typeof window !== 'undefined' ? window.localStorage : undefined),
   );
   const cloudReadyRef = useRef(!userScope);
+  // Once this workspace has ever been authenticated, never write its cloud history
+  // into the shared, unscoped localStorage key during sign-out or account switches.
+  const hasAuthenticatedScopeRef = useRef(Boolean(userScope));
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState<string>('');
   const [chatMode, setChatMode] = useState<ResearchAnalysisMode>('propose_hypothesis');
@@ -186,7 +189,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
   }, [data, userScope]);
 
   useEffect(() => {
-    if (!userScope && typeof window !== 'undefined') {
+    if (!userScope && !hasAuthenticatedScopeRef.current && typeof window !== 'undefined') {
       saveStoredConversations(conversations, window.localStorage);
     }
   }, [conversations, userScope]);
@@ -194,9 +197,20 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
   // Authenticated histories are loaded only from the owner-scoped Neon API.
   // Existing localStorage histories are deliberately not imported or overwritten.
   useEffect(() => {
-    if (!userScope) { cloudReadyRef.current = true; return; }
+    if (!userScope) {
+      cloudReadyRef.current = true;
+      if (hasAuthenticatedScopeRef.current) {
+        // Clear prior account state without copying it into shared localStorage.
+        setConversations([]);
+        setActiveConversationId(null);
+      }
+      return;
+    }
+    hasAuthenticatedScopeRef.current = true;
     let active = true;
     cloudReadyRef.current = false;
+    setConversations([]);
+    setActiveConversationId(null);
     void listCloudConversations()
       .then((items) => { if (active) setConversations(items); })
       .catch(() => { /* Keep cloud history empty; never fall back to another local history. */ })
