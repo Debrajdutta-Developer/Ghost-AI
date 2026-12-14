@@ -93,6 +93,7 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
 
   submit(userId: string, request: MediaGenerationRequest): Promise<{ job: MediaJobRecord; created: boolean }> {
     return this.scoped(userId, async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [userId]);
       const inserted = await client.query<MediaJobRow>(
         `INSERT INTO public.ghost_media_jobs
           (owner_id, media_type, prompt, model_id, retention, idempotency_key, request_options)
@@ -102,7 +103,15 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
         [userId, request.mediaType, request.prompt, request.modelId, request.retention,
           request.idempotencyKey, JSON.stringify(request.options ?? {})],
       );
-      if (inserted.rows[0]) return { job: mapRow(inserted.rows[0]), created: true };
+      if (inserted.rows[0]) {
+        const active = await client.query<{ active_count: number }>(
+          `SELECT count(*)::int AS active_count FROM public.ghost_media_jobs
+           WHERE owner_id = $1 AND status IN ('queued','claimed','running')`,
+          [userId],
+        );
+        if ((active.rows[0]?.active_count ?? 0) > 5) throw new Error('media_user_queue_limit');
+        return { job: mapRow(inserted.rows[0]), created: true };
+      }
 
       const existing = await client.query<MediaJobRow>(
         `SELECT ${RETURNING}, request_options = $3::jsonb AS options_match
