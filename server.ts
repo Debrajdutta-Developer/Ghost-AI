@@ -55,6 +55,8 @@ import { createLibraryRouter } from './src/lib/library/library-router.ts';
 import { PostgresLibraryRepository, type LibraryRepository } from './src/lib/library/postgres-library-repository.ts';
 import { createImageRouter } from './src/lib/images/image-router.ts';
 import { createCloudflareImageGenerator, type ImageGenerator } from './src/lib/images/cloudflare-image-generator.ts';
+import { createScheduledTaskRouter, createSchedulerDispatchRouter } from './src/lib/scheduled/scheduled-task-router.ts';
+import { PostgresScheduledTaskRepository, type ScheduledTaskRepository } from './src/lib/scheduled/scheduled-task-repository.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -86,6 +88,8 @@ export interface ApiDependencies {
   pluginDraftRepository?: PluginDraftRepository;
   libraryRepository?: LibraryRepository;
   imageGenerator?: ImageGenerator;
+  scheduledTaskRepository?: ScheduledTaskRepository;
+  schedulerDispatchSecret?: string;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
   liveDataFetch?: typeof fetch;
@@ -181,6 +185,7 @@ export function createApiApp(
   app.use('/api/plugins', neonAuth);
   app.use('/api/library', neonAuth);
   app.use('/api/images', neonAuth);
+  app.use('/api/scheduled', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.
@@ -191,6 +196,33 @@ export function createApiApp(
   app.use('/api/plugins', createPluginRouter(dependencies.pluginDraftRepository));
   app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
   app.use('/api/images', createImageRouter({ generator: dependencies.imageGenerator, library: dependencies.libraryRepository }));
+  app.use('/api/scheduled', createScheduledTaskRouter({ repository: dependencies.scheduledTaskRepository }));
+  app.use('/internal/scheduler', createSchedulerDispatchRouter({
+    repository: dependencies.scheduledTaskRepository,
+    secret: dependencies.schedulerDispatchSecret,
+    execute: async (prompt, ownerId) => {
+      const intent = classifyIntent(prompt);
+      const orchestration = orchestrateTask({ input: prompt, intent });
+      if (!orchestration.allowed) throw new Error('scheduled_capability_restricted');
+      const mode: ResearchAnalysisMode = intent === 'EXPERIMENT'
+        ? 'design_experiment'
+        : intent === 'EVIDENCE_ANALYSIS' || intent === 'VERIFICATION'
+          ? 'critique_evidence'
+          : 'propose_hypothesis';
+      const modelRoute = routeModel(prompt, intent);
+      const result = await aiProvider.analyzeResearch({
+        taskQuestion: prompt,
+        domain: 'ai_ml',
+        mode,
+        contextSummary: 'This is a user-authorized scheduled execution. Account owner: ' + ownerId + '. Run only the requested task and report limitations honestly.',
+        intent,
+        persona: orchestration.persona,
+        modelTier: modelRoute.tier,
+        attachments: [],
+      });
+      return { ...result, scheduledExecution: true, limitations: ['Scheduled execution uses the configured AI provider. Automatic source retrieval and semantic evidence verification are not yet included in scheduled runs.'] };
+    },
+  }));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
@@ -791,6 +823,9 @@ export async function startServer(): Promise<void> {
   const libraryRepository = sourceSnapshotPool
     ? new PostgresLibraryRepository(sourceSnapshotPool)
     : undefined;
+  const scheduledTaskRepository = sourceSnapshotPool
+    ? new PostgresScheduledTaskRepository(sourceSnapshotPool)
+    : undefined;
   const imageGenerator = createCloudflareImageGenerator({
     accountId: process.env.GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID,
     apiToken: process.env.GHOST_IMAGE_CLOUDFLARE_API_TOKEN,
@@ -799,7 +834,7 @@ export async function startServer(): Promise<void> {
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, scheduledTaskRepository, schedulerDispatchSecret: process.env.GHOST_SCHEDULER_DISPATCH_SECRET, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
