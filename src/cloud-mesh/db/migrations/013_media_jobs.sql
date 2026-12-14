@@ -61,6 +61,7 @@ BEGIN
   IF COALESCE(role_is_safe, false) IS NOT TRUE THEN
     RAISE EXCEPTION 'Pre-provision ghost_media_api_runtime as NOLOGIN and without SUPERUSER or BYPASSRLS';
   END IF;
+  GRANT USAGE ON SCHEMA public TO ghost_media_api_runtime;
   GRANT SELECT, INSERT, UPDATE, DELETE ON public.ghost_media_jobs TO ghost_media_api_runtime;
 END;
 $$;
