@@ -18,7 +18,7 @@ export type ManifestValidation =
   | { ok: false; error: string };
 
 const NAME = /^[a-z][a-z0-9-]{2,48}$/;
-const VERSION = /^\\d+\\.\\d+\\.\\d+(?:-[a-z0-9.-]+)?$/i;
+const VERSION = /^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
