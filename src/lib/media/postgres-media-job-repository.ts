@@ -165,7 +165,7 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
          FROM public.ghost_media_library_items
          ORDER BY created_at DESC LIMIT 200`,
       );
-      return result.rows as Array<{ id: string; jobId: string; mediaType: MediaJobRecord['mediaType']; filename: string; mimeType: string; sizeBytes: number; objectKey: string; createdAt: string }>;
+      return result.rows.map((row) => ({ ...row, sizeBytes: Number(row.sizeBytes) })) as Array<{ id: string; jobId: string; mediaType: MediaJobRecord['mediaType']; filename: string; mimeType: string; sizeBytes: number; objectKey: string; createdAt: string }>;
     });
   }
 }
