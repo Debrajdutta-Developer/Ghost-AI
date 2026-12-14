@@ -119,7 +119,8 @@ BEGIN
       output_mime_type = p_mime_type, output_size_bytes = p_output_size_bytes,
       worker_id = NULL, lease_expires_at = NULL, error_code = NULL, updated_at = now()
   WHERE id = p_job_id AND worker_id = p_worker_id
-    AND status = 'running' AND lease_expires_at > now();
+    AND status = 'running' AND lease_expires_at > now()
+    AND p_object_key LIKE ('media/' || retention || '/' || media_type || '/' || id::text || '/%');
   RETURN FOUND;
 END;
 $$;
