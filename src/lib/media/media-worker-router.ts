@@ -9,6 +9,7 @@ export interface RegisteredMediaWorker {
   token: string;
   mediaTypes: readonly MediaType[];
   modelIds: readonly string[];
+  maxConcurrentJobs: number;
 }
 
 export function parseMediaWorkerRegistry(raw: string | undefined): readonly RegisteredMediaWorker[] {
@@ -25,11 +26,12 @@ export function parseMediaWorkerRegistry(raw: string | undefined): readonly Regi
         !Array.isArray(value.mediaTypes) || value.mediaTypes.length === 0 ||
         !value.mediaTypes.every((item) => item === 'image' || item === 'video' || item === 'music') ||
         !Array.isArray(value.modelIds) || value.modelIds.length === 0 ||
-        !value.modelIds.every((item) => typeof item === 'string' && /^[a-z0-9][a-z0-9._/-]{1,127}$/i.test(item))) {
+        !value.modelIds.every((item) => typeof item === 'string' && /^[a-z0-9][a-z0-9._/-]{1,127}$/i.test(item)) ||
+        typeof value.maxConcurrentJobs !== 'number' || !Number.isInteger(value.maxConcurrentJobs) || value.maxConcurrentJobs < 1 || value.maxConcurrentJobs > 8) {
       throw new Error('invalid_media_worker_registry');
     }
     ids.add(value.id);
-    return { id: value.id, token: value.token, mediaTypes: value.mediaTypes as MediaType[], modelIds: value.modelIds as string[] };
+    return { id: value.id, token: value.token, mediaTypes: value.mediaTypes as MediaType[], modelIds: value.modelIds as string[], maxConcurrentJobs: value.maxConcurrentJobs };
   });
 }
 
@@ -59,7 +61,7 @@ export function createMediaWorkerRouter(options: {
     const worker = res.locals.mediaWorker as RegisteredMediaWorker;
     try {
       const job = await options.repository!.claimNext({
-        workerId: worker.id, mediaTypes: worker.mediaTypes, modelIds: worker.modelIds,
+        workerId: worker.id, mediaTypes: worker.mediaTypes, modelIds: worker.modelIds, maxConcurrentJobs: worker.maxConcurrentJobs,
       });
       res.status(200).json({ job });
     } catch {
