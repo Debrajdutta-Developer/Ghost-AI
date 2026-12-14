@@ -208,6 +208,11 @@ jobs:
           GHOST_MEDIA_WORKER_TEST_DATABASE_URL: postgresql://ghost_media_dispatcher:ci-media-password@localhost:5432/ghost_approval_test
         run: npx tsx --test src/lib/media/postgres-media-worker-repository.integration.test.ts
 
+      - name: Test media API repository with restricted PostgreSQL role
+        env:
+          GHOST_MEDIA_API_TEST_DATABASE_URL: postgresql://ghost_media_api:ci-media-api-password@localhost:5432/ghost_approval_test
+        run: npx tsx --test src/lib/media/postgres-media-job-repository.integration.test.ts
+
       - name: Grant conversation storage access to the restricted runtime role
         run: |
           PGPASSWORD=postgres psql "postgresql://postgres:postgres@localhost:5432/ghost_approval_test" \
