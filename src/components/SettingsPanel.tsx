@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { IntegrationDirectory } from './IntegrationDirectory';
 import { ProviderConnectionsPanel } from './ProviderConnectionsPanel';
 import type { AIProvider, AIProviderStatus } from '../lib/ai/provider';
 import type { ThemeMode } from '../lib/theme/theme';
@@ -39,17 +40,16 @@ export function SettingsPanel({
   }, [loadStatus]);
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-4xl">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
           Settings
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Configure appearance and inspect active server-side AI provider settings.
+          Manage connected services, appearance and server-side AI configuration.
         </p>
       </div>
 
-      {/* Appearance */}
       <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Appearance</h2>
@@ -57,7 +57,6 @@ export function SettingsPanel({
             Theme preference is persisted locally in your browser.
           </p>
         </div>
-
         <div className="grid grid-cols-2 gap-3 max-w-sm">
           <button
             type="button"
@@ -72,7 +71,6 @@ export function SettingsPanel({
             <Sun className="w-4 h-4" aria-hidden="true" />
             <span>Light</span>
           </button>
-
           <button
             type="button"
             onClick={() => onThemeChange('dark')}
@@ -89,16 +87,15 @@ export function SettingsPanel({
         </div>
       </section>
 
-      {/* Server AI Provider Status (read-only) */}
+      <IntegrationDirectory />
+      <ProviderConnectionsPanel />
+
       <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Server AI Provider
-            </h2>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Server AI Provider</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Provider selection and API keys are managed strictly on the server via environment
-              variables.
+              Provider selection and API keys are managed strictly on the server via environment variables.
             </p>
           </div>
           <button
@@ -114,14 +111,11 @@ export function SettingsPanel({
         </div>
 
         {statusError ? (
-          <div
-            role="alert"
-            className="p-3.5 rounded-xl text-sm text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60"
-          >
+          <div role="alert" className="p-3.5 rounded-xl text-sm text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60">
             {statusError}
           </div>
         ) : statusLoading && !status ? (
-          <div className="space-y-2">
+          <div className="space-y-2" aria-label="Loading AI provider status">
             <div className="h-4 w-48 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
             <div className="h-4 w-64 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
           </div>
@@ -129,41 +123,26 @@ export function SettingsPanel({
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#13151A] border border-slate-200/70 dark:border-slate-800">
               <dt className="text-xs text-slate-500 dark:text-slate-400">Active provider</dt>
-              <dd className="mt-1 font-mono font-medium text-slate-900 dark:text-slate-100">
-                {status.provider}
-              </dd>
+              <dd className="mt-1 font-mono font-medium text-slate-900 dark:text-slate-100">{status.provider}</dd>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#13151A] border border-slate-200/70 dark:border-slate-800">
               <dt className="text-xs text-slate-500 dark:text-slate-400">Configured model</dt>
-              <dd className="mt-1 font-mono font-medium text-slate-900 dark:text-slate-100 break-all">
-                {status.model || 'Not set'}
-              </dd>
+              <dd className="mt-1 font-mono font-medium text-slate-900 dark:text-slate-100 break-all">{status.model || 'Not set'}</dd>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#13151A] border border-slate-200/70 dark:border-slate-800">
               <dt className="text-xs text-slate-500 dark:text-slate-400">Server credentials</dt>
-              <dd
-                className={`mt-1 font-medium ${
-                  status.configured
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-amber-700 dark:text-amber-400'
-                }`}
-              >
+              <dd className={`mt-1 font-medium ${status.configured ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                 {status.configured ? 'Configured on server' : 'API key missing on server'}
               </dd>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#13151A] border border-slate-200/70 dark:border-slate-800">
               <dt className="text-xs text-slate-500 dark:text-slate-400">Sandbox policy</dt>
-              <dd className="mt-1 font-mono font-medium text-slate-900 dark:text-slate-100">
-                {status.sandboxMode}
-              </dd>
+              <dd className="mt-1 font-mono font-medium text-slate-900 dark:text-slate-100">{status.sandboxMode}</dd>
             </div>
           </dl>
         ) : null}
       </section>
 
-      <ProviderConnectionsPanel />
-
-      {/* Scientific Integrity & Upcoming Capabilities */}
       <section className="rounded-2xl bg-white dark:bg-[#1A1D24] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-3">
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Scientific Integrity & Workspace Scope
@@ -176,8 +155,7 @@ export function SettingsPanel({
             </span>
           </li>
           <li>
-            Defensive-only cybersecurity enforcement is active across domain workflows and server
-            API requests.
+            Defensive-only cybersecurity enforcement is active across domain workflows and server API requests.
           </li>
           <li>
             Research conversations and theme preferences remain local to this browser. Cloud-Mesh provider grants are managed separately through authenticated server-side storage.
