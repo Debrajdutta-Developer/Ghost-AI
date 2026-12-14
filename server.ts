@@ -154,10 +154,6 @@ export function createApiApp(
   app.use('/api/live', liveLimiter);
   app.use('/api/approvals', approvalLimiter);
 
-  // The analysis route accepts bounded base64 attachments; every other API
-  // endpoint receives a much smaller JSON budget.
-  app.use('/api/ai/analyze', express.json({ limit: '22mb' }));
-  app.use(express.json({ limit: '64kb' }));
   const neonAuth = createNeonAuthMiddleware({
     required: config.neonAuthRequired,
     issuer: config.neonAuthIssuer,
@@ -166,6 +162,11 @@ export function createApiApp(
   app.use('/api/ai', neonAuth);
   app.use('/api/search', neonAuth);
   app.use('/api/live', neonAuth);
+
+  // The analysis route accepts bounded base64 attachments; every other API
+  // endpoint receives a much smaller JSON budget.
+  app.use('/api/ai/analyze', express.json({ limit: '22mb' }));
+  app.use(express.json({ limit: '64kb' }));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
