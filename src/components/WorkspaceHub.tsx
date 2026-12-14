@@ -51,6 +51,9 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
   const [pluginDrafts, setPluginDrafts] = useState<Array<{ id: string; name: string; manifest: { version: string; tools: unknown[] } }>>([]);
   const [pluginError, setPluginError] = useState('');
   const [pluginSaving, setPluginSaving] = useState(false);
+  const [libraryFiles, setLibraryFiles] = useState<Array<{ id: string; filename: string; mimeType: string; sizeBytes: number; createdAt: string }>>([]);
+  const [libraryError, setLibraryError] = useState('');
+  const [libraryBusy, setLibraryBusy] = useState(false);
 
   const loadPluginDrafts = async () => {
     const token = await getNeonBearerToken();
@@ -61,9 +64,79 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
   };
 
   useEffect(() => {
-    if (section !== 'plugins') return;
-    void loadPluginDrafts().catch((error: unknown) => setPluginError(error instanceof Error ? error.message : 'Unable to load plugin drafts.'));
+    if (section === 'plugins') {
+      void loadPluginDrafts().catch((error: unknown) => setPluginError(error instanceof Error ? error.message : 'Unable to load plugin drafts.'));
+    }
+    if (section === 'library') {
+      void loadLibraryFiles().catch((error: unknown) => setLibraryError(error instanceof Error ? error.message : 'Unable to load Library files.'));
+    }
   }, [section]);
+
+  const loadLibraryFiles = async () => {
+    const token = await getNeonBearerToken();
+    const response = await fetch('/api/library', { headers: { 'x-ghost-session': token } });
+    if (!response.ok) throw new Error(response.status === 503 ? 'Library storage is unavailable. Apply database migration 012 first.' : 'Unable to load Library files.');
+    const payload = await response.json() as { files?: typeof libraryFiles };
+    setLibraryFiles(payload.files ?? []);
+  };
+
+  const uploadLibraryFile = async (file?: File) => {
+    if (!file) return;
+    if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+      setLibraryError('Each file must be between 1 byte and 5 MB.');
+      return;
+    }
+    setLibraryBusy(true);
+    setLibraryError('');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+      }
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-ghost-session': token },
+        body: JSON.stringify({ filename: file.name, mimeType: file.type, dataBase64: btoa(binary) }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Unable to save this file.');
+      await loadLibraryFiles();
+    } catch (error) {
+      setLibraryError(error instanceof Error ? error.message : 'Unable to save this file.');
+    } finally {
+      setLibraryBusy(false);
+    }
+  };
+
+  const downloadLibraryFile = async (id: string, filename: string) => {
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/library/' + id + '/content', { headers: { 'x-ghost-session': token } });
+      if (!response.ok) throw new Error('Unable to download this file.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setLibraryError(error instanceof Error ? error.message : 'Unable to download this file.');
+    }
+  };
+
+  const deleteLibraryFile = async (id: string) => {
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/library/' + id, { method: 'DELETE', headers: { 'x-ghost-session': token } });
+      if (!response.ok) throw new Error('Unable to delete this file.');
+      await loadLibraryFiles();
+    } catch (error) {
+      setLibraryError(error instanceof Error ? error.message : 'Unable to delete this file.');
+    }
+  };
 
   const savePluginDraft = async () => {
     setPluginSaving(true);
@@ -137,10 +210,30 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
       )}
 
       {section === 'library' && (
-        <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
-          <FileText size={22}/><p className="text-sm text-slate-600 dark:text-slate-400">You can attach files to a chat for analysis. A persistent cross-chat Library screen and saved-file management are not connected yet.</p>
-          <button onClick={() => onStartPrompt('I want to analyze a file. I will attach it in the next message.')} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Analyze a file</button>
-        </section>
+        <div className="space-y-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
+            <h2 className="font-medium text-sm">Persistent Library</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Files are stored in your account-scoped Neon Library. Limit: 5 MB per file, 100 files, and 50 MB total per account. Supported: PDF, text, Markdown, CSV, JSON, PNG, JPEG, WebP.</p>
+            <input type="file" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,text/csv,application/json,image/png,image/jpeg,image/webp" disabled={libraryBusy} onChange={(event) => { void uploadLibraryFile(event.target.files?.[0]); event.currentTarget.value = ''; }} className="block w-full text-sm"/>
+            {libraryBusy && <p className="text-xs text-slate-500">Uploading…</p>}
+            {libraryError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{libraryError}</p>}
+          </section>
+          <section className="space-y-3">
+            <h2 className="font-medium text-sm">Saved files ({libraryFiles.length})</h2>
+            {libraryFiles.length === 0 ? <p className="text-xs text-slate-500 dark:text-slate-400">Your Library is empty.</p> : libraryFiles.map((file) => (
+              <article key={file.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-[#333] p-3">
+                <div className="min-w-0">
+                  <div className="font-medium text-sm truncate">{file.filename}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">{file.mimeType} · {(file.sizeBytes / 1024).toFixed(1)} KB</div>
+                </div>
+                <div className="flex gap-3 text-xs">
+                  <button onClick={() => void downloadLibraryFile(file.id, file.filename)} className="text-blue-600 dark:text-blue-400 hover:underline">Download</button>
+                  <button onClick={() => void deleteLibraryFile(file.id)} className="text-red-600 dark:text-red-400 hover:underline">Delete</button>
+                </div>
+              </article>
+            ))}
+          </section>
+        </div>
       )}
 
       {section === 'remote' && (
