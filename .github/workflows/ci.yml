@@ -184,6 +184,23 @@ jobs:
       - name: Apply Cloud-Mesh schema in the isolated CI database
         run: npm run db:migrate:cloud-mesh
 
+      - name: Apply conversation storage schema in the isolated CI database
+        env:
+          GHOST_SOURCE_SNAPSHOT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
+        run: npm run db:migrate:conversations
+
+      - name: Grant conversation storage access to the restricted runtime role
+        run: |
+          PGPASSWORD=postgres psql "postgresql://postgres:postgres@localhost:5432/ghost_approval_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "GRANT SELECT, INSERT, UPDATE, DELETE ON public.ghost_conversations, public.ghost_messages TO ghost_approval_runtime"
+
+      - name: Run conversation storage integration test with restricted runtime role
+        env:
+          GHOST_CHAT_TEST_DATABASE_URL: postgresql://ghost_approval_test:ci-test-password@localhost:5432/ghost_approval_test
+        run: npx tsx --test src/lib/chat/postgres-conversation-repository.integration.test.ts
+
+
       - name: Grant Cloud-Mesh runtime access
         run: |
           PGPASSWORD=postgres psql "postgresql://postgres:postgres@localhost:5432/ghost_approval_test" \
