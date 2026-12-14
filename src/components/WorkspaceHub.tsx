@@ -79,7 +79,7 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
   const loadPluginDrafts = async () => {
     const token = await getNeonBearerToken();
     const response = await fetch('/api/plugins/drafts', { headers: { 'x-ghost-session': token } });
-    if (!response.ok) throw new Error(response.status === 503 ? 'Plugin storage is not available. Apply database migration 011 first.' : 'Unable to load plugin drafts.');
+    if (!response.ok) throw new Error(response.status === 503 ? 'Plugin storage is not available. Apply workspace migrations 011 and 014 first.' : 'Unable to load plugin drafts.');
     const payload = await response.json() as { drafts?: typeof pluginDrafts };
     setPluginDrafts(payload.drafts ?? []);
   };
