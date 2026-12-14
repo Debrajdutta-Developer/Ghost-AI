@@ -251,7 +251,6 @@ export function ProviderConnectionsPanel() {
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">Signed in as <strong>{signedInEmail}</strong></p>
-          <button type="button" onClick={() => void handleSignOut()} disabled={busy} className="min-h-10 rounded-xl border border-slate-300 px-3 text-sm dark:border-slate-700">Sign out</button>
         </div>
       )}
 
