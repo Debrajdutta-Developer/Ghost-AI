@@ -117,3 +117,10 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 - The staging Neon Auth integration is available. Its trusted origins currently include the production origin only; add the new staging origin after the staging API URL exists.
 - No Cloudflare R2 bucket, credentials, or lifecycle rule has been provisioned or verified.
 - The model registry remains disabled; no commercial-use model has been approved.
+
+
+### Cloudflare R2 activation check
+
+- Cloudflare account identity is connected, but the R2 bucket-list API returned HTTP 403 with Cloudflare error 10042: R2 must first be enabled in the Cloudflare Dashboard.
+- No R2 bucket was created and no subscription/billing change was attempted.
+- Enable R2 in the Cloudflare Dashboard only after reviewing the account's current billing/usage terms. Then create the private staging bucket, generate bucket-scoped S3 credentials, and configure the 24-hour temporary-prefix lifecycle rule.
