@@ -35,6 +35,11 @@ export class HttpAIProvider implements AIProvider {
     onDelta: (delta: string) => void,
     options?: AIRequestOptions,
   ): Promise<AIResearchResponse> {
+    // The current SSE contract is text-only; preserve attachment analysis through
+    // the established endpoint instead of returning a misleading client error.
+    if (request.attachments?.length) {
+      return this.analyzeResearch(request, options);
+    }
     const res = await fetch(`${this.apiBaseUrl}/ai/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
