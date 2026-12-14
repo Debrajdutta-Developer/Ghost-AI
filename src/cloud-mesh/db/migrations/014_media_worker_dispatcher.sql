@@ -28,6 +28,9 @@ BEGIN
     RAISE EXCEPTION 'invalid_media_worker_claim';
   END IF;
 
+  -- Serialize claim admission per worker so concurrent polls cannot exceed its slot limit.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_worker_id, 0));
+
   SELECT j.id INTO candidate
   FROM public.ghost_media_jobs AS j
   WHERE j.status = 'queued'
