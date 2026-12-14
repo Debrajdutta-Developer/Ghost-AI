@@ -177,8 +177,11 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE ghost_approval_runtime NOLOGIN" \
             -c "CREATE ROLE ghost_media_worker_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS" \
+            -c "CREATE ROLE ghost_media_api_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS" \
+            -c "CREATE ROLE ghost_media_api LOGIN PASSWORD 'ci-media-api-password' IN ROLE ghost_media_api_runtime" \
             -c "CREATE ROLE ghost_media_dispatcher LOGIN PASSWORD 'ci-media-password' IN ROLE ghost_media_worker_runtime" \
             -c "GRANT CONNECT ON DATABASE ghost_approval_test TO ghost_media_worker_runtime" \
+            -c "GRANT CONNECT ON DATABASE ghost_approval_test TO ghost_media_api_runtime" \
             -c "CREATE ROLE ghost_approval_test LOGIN PASSWORD 'ci-test-password' IN ROLE ghost_approval_runtime" \
             -c "GRANT CONNECT ON DATABASE ghost_approval_test TO ghost_approval_runtime" \
             -c "GRANT USAGE ON SCHEMA public TO ghost_approval_runtime"
