@@ -50,7 +50,7 @@ export function createMediaRouter(options: { repository?: MediaJobRepository; st
     try {
       const cancelled = await options.repository!.cancel(ownerId(res)!, req.params.jobId);
       if (!cancelled) {
-        const job = await repository!.get(ownerId(res)!, req.params.jobId);
+        const job = await options.repository!.get(ownerId(res)!, req.params.jobId);
         res.status(job ? 409 : 404).json({ error: job ? 'job_not_cancellable' : 'media_job_not_found' });
         return;
       }
