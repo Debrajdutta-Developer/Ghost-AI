@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import type {
   MediaGenerationRequest,
   MediaJobRecord,
@@ -11,7 +11,7 @@ export interface MediaJobRepository {
   cancelQueued(userId: string, jobId: string): Promise<boolean>;
 }
 
-interface MediaJobRow {
+interface MediaJobRow extends QueryResultRow {
   id: string;
   owner_id: string;
   media_type: MediaJobRecord['mediaType'];
