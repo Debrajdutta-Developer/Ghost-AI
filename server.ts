@@ -213,11 +213,11 @@ export function createApiApp(
       return;
     }
     const taskQuestion = typeof body.taskQuestion === 'string' ? body.taskQuestion.trim() : '';
-    const domain = typeof body.domain === 'string' ? body.domain.trim() as ResearchDomain : '';
-    const mode = typeof body.mode === 'string' ? body.mode.trim() as ResearchAnalysisMode : '';
+    const domain = typeof body.domain === 'string' ? body.domain.trim() as ResearchDomain : undefined;
+    const mode = typeof body.mode === 'string' ? body.mode.trim() as ResearchAnalysisMode : undefined;
     const contextSummary = typeof body.contextSummary === 'string' ? body.contextSummary.trim() : '';
     if (!taskQuestion || taskQuestion.length > 2000 || contextSummary.length > 4000 ||
-      !ALLOWED_DOMAINS.has(domain) || !ALLOWED_MODES.has(mode) ||
+      !domain || !mode || !ALLOWED_DOMAINS.has(domain) || !ALLOWED_MODES.has(mode) ||
       body.attachments !== undefined && (!Array.isArray(body.attachments) || body.attachments.length > 0)) {
       res.status(400).json({ error: 'Invalid streaming request. Streaming currently accepts text-only conversation requests.' });
       return;
