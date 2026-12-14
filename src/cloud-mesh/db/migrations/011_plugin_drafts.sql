@@ -1,4 +1,4 @@
--- User-owned plugin drafts. Drafts are data only; this table never stores executable code.
+-- User-owned plugin drafts. Drafts are data only and this table never stores executable code.
 CREATE TABLE IF NOT EXISTS public.ghost_plugin_drafts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id text NOT NULL CHECK (length(owner_id) BETWEEN 1 AND 256),
