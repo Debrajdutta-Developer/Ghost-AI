@@ -45,7 +45,7 @@ test('PostgreSQL media worker dispatcher enforces leases, retries and concurrent
     assert.equal(await worker.heartbeat(concurrentJobId, workerId), true);
     assert.equal(await worker.heartbeat(concurrentJobId, 'different-worker'), false);
     assert.equal(await worker.complete(concurrentJobId, workerId, {
-      objectKey: `media/integration/${concurrentJobId}/output.png`,
+      objectKey: `media/temporary/image/${concurrentJobId}/output.png`,
       mimeType: 'image/png',
       sizeBytes: 1024,
     }), true);
