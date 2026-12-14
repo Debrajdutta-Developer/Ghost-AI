@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { MediaType, MediaOutputRetention } from './media-contract.ts';
 
 export interface MediaObjectStorage {
@@ -66,7 +66,7 @@ export class S3CompatibleMediaObjectStorage implements MediaObjectStorage {
       throw new Error('invalid_media_object_request');
     }
     const now = this.now();
-    const amzDate = now.toISOString().replace(/[:-]|.d{3}/g, '');
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
     const region = 'auto';
     const service = 's3';
