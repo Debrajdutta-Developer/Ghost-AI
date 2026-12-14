@@ -719,7 +719,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
       setActiveSection('chat');
 
       void executeChatRequest({
-        conversationId: targetId,
+        conversationId: targetId!,
         prompt: prompt || 'Please analyze the attached material.',
         domain: chatDomain,
         mode: chatMode,
