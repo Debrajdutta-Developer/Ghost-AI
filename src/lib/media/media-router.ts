@@ -40,6 +40,10 @@ export function createMediaRouter(options: { repository?: MediaJobRepository; st
       const result = await options.repository!.submit(ownerId(res)!, parsed.value);
       res.status(result.created ? 202 : 200).json({ job: result.job, created: result.created });
     } catch (error) {
+      if (error instanceof Error && error.message === 'media_user_queue_limit') {
+        res.status(429).json({ error: 'media_user_queue_limit', retryable: true });
+        return;
+      }
       if (error instanceof Error && error.message === 'idempotency_key_conflict') {
         res.status(409).json({ error: 'idempotency_key_conflict' });
         return;
