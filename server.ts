@@ -46,6 +46,9 @@ import { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';
 import { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
 import { validateAttachment } from './src/lib/security/attachment-validation.ts';
 import { createNeonAuthMiddleware } from './src/lib/security/neon-auth.ts';
+import { createConversationRouter } from './src/lib/chat/conversation-router.ts';
+import { PostgresConversationRepository } from './src/lib/chat/postgres-conversation-repository.ts';
+import type { ConversationRepository } from './src/lib/chat/postgres-conversation-repository.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,6 +76,7 @@ export interface ApiDependencies {
   approvalPool?: Pool;
   retrievalAdapter?: KnowledgeRetrievalAdapter;
   sourceSnapshotRepository?: SourceSnapshotRepository;
+  conversationRepository?: ConversationRepository;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
   liveDataFetch?: typeof fetch;
@@ -162,11 +166,13 @@ export function createApiApp(
   app.use('/api/ai', neonAuth);
   app.use('/api/search', neonAuth);
   app.use('/api/live', neonAuth);
+  app.use('/api/conversations', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.
   app.use('/api/ai/analyze', express.json({ limit: '22mb' }));
   app.use(express.json({ limit: '64kb' }));
+  app.use('/api/conversations', createConversationRouter(dependencies.conversationRepository));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
@@ -758,11 +764,14 @@ export async function startServer(): Promise<void> {
   const sourceSnapshotRepository = sourceSnapshotPool
     ? new PostgresSourceSnapshotRepository(sourceSnapshotPool)
     : undefined;
+  const conversationRepository = sourceSnapshotPool
+    ? new PostgresConversationRepository(sourceSnapshotPool)
+    : undefined;
   const semanticEvidenceVerifier = config.semanticEvidenceEnabled && aiProvider.assessEvidence
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
