@@ -14,7 +14,7 @@ export function useAuthUserId(): string | null {
 }
 
 type Props = { children: ReactNode };
-const EMAIL_NOT_VERIFIED = /email.*(not|isn.t)\\s*verified/i;
+const EMAIL_NOT_VERIFIED = /email.*(not|isn.t)\s*verified/i;
 
 export function AuthenticationGate({ children }: Props) {
   const authConfigured = Boolean(neonAuthClient);
@@ -117,7 +117,7 @@ export function AuthenticationGate({ children }: Props) {
   async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!neonAuthClient) return;
-    if (!/^\\d{6}$/.test(otp)) {
+    if (!/^\d{6}$/.test(otp)) {
       setError('Enter the complete 6-digit verification code.');
       return;
     }
@@ -196,7 +196,7 @@ export function AuthenticationGate({ children }: Props) {
             <form onSubmit={verifyCode} className="space-y-3">
               <p className="text-sm text-slate-500">Enter the 6-digit code sent to <strong>{email}</strong>.</p>
               <label className="block text-sm">Email verification code
-                <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\\D/g, '').slice(0, 6))} className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-center text-xl tracking-[0.4em]" />
+                <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-center text-xl tracking-[0.4em]" />
               </label>
               {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
               {notice ? <p role="status" className="text-sm text-emerald-700">{notice}</p> : null}
