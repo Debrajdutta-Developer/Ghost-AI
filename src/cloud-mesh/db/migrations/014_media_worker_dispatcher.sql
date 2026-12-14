@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_claim_next(
 )
 RETURNS SETOF public.ghost_media_jobs
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 DECLARE
   candidate uuid;
@@ -53,7 +53,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_start_job(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 BEGIN
   IF p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128
@@ -75,7 +75,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_heartbeat(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 BEGIN
   IF p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128
@@ -97,7 +97,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_complete_job(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 BEGIN
   IF p_worker_id IS NULL OR length(p_worker_id) NOT BETWEEN 1 AND 128
@@ -123,7 +123,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_fail_job(
 )
 RETURNS text
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 DECLARE
   next_status text;
@@ -147,7 +147,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.ghost_media_requeue_expired_leases()
 RETURNS integer
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 DECLARE affected integer;
 BEGIN
@@ -227,7 +227,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.ghost_media_requeue_expired_leases()
 RETURNS integer
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 DECLARE affected integer;
 BEGIN
