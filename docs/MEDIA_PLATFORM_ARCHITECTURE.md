@@ -16,9 +16,9 @@ Status: approved target architecture; implementation is staged and is not yet pr
 2. Express Media API: authentication, input validation, idempotency, job submission, status, cancellation and output authorization.
 3. Durable control plane: PostgreSQL is the source of truth for jobs, ownership, state transitions, attempts, model selection and output metadata.
 4. Queue/dispatcher: claims jobs using leases and bounded concurrency. PostgreSQL-backed claiming is the initial implementation; do not introduce Redis until measured throughput justifies it. Migration 013 creates the owner-scoped durable job table and the owner-scoped application repository supports idempotent submission, reads and queued-job cancellation. Migration 014 adds capability-filtered `FOR UPDATE SKIP LOCKED` claiming, bounded leases, heartbeat, start, completion, retryable failure and stale-lease recovery. Worker functions are SECURITY INVOKER and require a separate NOLOGIN, non-BYPASSRLS `ghost_media_worker_runtime` group role with column-limited table grants and its own RLS policy. A separate dispatcher login must be provisioned as a member of that role; never reuse the user-facing API database credential or expose the dispatcher database credential to GPU worker processes. The role must be created by a database administrator before migration 014, for example `CREATE ROLE ghost_media_worker_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;`. The private worker channel must authenticate each worker and derive its model/media capabilities from a trusted registry before the dispatcher calls the claim repository; worker-supplied capability arrays are not trusted. Do not create login passwords or credentials in source control.
-5. Worker control process and Python GPU workers: a Node-side dispatcher uses a dedicated worker database login that is a member of `ghost_media_worker_runtime`; Python GPU workers advertise capabilities (media type, model, VRAM class, supported formats) and receive only leased jobs over a private authenticated worker channel. Workers heartbeat, upload outputs and acknowledge completion. The worker HTTP authentication/channel implementation is still pending.
+5. Worker control process and Python GPU workers: a Node-side dispatcher uses `GHOST_MEDIA_DISPATCHER_DATABASE_URL`, a dedicated login that is a member of `ghost_media_worker_runtime`; the database credential stays only in the API control plane. The private `/internal/media/workers` API authenticates workers with server-side bearer tokens from `GHOST_MEDIA_WORKERS_JSON`. Each registered worker receives only its configured media types, model IDs and bounded concurrency; clients cannot submit or override those capabilities. Workers claim, start, heartbeat, request a short-lived signed upload URL, upload directly to S3-compatible storage and acknowledge completion. The worker protocol is implemented; a persistent GPU worker process and model runtimes remain pending.
 6. Model registry: versioned model IDs, runtime requirements, license evidence, allowed commercial use, input/output limits and benchmark records.
-7. Object storage: S3-compatible storage for temporary and permanent objects. PostgreSQL stores object keys and metadata, never large media blobs.
+7. Object storage: the S3-compatible adapter signs short-lived PUT and GET URLs for R2 or another path-style S3-compatible endpoint. PostgreSQL stores object keys and metadata, never large media blobs. Configure a bucket lifecycle rule to delete `media/temporary/` objects after 24 hours; permanent Library objects are retained until user deletion.
 8. Observability: queue depth, oldest queued age, worker heartbeat, GPU memory, generation latency, failure category, storage use and provider/model version.
 
 ## Job lifecycle
@@ -59,8 +59,8 @@ Free notebooks are useful for repeatable experiments and model comparisons, not 
 
 1. Define shared job contract and model registry metadata.
 2. Add durable PostgreSQL job repository, migrations and idempotent submission. Migration 013 creates the owner-scoped job table; migration 014 adds worker claim/lease/heartbeat/retry/recovery functions. Apply migrations only after pre-provisioning and reviewing the dedicated worker role and intended database.
-3. Add authenticated dispatcher/worker protocol and a deterministic mock worker for CI. The database repository contract exists; the HTTP worker authentication protocol and worker process remain pending.
-4. Add S3-compatible temporary and Library storage adapter.
+3. Add authenticated dispatcher/worker protocol and a deterministic mock worker for CI. The HTTP protocol, server-side worker registry, trusted capability checks, concurrency admission and signed upload route are implemented; a persistent GPU worker process remains pending.
+4. Add S3-compatible temporary and Library storage adapter. The signed URL adapter and owner-authorized download URL are implemented; configure R2/S3 credentials and lifecycle policy before enabling storage.
 5. Move image generation onto the job pipeline; keep the existing Cloudflare adapter optional.
 6. Add music worker after license and quality review.
 7. Add video worker after VRAM, latency, duration and cost benchmarks.
@@ -76,3 +76,13 @@ Free notebooks are useful for repeatable experiments and model comparisons, not 
 - Provider/model/license metadata is visible to operators and attached to each output.
 - Tests cover retries, expired leases, cancellation, cross-user access denial and provider failure.
 - No feature is marketed as "unlimited" without a clearly defined capacity and availability contract.
+
+
+## Deployment configuration (server-only)
+
+- `GHOST_MEDIA_DISPATCHER_DATABASE_URL`: dedicated TLS PostgreSQL login that is a member of `ghost_media_worker_runtime`; do not use the user-facing database URL here and never distribute this credential to GPU workers.
+- `GHOST_MEDIA_WORKERS_JSON`: JSON array of trusted worker registrations. Each entry contains `id`, a random bearer `token` of at least 32 characters, `mediaTypes`, `modelIds` and `maxConcurrentJobs` (1–8). Store this only as a server secret and rotate tokens when workers are replaced.
+- `GHOST_MEDIA_S3_ENDPOINT`, `GHOST_MEDIA_S3_BUCKET`, `GHOST_MEDIA_S3_ACCESS_KEY_ID`, `GHOST_MEDIA_S3_SECRET_ACCESS_KEY`: HTTPS S3-compatible storage settings. Cloudflare R2 uses the account S3 endpoint and region `auto`.
+- `GHOST_MEDIA_MODELS_JSON`: server-owned model registry. A model is exposed only when `enabled=true`, `commercialUseAllowed=true`, and a concrete HTTPS license-evidence URL and revision are supplied. This is an operator attestation, not an automatic legal review; check the exact checkpoint and all components before enabling it.
+
+The API exposes authenticated `POST /api/media/jobs`, `GET /api/media/jobs/:jobId`, `DELETE /api/media/jobs/:jobId` and `GET /api/media/models`. The worker control API is private and uses `Authorization: Bearer <worker-token>` at `/internal/media/workers/claim` and the job-specific start, heartbeat, upload-url, complete and fail routes. Do not put worker tokens, S3 keys or database URLs in browser code, notebooks or Git.
