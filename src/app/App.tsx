@@ -33,8 +33,9 @@ function GhostWorkspace() {
   useEffect(() => { applyTheme(theme); }, [theme]);
 
   const startPrompt = (prompt: string) => {
+    // Workflow shortcuts must not append their prompt to an unrelated active chat.
+    workspace.startNewChat();
     workspace.setChatDraft(prompt);
-    workspace.setActiveSection('chat');
   };
 
   return (
