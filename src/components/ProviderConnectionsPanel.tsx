@@ -108,19 +108,6 @@ export function ProviderConnectionsPanel() {
     } finally { setBusy(false); }
   }
 
-  async function handleSignOut() {
-    if (!neonAuthClient) return;
-    setBusy(true); setError(null); setNotice(null);
-    try {
-      const result = await neonAuthClient.signOut();
-      if (result.error) throw new Error(result.error.message);
-      setSignedInEmail(null); setProviders([]);
-      setNotice('Signed out.');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Sign-out failed.');
-    } finally { setBusy(false); }
-  }
-
   async function connect(provider: ApiTokenProviderId, event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(null); setNotice(null);
     try {
@@ -251,7 +238,6 @@ export function ProviderConnectionsPanel() {
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">Signed in as <strong>{signedInEmail}</strong></p>
-          <button type="button" onClick={() => void handleSignOut()} disabled={busy} className="min-h-10 rounded-xl border border-slate-300 px-3 text-sm dark:border-slate-700">Sign out</button>
         </div>
       )}
 

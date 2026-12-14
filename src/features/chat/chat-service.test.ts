@@ -146,3 +146,21 @@ test('chat formatter clearly marks unavailable live data', () => {
   });
   assert.ok(md.includes('Live weather is unavailable.'));
 });
+
+test('stores authenticated users conversations under isolated account-specific keys', () => {
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, value); },
+  };
+  const userA = createSeedConversations().slice(0, 1);
+  const userB = createSeedConversations().slice(1, 2);
+
+  saveStoredConversations(userA, storage, 'neon-user-a');
+  saveStoredConversations(userB, storage, 'neon-user-b');
+
+  assert.equal(loadStoredConversations(storage, 'neon-user-a')[0].id, userA[0].id);
+  assert.equal(loadStoredConversations(storage, 'neon-user-b')[0].id, userB[0].id);
+  assert.equal(map.has('ghost-ai-conversations-v1:neon-user-a'), true);
+  assert.equal(map.has('ghost-ai-conversations-v1:neon-user-b'), true);
+});

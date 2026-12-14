@@ -45,6 +45,7 @@ import { createLiveDataRouter } from './src/lib/ai/live-data-router.ts';
 import { searchOpenProviders } from './src/lib/ai/open-search-providers.ts';
 import { FlowdaExtractionAdapter } from './src/lib/ai/flowda-extraction-adapter.ts';
 import { validateAttachment } from './src/lib/security/attachment-validation.ts';
+import { createNeonAuthMiddleware } from './src/lib/security/neon-auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -152,6 +153,15 @@ export function createApiApp(
   app.use('/api/search', searchLimiter);
   app.use('/api/live', liveLimiter);
   app.use('/api/approvals', approvalLimiter);
+
+  const neonAuth = createNeonAuthMiddleware({
+    required: config.neonAuthRequired,
+    issuer: config.neonAuthIssuer,
+    jwksUrl: config.neonAuthJwksUrl,
+  });
+  app.use('/api/ai', neonAuth);
+  app.use('/api/search', neonAuth);
+  app.use('/api/live', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.

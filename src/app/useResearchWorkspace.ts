@@ -62,12 +62,16 @@ export type WorkspaceSection =
 
 const WORKSPACE_STORAGE_KEY = 'ghost-ai-workspace-v1';
 
-function loadStoredWorkspaceData(storage?: Storage): ResearchWorkspaceData {
+function workspaceStorageKey(userScope?: string): string {
+  return userScope ? `${WORKSPACE_STORAGE_KEY}:${encodeURIComponent(userScope)}` : WORKSPACE_STORAGE_KEY;
+}
+
+function loadStoredWorkspaceData(storage?: Storage, userScope?: string): ResearchWorkspaceData {
   if (!storage) {
     return createInitialWorkspaceData();
   }
   try {
-    const raw = storage.getItem(WORKSPACE_STORAGE_KEY);
+    const raw = storage.getItem(workspaceStorageKey(userScope));
     if (!raw) {
       return createInitialWorkspaceData();
     }
@@ -90,12 +94,12 @@ function loadStoredWorkspaceData(storage?: Storage): ResearchWorkspaceData {
   return createInitialWorkspaceData();
 }
 
-function saveStoredWorkspaceData(data: ResearchWorkspaceData, storage?: Storage): void {
+function saveStoredWorkspaceData(data: ResearchWorkspaceData, storage?: Storage, userScope?: string): void {
   if (!storage) {
     return;
   }
   try {
-    storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(data));
+    storage.setItem(workspaceStorageKey(userScope), JSON.stringify(data));
   } catch {
     // Ignore storage quota or private-mode restrictions.
   }
@@ -141,7 +145,7 @@ function createLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function useResearchWorkspace(providerOverride?: AIProvider) {
+export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: string) {
   const clientConfig = useMemo(() => loadClientConfig(), []);
   const aiProvider = useMemo<AIProvider>(
     () => providerOverride ?? new HttpAIProvider(clientConfig.apiBaseUrl),
@@ -150,7 +154,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
 
   // Research domain workspace state
   const [data, setData] = useState<ResearchWorkspaceData>(() =>
-    loadStoredWorkspaceData(typeof window !== 'undefined' ? window.localStorage : undefined),
+    loadStoredWorkspaceData(typeof window !== 'undefined' ? window.localStorage : undefined, userScope),
   );
   const [selectedTaskId, setSelectedTaskId] = useState<string>('task-algo-001');
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('chat');
@@ -164,7 +168,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
 
   // Conversational chat state
   const [conversations, setConversations] = useState<Conversation[]>(() =>
-    loadStoredConversations(typeof window !== 'undefined' ? window.localStorage : undefined),
+    loadStoredConversations(typeof window !== 'undefined' ? window.localStorage : undefined, userScope),
   );
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState<string>('');
@@ -175,15 +179,15 @@ export function useResearchWorkspace(providerOverride?: AIProvider) {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      saveStoredWorkspaceData(data, window.localStorage);
+      saveStoredWorkspaceData(data, window.localStorage, userScope);
     }
-  }, [data]);
+  }, [data, userScope]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      saveStoredConversations(conversations, window.localStorage);
+      saveStoredConversations(conversations, window.localStorage, userScope);
     }
-  }, [conversations]);
+  }, [conversations, userScope]);
 
   const activeConversation = useMemo(
     () =>

@@ -280,13 +280,17 @@ export function createSeedConversations(): Conversation[] {
   ];
 }
 
-export function loadStoredConversations(storage?: Pick<Storage, 'getItem'>): Conversation[] {
+function conversationsStorageKey(userScope?: string): string {
+  return userScope ? `${CONVERSATIONS_STORAGE_KEY}:${encodeURIComponent(userScope)}` : CONVERSATIONS_STORAGE_KEY;
+}
+
+export function loadStoredConversations(storage?: Pick<Storage, 'getItem'>, userScope?: string): Conversation[] {
   const defaults = createSeedConversations();
   if (!storage) {
     return defaults;
   }
   try {
-    const raw = storage.getItem(CONVERSATIONS_STORAGE_KEY);
+    const raw = storage.getItem(conversationsStorageKey(userScope));
     if (!raw) {
       return defaults;
     }
@@ -310,10 +314,11 @@ export function loadStoredConversations(storage?: Pick<Storage, 'getItem'>): Con
 export function saveStoredConversations(
   conversations: Conversation[],
   storage?: Pick<Storage, 'setItem'>,
+  userScope?: string,
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(CONVERSATIONS_STORAGE_KEY, JSON.stringify(conversations));
+    storage.setItem(conversationsStorageKey(userScope), JSON.stringify(conversations));
   } catch {
     // Ignore storage quota errors cleanly.
   }

@@ -1,8 +1,8 @@
 import { createInternalNeonAuth } from '@neon/auth';
 
-// The public createAuthClient() exposes only Better Auth methods. Cloud-Mesh needs
-// Neon's signed JWT, so use the SDK's exported auth wrapper for its JWT helper.
-const authUrl = import.meta.env.VITE_NEON_AUTH_URL?.trim();
+// Vite provides import.meta.env in the browser. Node-based tests do not,
+// so read the optional environment object safely in both runtimes.
+const authUrl = import.meta.env?.VITE_NEON_AUTH_URL?.trim();
 const neonAuth = authUrl ? createInternalNeonAuth(authUrl) : null;
 
 export const neonAuthClient = neonAuth?.adapter ?? null;
