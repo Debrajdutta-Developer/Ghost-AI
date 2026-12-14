@@ -86,7 +86,7 @@ export class PostgresScheduledTaskRepository implements ScheduledTaskRepository 
     try {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.ghost_scheduler', 'true', true)");
-      await client.query("UPDATE public.ghost_scheduled_tasks SET status='scheduled', lease_until=NULL, updated_at=now() WHERE status='running' AND lease_until < now()");
+      await client.query("UPDATE public.ghost_scheduled_tasks SET status=CASE WHEN interval_seconds IS NULL AND attempts >= 5 THEN 'failed' ELSE 'scheduled' END, lease_until=NULL, updated_at=now() WHERE status='running' AND lease_until < now()");
       const r = await client.query(
         "WITH due AS (SELECT id FROM public.ghost_scheduled_tasks WHERE status='scheduled' AND next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED LIMIT $1) UPDATE public.ghost_scheduled_tasks t SET status='running', lease_until=now()+interval '4 minutes', attempts=attempts+1, updated_at=now() FROM due WHERE t.id=due.id RETURNING t.id,t.owner_id,t.prompt,t.interval_seconds,t.attempts",
         [Math.max(1,Math.min(limit,10))],
@@ -123,6 +123,8 @@ export class PostgresScheduledTaskRepository implements ScheduledTaskRepository 
 }
 
 export function dispatchSecretMatches(expected: string | undefined, supplied: string | undefined): boolean {
-  if (!expected || !supplied || expected.length < 32 || supplied.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
+  if (!expected || !supplied || !/^[A-Za-z0-9_-]{32,256}$/.test(expected) || !/^[A-Za-z0-9_-]{32,256}$/.test(supplied)) return false;
+  const expectedBytes = Buffer.from(expected, 'utf8');
+  const suppliedBytes = Buffer.from(supplied, 'utf8');
+  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
 }
