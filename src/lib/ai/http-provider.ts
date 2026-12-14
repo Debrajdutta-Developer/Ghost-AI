@@ -23,6 +23,11 @@ export class HttpAIProvider implements AIProvider {
     this.apiBaseUrl = apiBaseUrl.replace(/\/+$/, '');
   }
 
+  private async sessionHeaders(): Promise<Record<string, string>> {
+    if (getNeonAuthConfigurationError()) return {};
+    return { 'X-Ghost-Session': await getNeonBearerToken() };
+  }
+
   public async getStatus(): Promise<AIProviderStatus> {
     const res = await fetch(`${this.apiBaseUrl}/ai/status`, { headers: await this.sessionHeaders() });
     if (!res.ok) {
