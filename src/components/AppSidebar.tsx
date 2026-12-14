@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import {
   BookOpen,
+  Folder,
   Compass,
-  FileSearch,
   FlaskConical,
   Lightbulb,
   MessageSquare,
@@ -38,11 +38,11 @@ const WORKSPACE_NAV: ReadonlyArray<{
   label: string;
   icon: typeof Compass;
 }> = [
-  { id: 'research', label: 'Research', icon: Compass },
-  { id: 'hypotheses', label: 'Hypotheses', icon: Lightbulb },
+  { id: 'research', label: 'Projects', icon: Folder },
+  { id: 'hypotheses', label: 'Explore', icon: Compass },
   { id: 'experiments', label: 'Experiments', icon: FlaskConical },
-  { id: 'evidence', label: 'Evidence', icon: FileSearch },
-  { id: 'discoveries', label: 'Discoveries', icon: BookOpen },
+  { id: 'evidence', label: 'Library', icon: BookOpen },
+  { id: 'discoveries', label: 'Discoveries', icon: Lightbulb },
   { id: 'verification', label: 'Verification', icon: ShieldCheck },
 ];
 
@@ -88,16 +88,16 @@ export function AppSidebar({
   };
 
   const sidebarContent = (
-    <div className="h-full flex flex-col bg-[#F1F3F6] dark:bg-[#1A1D24] text-slate-900 dark:text-slate-100 border-r border-slate-200/80 dark:border-slate-800/90 select-none">
+    <div className="h-full flex flex-col bg-white dark:bg-[#171717] text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-[#303030] select-none">
       {/* Top sidebar row */}
-      <div className="h-14 px-3.5 flex items-center justify-between shrink-0">
+      <div className="h-[88px] px-5 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={handleNewChatClick}
-          className="inline-flex items-center gap-2.5 min-h-[40px] px-1 rounded-xl text-left cursor-pointer"
+          className="inline-flex items-center gap-3 min-h-[48px] px-1 rounded-xl text-left cursor-pointer"
         >
-          <GhostMark className="w-6 h-6 shrink-0" />
-          <span className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap">
+          <GhostMark className="w-7 h-7 shrink-0" />
+          <span className="text-[23px] font-semibold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap">
             {appName}
           </span>
         </button>
@@ -124,22 +124,22 @@ export function AppSidebar({
       </div>
 
       {/* Primary New Chat button */}
-      <div className="px-3 pb-3 shrink-0">
+      <div className="px-5 pb-5 shrink-0">
         <button
           type="button"
           onClick={handleNewChatClick}
-          className="w-full min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#232834] hover:bg-slate-50 dark:hover:bg-[#2A303E] border border-slate-200/90 dark:border-slate-700/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
+          className="w-full min-h-[48px] px-3.5 rounded-full bg-[#f4f4f4] dark:bg-[#242424] hover:bg-slate-100 dark:hover:bg-[#303030] border-0 shadow-none flex items-center gap-3 text-[15px] font-medium text-slate-900 dark:text-slate-100 transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
           <span className="truncate">New Chat</span>
         </button>
       </div>
 
-      {/* Scrollable middle: Recent Conversations + Research Workspace */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 space-y-5 pb-4">
+      {/* Scrollable middle: Chats + Research Workspace */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 space-y-8 pb-5">
         {/* Recent Conversations */}
         <section aria-label="Recent conversations">
-          <h2 className="px-2.5 pb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <h2 className="px-1 pb-3 text-[17px] font-semibold text-slate-900 dark:text-white">
             Recent Conversations
           </h2>
 
@@ -148,7 +148,7 @@ export function AppSidebar({
               No recent conversations yet.
             </p>
           ) : (
-            <ul className="space-y-0.5">
+            <ul className="space-y-1">
               {conversations.map((conv) => {
                 const isActive =
                   activeSection === 'chat' && activeConversationId === conv.id;
@@ -158,10 +158,10 @@ export function AppSidebar({
                       type="button"
                       onClick={() => handleSelectConvClick(conv.id)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`flex-1 min-w-0 min-h-[44px] pl-2.5 pr-9 py-2 rounded-xl flex items-center gap-2.5 text-left text-sm transition-colors cursor-pointer ${
+                      className={`flex-1 min-w-0 min-h-[54px] pl-2 pr-9 py-3 rounded-xl flex items-center gap-3 text-left text-[15px] transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-blue-50/90 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
+                          ? 'bg-[#f2f2f2] dark:bg-[#292929] text-slate-900 dark:text-white font-medium'
+                          : 'text-slate-900 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#242424]'
                       }`}
                     >
                       <MessageSquare className="w-4 h-4 shrink-0 opacity-70" aria-hidden="true" />
@@ -185,9 +185,9 @@ export function AppSidebar({
           )}
         </section>
 
-        {/* Research Platform Modules */}
+        {/* Workspace Modules */}
         <nav aria-label="Research platform navigation">
-          <h2 className="px-2.5 pb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <h2 className="px-2.5 pb-1.5 text-[17px] font-semibold text-slate-900 dark:text-white">
             Research Platform
           </h2>
           <ul className="space-y-0.5">
@@ -200,7 +200,7 @@ export function AppSidebar({
                     type="button"
                     onClick={() => handleNavClick(item.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-h-[44px] px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-sm transition-colors cursor-pointer ${
+                    className={`w-full min-h-[54px] px-2 py-3 rounded-xl flex items-center justify-between gap-2 text-[15px] transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-blue-50/90 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
@@ -224,12 +224,12 @@ export function AppSidebar({
       </div>
 
       {/* Bottom Settings link */}
-      <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/90 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="p-5 border-t border-slate-200 dark:border-[#303030] shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={() => handleNavClick('settings')}
           aria-current={activeSection === 'settings' ? 'page' : undefined}
-          className={`w-full min-h-[44px] px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-sm transition-colors cursor-pointer ${
+          className={`w-full min-h-[54px] px-2 py-3 rounded-xl flex items-center gap-3 text-[15px] transition-colors cursor-pointer ${
             activeSection === 'settings'
               ? 'bg-blue-50/90 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-medium'
               : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
@@ -248,21 +248,21 @@ export function AppSidebar({
       <aside
         aria-label="Primary sidebar"
         className={`hidden lg:block shrink-0 h-full overflow-hidden transition-[width] duration-200 ease-out ${
-          desktopOpen ? 'w-[268px]' : 'w-0'
+          desktopOpen ? 'w-[300px]' : 'w-0'
         }`}
       >
-        <div className="w-[268px] h-full">{sidebarContent}</div>
+        <div className="w-[300px] h-full">{sidebarContent}</div>
       </aside>
 
       {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/50"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[284px] max-w-[85vw] h-full shadow-2xl">
+          <aside className="relative z-10 w-[80vw] max-w-[560px] min-w-[280px] h-full shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
