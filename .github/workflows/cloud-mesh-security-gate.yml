@@ -1,0 +1,78 @@
+name: Cloud-Mesh Security Gate
+
+run-name: Cloud-Mesh Security Gate ${{ inputs.gate_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact commit SHA to test
+        required: true
+        type: string
+      gate_id:
+        description: Server-generated expected gate record ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-mesh-gate-${{ inputs.gate_id }}
+  cancel-in-progress: false
+
+jobs:
+  security-and-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out exact approved commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 0
+
+      - name: Verify checked-out SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.commit_sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+
+      - name: Secret scanning with Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.2             detect --source=/repo --redact --no-banner --exit-code=1
+
+      - name: Static analysis with Semgrep
+        run: |
+          docker run --rm -v "$PWD:/src:ro" returntocorp/semgrep:1.102.0             semgrep scan --config=p/ci --error /src
+
+      - name: Prepare dependency lockfile for vulnerability scanning
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Dependency vulnerability scan with OSV-Scanner
+        run: |
+          docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v1.9.1             --recursive /src
+
+      - name: Install JavaScript dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: TypeScript validation
+        run: npm run lint
+
+      - name: Unit and API tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test Python research/learning modules
+        working-directory: ghost-ai
+        run: |
+          python -m pip install -e ".[dev]"
+          pytest
