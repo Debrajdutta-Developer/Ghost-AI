@@ -29,7 +29,7 @@ export function AuthenticationGate({ children }: Props) {
       if (!active) return;
       if (result.error) {
         setError(result.error.message);
-      } else if (result.data?.user?.email) {
+      } else if (result.data?.user?.email && typeof result.data.user.id === 'string' && result.data.user.id.length > 0) {
         try {
           await getNeonBearerToken();
           if (active) {
@@ -64,6 +64,9 @@ export function AuthenticationGate({ children }: Props) {
       if (!session.data?.user?.email) {
         setNotice('Account created. Verify your email, then sign in.');
         return;
+      }
+      if (typeof session.data.user.id !== 'string' || session.data.user.id.length === 0) {
+        throw new Error('Authentication provider did not return a stable account ID.');
       }
       await getNeonBearerToken();
       setSignedInEmail(session.data.user.email);
