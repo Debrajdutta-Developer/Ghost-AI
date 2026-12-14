@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { CalendarClock, Cloud, Compass, FileText, Image, Plug, SlidersHorizontal, Sparkles, FolderKanban, ArrowUpRight } from 'lucide-react';
 import type { WorkspaceSection } from '../app/useResearchWorkspace';
 import type { ThemeMode } from '../lib/theme/theme';
 import { PLUGIN_CATALOG } from '../lib/plugins/catalog';
+import { getNeonBearerToken } from '../cloud-mesh/client/neon-auth-client';
 
 interface WorkspaceHubProps {
   section: WorkspaceSection;
@@ -30,6 +32,59 @@ const EXPLORE_PROMPTS = [
   { title: 'Write or code', prompt: 'Help me design and implement the following. Explain assumptions and test the result: ' },
   { title: 'Defensive security', prompt: 'Help me assess and improve the security of an authorized system. Keep the work defensive and explain verification steps: ' },
 ];
+
+const DEFAULT_PLUGIN_MANIFEST = JSON.stringify({
+  manifestVersion: 1,
+  runtime: 'mcp',
+  name: 'sample-utility',
+  description: 'A safe starter plugin draft for a small utility capability.',
+  version: '1.0.0',
+  tools: [{
+    name: 'run-utility',
+    description: 'Run a bounded utility operation with validated input.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { value: { type: 'string', description: 'Input value.' } }, required: ['value'] },
+  }],
+}, null, 2);
+
+export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, onThemeChange }: WorkspaceHubProps) {
+  const [manifestText, setManifestText] = useState(DEFAULT_PLUGIN_MANIFEST);
+  const [pluginDrafts, setPluginDrafts] = useState<Array<{ id: string; name: string; manifest: { version: string; tools: unknown[] } }>>([]);
+  const [pluginError, setPluginError] = useState('');
+  const [pluginSaving, setPluginSaving] = useState(false);
+
+  const loadPluginDrafts = async () => {
+    const token = await getNeonBearerToken();
+    const response = await fetch('/api/plugins/drafts', { headers: { 'x-ghost-session': token } });
+    if (!response.ok) throw new Error(response.status === 503 ? 'Plugin storage is not available. Apply database migration 011 first.' : 'Unable to load plugin drafts.');
+    const payload = await response.json() as { drafts?: typeof pluginDrafts };
+    setPluginDrafts(payload.drafts ?? []);
+  };
+
+  useEffect(() => {
+    if (section !== 'plugins') return;
+    void loadPluginDrafts().catch((error: unknown) => setPluginError(error instanceof Error ? error.message : 'Unable to load plugin drafts.'));
+  }, [section]);
+
+  const savePluginDraft = async () => {
+    setPluginSaving(true);
+    setPluginError('');
+    try {
+      const manifest = JSON.parse(manifestText) as unknown;
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/plugins/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-ghost-session': token },
+        body: JSON.stringify({ manifest }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Unable to save plugin draft.');
+      await loadPluginDrafts();
+    } catch (error) {
+      setPluginError(error instanceof Error ? error.message : 'Invalid plugin manifest.');
+    } finally {
+      setPluginSaving(false);
+    }
+  };
 
 export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, onThemeChange }: WorkspaceHubProps) {
   const meta = META[section] ?? { title: 'Workspace', description: 'Choose a workflow to continue.' };
@@ -107,9 +162,24 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
         <div className="space-y-5">
           <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
             <div className="flex items-center gap-2 font-medium"><Plug size={19}/> Plugin directory</div>
-            <p className="text-sm text-slate-600 dark:text-slate-400">Reviewed open-source projects and existing GHOST AI providers. A catalog entry is not an installed or executable plugin.</p>
-            <button onClick={() => onStartPrompt('Create a GHOST AI plugin. First ask what problem it should solve, then generate a least-privilege plugin manifest, input/output schemas, tests, license review, and an isolated MCP server starter. Do not install or execute it until I approve it.')} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Create a plugin with GHOST AI</button>
-            <button onClick={onOpenSettings} className="ml-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">Provider settings</button>
+            <p className="text-sm text-slate-600 dark:text-slate-400">Review open-source candidates or ask GHOST AI to design a plugin. Generated manifests are saved as drafts only; no plugin code is executed.</p>
+            <button onClick={() => onStartPrompt('Create a GHOST AI plugin. Ask what problem it should solve, then produce a versioned MCP manifest with least-privilege tools, strict input schemas, tests, license review, and a separate isolated starter project. Return the manifest as valid JSON. Do not install or execute it.')} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Design a plugin with GHOST AI</button>
+          </section>
+          <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
+            <h2 className="font-medium text-sm">Save a plugin draft</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Paste the MCP manifest generated in chat. GHOST AI validates and stores the draft in Neon under your account.</p>
+            <textarea value={manifestText} onChange={(event) => setManifestText(event.target.value)} rows={12} spellCheck={false} className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 font-mono text-xs" />
+            <button onClick={() => void savePluginDraft()} disabled={pluginSaving} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm disabled:opacity-50">{pluginSaving ? 'Saving…' : 'Validate and save draft'}</button>
+            {pluginError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{pluginError}</p>}
+          </section>
+          <section className="space-y-3">
+            <h2 className="font-medium text-sm">Your saved drafts</h2>
+            {pluginDrafts.length === 0 ? <p className="text-xs text-slate-500 dark:text-slate-400">No saved plugin drafts yet.</p> : pluginDrafts.map((draft) => (
+              <article key={draft.id} className="rounded-xl border border-slate-200 dark:border-[#333] p-3">
+                <div className="font-medium text-sm">{draft.name}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">v{draft.manifest.version} · {draft.manifest.tools.length} tool(s) · Draft only</div>
+              </article>
+            ))}
           </section>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {PLUGIN_CATALOG.map((plugin) => (
@@ -125,7 +195,7 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
               </article>
             ))}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-500">Plugin creation currently starts a guided design request. Secure manifest storage, isolated execution, installation, and per-plugin permissions are still backend work.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500">Draft persistence is active after migration 011. Secure isolated execution, installation, and per-plugin permission grants are still separate implementation work.</p>
         </div>
       )}
 
