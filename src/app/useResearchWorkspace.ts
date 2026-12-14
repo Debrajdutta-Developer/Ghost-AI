@@ -590,7 +590,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
           ),
         );
         if (userScope) {
-          try { await addCloudMessage(params.conversationId, { role: 'assistant', content: assistantMessage.content }); }
+          try { await addCloudMessage(params.conversationId, { role: 'assistant', content: assistantMessage.content, domain: params.domain, mode: params.mode }); }
           catch { /* Keep the in-memory reply; a later refresh will show server-confirmed history only. */ }
         }
         notifications.saved('Conversation');
@@ -669,7 +669,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
         let newConv: Conversation;
         if (userScope) {
           try {
-            const stored = await createCloudConversation(deriveConversationTitle(displayContent));
+            const stored = await createCloudConversation(deriveConversationTitle(displayContent), chatDomain, chatMode);
             targetId = stored.id;
           } catch {
             return;
