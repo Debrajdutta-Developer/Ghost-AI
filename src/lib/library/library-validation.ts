@@ -38,7 +38,7 @@ export function validateLibraryUpload(input: unknown): { ok: true; upload: Valid
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'invalid_upload' };
   const value = input as Record<string, unknown>;
   if (typeof value.filename !== 'string' || value.filename.trim().length < 1 || value.filename.length > 180 ||
-      /[\\/\\u0000-\\u001f\\u007f]/.test(value.filename)) return { ok: false, error: 'invalid_filename' };
+      /[\/\\\x00-\x1F\x7F]/.test(value.filename)) return { ok: false, error: 'invalid_filename' };
   if (typeof value.mimeType !== 'string' || !ALLOWED_MIME_TYPES.has(value.mimeType)) return { ok: false, error: 'unsupported_file_type' };
   if (typeof value.dataBase64 !== 'string' || value.dataBase64.length < 4 || value.dataBase64.length > Math.ceil(MAX_LIBRARY_FILE_BYTES * 4 / 3) + 8 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.dataBase64)) return { ok: false, error: 'invalid_file_data' };
