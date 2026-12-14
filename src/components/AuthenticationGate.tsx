@@ -1,5 +1,11 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { getNeonAuthConfigurationError, getNeonBearerToken, neonAuthClient } from '../cloud-mesh/client/neon-auth-client';
+
+const AuthUserContext = createContext<string | null>(null);
+
+export function useAuthUserId(): string | null {
+  return useContext(AuthUserContext);
+}
 
 type Props = { children: ReactNode };
 
@@ -10,6 +16,7 @@ export function AuthenticationGate({ children }: Props) {
   const [name, setName] = useState('');
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(authConfigured);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +32,10 @@ export function AuthenticationGate({ children }: Props) {
       } else if (result.data?.user?.email) {
         try {
           await getNeonBearerToken();
-          if (active) setSignedInEmail(result.data.user.email);
+          if (active) {
+            setSignedInEmail(result.data.user.email);
+            setSignedInUserId(result.data.user.id);
+          }
         } catch (cause) {
           if (active) setError(cause instanceof Error ? cause.message : 'Authentication session is invalid.');
         }
@@ -57,6 +67,7 @@ export function AuthenticationGate({ children }: Props) {
       }
       await getNeonBearerToken();
       setSignedInEmail(session.data.user.email);
+      setSignedInUserId(session.data.user.id);
       setPassword('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Authentication failed.');
@@ -73,6 +84,7 @@ export function AuthenticationGate({ children }: Props) {
       const result = await neonAuthClient.signOut();
       if (result.error) throw new Error(result.error.message);
       setSignedInEmail(null);
+      setSignedInUserId(null);
       setPassword('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign-out failed.');
@@ -81,7 +93,7 @@ export function AuthenticationGate({ children }: Props) {
     }
   }
 
-  if (!authConfigured) return <>{children}</>;
+  if (!authConfigured) return <AuthUserContext.Provider value={null}>{children}</AuthUserContext.Provider>;
   if (loading) return <div className="min-h-screen grid place-items-center bg-white dark:bg-[#111111] text-sm text-slate-500">Checking secure session…</div>;
   if (!signedInEmail) {
     return (
@@ -111,7 +123,9 @@ export function AuthenticationGate({ children }: Props) {
 
   return (
     <>
-      {children}
+      <AuthUserContext.Provider value={signedInUserId}>
+        {children}
+      </AuthUserContext.Provider>
       <div className="fixed bottom-3 right-3 z-[100] rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1A1D24] px-3 py-2 shadow-lg flex items-center gap-3 text-xs">
         <span className="max-w-[180px] truncate text-slate-600 dark:text-slate-300">{signedInEmail}</span>
         <button type="button" disabled={busy} onClick={() => void signOut()} className="font-semibold underline disabled:opacity-50">Sign out</button>
