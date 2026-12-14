@@ -10,6 +10,7 @@ export interface MediaWorkerClaim {
 
 export interface MediaWorkerRepository {
   claimNext(input: MediaWorkerClaim): Promise<MediaJobRecord | null>;
+  getActiveJob(jobId: string, workerId: string): Promise<MediaJobRecord | null>;
   start(jobId: string, workerId: string, leaseSeconds?: number): Promise<boolean>;
   heartbeat(jobId: string, workerId: string, leaseSeconds?: number): Promise<boolean>;
   complete(jobId: string, workerId: string, output: {
@@ -59,6 +60,16 @@ export class PostgresMediaWorkerRepository implements MediaWorkerRepository {
     const result = await this.pool.query<WorkerJobRow>(
       'SELECT * FROM public.ghost_media_claim_next($1,$2::text[],$3::text[],$4)',
       [input.workerId, [...input.mediaTypes], [...input.modelIds], input.leaseSeconds ?? 180],
+    );
+    return result.rows[0] ? mapJob(result.rows[0]) : null;
+  }
+
+  async getActiveJob(jobId: string, workerId: string): Promise<MediaJobRecord | null> {
+    const result = await this.pool.query<WorkerJobRow>(
+      `SELECT * FROM public.ghost_media_jobs
+       WHERE id = $1 AND worker_id = $2 AND status IN ('claimed','running')
+         AND lease_expires_at > now()`,
+      [jobId, workerId],
     );
     return result.rows[0] ? mapJob(result.rows[0]) : null;
   }
