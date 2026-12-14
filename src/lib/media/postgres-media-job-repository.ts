@@ -10,18 +10,6 @@ export interface MediaJobRepository {
   get(userId: string, jobId: string): Promise<MediaJobRecord | null>;
   cancelQueued(userId: string, jobId: string): Promise<boolean>;
   cancel(userId: string, jobId: string): Promise<boolean>;
-  async cancel(userId: string, jobId: string): Promise<boolean> {
-    return this.scoped(userId, async (client) => {
-      const result = await client.query(
-        `UPDATE public.ghost_media_jobs
-         SET status = 'cancelled', worker_id = NULL, lease_expires_at = NULL, updated_at = now()
-         WHERE id = $1 AND status IN ('queued','claimed','running')`,
-        [jobId],
-      );
-      return result.rowCount === 1;
-    });
-  }
-
 }
 
 interface MediaJobRow extends QueryResultRow {
@@ -149,6 +137,18 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
         `UPDATE public.ghost_media_jobs
          SET status = 'cancelled', updated_at = now()
          WHERE id = $1 AND status = 'queued'`,
+        [jobId],
+      );
+      return result.rowCount === 1;
+    });
+  }
+  
+  async cancel(userId: string, jobId: string): Promise<boolean> {
+    return this.scoped(userId, async (client) => {
+      const result = await client.query(
+        `UPDATE public.ghost_media_jobs
+         SET status = 'cancelled', worker_id = NULL, lease_expires_at = NULL, updated_at = now()
+         WHERE id = $1 AND status IN ('queued','claimed','running')`,
         [jobId],
       );
       return result.rowCount === 1;
