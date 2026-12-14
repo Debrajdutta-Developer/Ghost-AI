@@ -41,7 +41,9 @@ function matchesMime(bytes: Buffer, mime: string): boolean {
     case 'text/csv':
     case 'text/markdown':
     case 'application/json': {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      let text: string;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+      catch { return false; }
       if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return false;
       if (mime === 'application/json') {
         try { JSON.parse(text); } catch { return false; }
