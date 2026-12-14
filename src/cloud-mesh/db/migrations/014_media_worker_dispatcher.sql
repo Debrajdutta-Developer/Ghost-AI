@@ -176,7 +176,7 @@ REVOKE ALL ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigin
 REVOKE ALL ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ghost_media_requeue_expired_leases() FROM PUBLIC;
 
-DO $
+DO $$
 DECLARE
   role_is_safe boolean;
 BEGIN
@@ -207,7 +207,7 @@ BEGIN
   GRANT EXECUTE ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) TO ghost_media_worker_runtime;
   GRANT EXECUTE ON FUNCTION public.ghost_media_requeue_expired_leases() TO ghost_media_worker_runtime;
 END;
-$;
+$$;
 
      OR p_retryable IS NULL THEN
     RAISE EXCEPTION 'invalid_media_worker_failure';
@@ -256,7 +256,7 @@ REVOKE ALL ON FUNCTION public.ghost_media_complete_job(uuid,text,text,text,bigin
 REVOKE ALL ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ghost_media_requeue_expired_leases() FROM PUBLIC;
 
-DO $
+DO $$
 DECLARE
   role_is_safe boolean;
 BEGIN
@@ -287,4 +287,4 @@ BEGIN
   GRANT EXECUTE ON FUNCTION public.ghost_media_fail_job(uuid,text,text,boolean) TO ghost_media_worker_runtime;
   GRANT EXECUTE ON FUNCTION public.ghost_media_requeue_expired_leases() TO ghost_media_worker_runtime;
 END;
-$;
+$$;
