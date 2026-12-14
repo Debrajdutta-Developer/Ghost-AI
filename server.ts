@@ -844,8 +844,12 @@ export async function startServer(): Promise<void> {
   const scheduledTaskRepository = sourceSnapshotPool
     ? new PostgresScheduledTaskRepository(sourceSnapshotPool)
     : undefined;
-  const mediaJobRepository = sourceSnapshotPool
-    ? new PostgresMediaJobRepository(sourceSnapshotPool)
+  const mediaApiUrl = process.env.GHOST_MEDIA_API_DATABASE_URL?.trim();
+  const mediaApiPool = mediaApiUrl
+    ? new Pool({ connectionString: mediaApiUrl, ssl: { rejectUnauthorized: true }, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, application_name: 'ghost-ai-media-api' })
+    : undefined;
+  const mediaJobRepository = mediaApiPool
+    ? new PostgresMediaJobRepository(mediaApiPool)
     : undefined;
   const mediaDispatcherUrl = process.env.GHOST_MEDIA_DISPATCHER_DATABASE_URL?.trim();
   const mediaDispatcherPool = mediaDispatcherUrl
@@ -904,6 +908,7 @@ export async function startServer(): Promise<void> {
         approvalPool?.end(),
         sourceSnapshotRepository?.close(),
         mediaDispatcherPool?.end(),
+        mediaApiPool?.end(),
       ]);
       process.exit(0);
     });
