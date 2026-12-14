@@ -10,6 +10,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_claim_next(
 )
 RETURNS SETOF public.ghost_media_jobs
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 DECLARE
@@ -53,6 +54,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_start_job(
 )
 RETURNS boolean
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 BEGIN
@@ -75,6 +77,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_heartbeat(
 )
 RETURNS boolean
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 BEGIN
@@ -97,6 +100,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_complete_job(
 )
 RETURNS boolean
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 BEGIN
@@ -123,6 +127,7 @@ CREATE OR REPLACE FUNCTION public.ghost_media_fail_job(
 )
 RETURNS text
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 DECLARE
@@ -147,6 +152,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.ghost_media_requeue_expired_leases()
 RETURNS integer
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 DECLARE affected integer;
@@ -227,6 +233,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.ghost_media_requeue_expired_leases()
 RETURNS integer
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path = pg_catalog
 AS $$
 DECLARE affected integer;
