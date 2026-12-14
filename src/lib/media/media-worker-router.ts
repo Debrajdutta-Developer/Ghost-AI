@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { MediaWorkerRepository } from './postgres-media-worker-repository.ts';
 import type { MediaType } from './media-contract.ts';
+import type { MediaObjectStorage } from './s3-compatible-media-object-storage.ts';
 
 export interface RegisteredMediaWorker {
   id: string;
@@ -41,6 +42,7 @@ function safeTokenEqual(candidate: string, expected: string): boolean {
 export function createMediaWorkerRouter(options: {
   repository?: MediaWorkerRepository;
   workers: readonly RegisteredMediaWorker[];
+  storage?: MediaObjectStorage;
 }) {
   const router = Router();
   const authenticate = (req: Request, res: Response, next: NextFunction) => {
@@ -79,6 +81,29 @@ export function createMediaWorkerRouter(options: {
       const ok = await options.repository!.heartbeat(req.params.jobId, worker.id);
       res.status(ok ? 200 : 409).json({ renewed: ok });
     } catch { res.status(503).json({ error: 'media_heartbeat_failed' }); }
+  });
+
+  router.post('/:jobId/upload-url', async (req, res) => {
+    const worker = res.locals.mediaWorker as RegisteredMediaWorker;
+    if (!options.storage) { res.status(503).json({ error: 'media_object_storage_unavailable' }); return; }
+    const jobId = req.params.jobId;
+    if (!/^[0-9a-f-]{36}$/i.test(jobId)) { res.status(400).json({ error: 'invalid_job_id' }); return; }
+    const body = req.body as Record<string, unknown>;
+    if (!body || typeof body.mimeType !== 'string') { res.status(400).json({ error: 'invalid_media_output' }); return; }
+    try {
+      const job = await options.repository!.getActiveJob(jobId, worker.id);
+      if (!job) { res.status(409).json({ error: 'media_job_not_owned_by_worker' }); return; }
+      const allowedMime: Record<string, readonly string[]> = {
+        image: ['image/png','image/jpeg','image/webp'],
+        video: ['video/mp4','video/webm'],
+        music: ['audio/mpeg','audio/wav','audio/ogg'],
+      };
+      if (!allowedMime[job.mediaType].includes(body.mimeType)) { res.status(400).json({ error: 'media_output_type_mismatch' }); return; }
+      const signed = options.storage.createUploadUrl({
+        jobId, mediaType: job.mediaType, retention: job.retention, mimeType: body.mimeType,
+      });
+      res.status(200).json(signed);
+    } catch { res.status(503).json({ error: 'media_upload_url_failed' }); }
   });
 
   router.post('/:jobId/complete', async (req, res) => {
