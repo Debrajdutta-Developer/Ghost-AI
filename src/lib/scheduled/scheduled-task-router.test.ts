@@ -23,7 +23,7 @@ function mockRepository(): ScheduledTaskRepository {
     },
     async cancel() { return true; },
     async history() { return []; },
-    async claimDue() { return [{id:'00000000-0000-4000-8000-000000000001',ownerId:'user-a',prompt:'Summarize today's science news',intervalSeconds:0,attempts:1}]; },
+    async claimDue() { return [{id:'00000000-0000-4000-8000-000000000001',ownerId:'user-a',prompt:"Summarize today's science news",intervalSeconds:0,attempts:1}]; },
     async finish() {},
     async fail() {},
   };
