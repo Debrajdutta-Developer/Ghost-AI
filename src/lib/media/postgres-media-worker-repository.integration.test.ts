@@ -16,14 +16,14 @@ test('PostgreSQL media worker dispatcher enforces leases, retries and concurrent
   const ownerId = `media-worker-integration-${randomUUID()}`;
   const createdIds: string[] = [];
 
-  async function createJob() {
+  async function createJob(retention: 'temporary' | 'library' = 'temporary') {
     const idempotencyKey = `worker-test:${randomUUID()}`;
     const result = await admin.query<{ id: string }>(
       `INSERT INTO public.ghost_media_jobs
         (owner_id, media_type, prompt, model_id, retention, idempotency_key)
-       VALUES ($1,'image','integration test image','flux.1-schnell','temporary',$2)
+       VALUES ($1,'image','integration test image','flux.1-schnell',$3,$2)
        RETURNING id`,
-      [ownerId, idempotencyKey],
+      [ownerId, idempotencyKey, retention],
     );
     const id = result.rows[0].id;
     createdIds.push(id);
@@ -55,6 +55,24 @@ test('PostgreSQL media worker dispatcher enforces leases, retries and concurrent
       [concurrentJobId],
     );
     assert.equal(completed.rows[0].status, 'succeeded');
+
+    const libraryJobId = await createJob('library');
+    const libraryClaim = await worker.claimNext({
+      workerId: 'ci-library-worker', mediaTypes: ['image'], modelIds: ['flux.1-schnell'],
+    });
+    assert.equal(libraryClaim?.id, libraryJobId);
+    assert.equal(await worker.start(libraryJobId, 'ci-library-worker'), true);
+    assert.equal(await worker.complete(libraryJobId, 'ci-library-worker', {
+      objectKey: `media/library/image/${libraryJobId}/output.png`,
+      mimeType: 'image/png', sizeBytes: 2048,
+    }), true);
+    const libraryItems = await admin.query(
+      'SELECT owner_id, job_id, object_key FROM public.ghost_media_library_items WHERE job_id = $1',
+      [libraryJobId],
+    );
+    assert.equal(libraryItems.rowCount, 1);
+    assert.equal(libraryItems.rows[0].owner_id, ownerId);
+    assert.equal(libraryItems.rows[0].object_key, `media/library/image/${libraryJobId}/output.png`);
 
     const retryJobId = await createJob();
     const firstAttempt = await worker.claimNext({
