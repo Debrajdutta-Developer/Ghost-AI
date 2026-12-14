@@ -37,6 +37,7 @@ import {
 import { loadClientConfig } from '../lib/config/client-config';
 import { HttpAIProvider } from '../lib/ai/http-provider';
 import { notifications } from '../lib/notifications/notification-manager';
+import { addCloudMessage, createCloudConversation, deleteCloudConversation, listCloudConversations } from '../features/chat/cloud-conversation-service';
 import type {
   AIAttachment,
   AIProvider,
@@ -168,8 +169,9 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
 
   // Conversational chat state
   const [conversations, setConversations] = useState<Conversation[]>(() =>
-    loadStoredConversations(typeof window !== 'undefined' ? window.localStorage : undefined, userScope),
+    userScope ? [] : loadStoredConversations(typeof window !== 'undefined' ? window.localStorage : undefined),
   );
+  const cloudReadyRef = useRef(!userScope);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState<string>('');
   const [chatMode, setChatMode] = useState<ResearchAnalysisMode>('propose_hypothesis');
@@ -184,10 +186,23 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
   }, [data, userScope]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      saveStoredConversations(conversations, window.localStorage, userScope);
+    if (!userScope && typeof window !== 'undefined') {
+      saveStoredConversations(conversations, window.localStorage);
     }
   }, [conversations, userScope]);
+
+  // Authenticated histories are loaded only from the owner-scoped Neon API.
+  // Existing localStorage histories are deliberately not imported or overwritten.
+  useEffect(() => {
+    if (!userScope) { cloudReadyRef.current = true; return; }
+    let active = true;
+    cloudReadyRef.current = false;
+    void listCloudConversations()
+      .then((items) => { if (active) setConversations(items); })
+      .catch(() => { /* Keep cloud history empty; never fall back to another local history. */ })
+      .finally(() => { if (active) cloudReadyRef.current = true; });
+    return () => { active = false; };
+  }, [userScope]);
 
   const activeConversation = useMemo(
     () =>
@@ -477,7 +492,10 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
   );
 
   const deleteConversation = useCallback(
-    (conversationId: string) => {
+    async (conversationId: string) => {
+      if (userScope) {
+        try { await deleteCloudConversation(conversationId); } catch { return; }
+      }
       if (activeConversationId === conversationId) {
         stopChatGeneration();
         setActiveConversationId(null);
@@ -485,7 +503,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
       setConversations((prev) => prev.filter((c) => c.id !== conversationId));
       notifications.saved('Conversation removed');
     },
-    [activeConversationId, stopChatGeneration],
+    [activeConversationId, stopChatGeneration, userScope],
   );
 
   const executeChatRequest = useCallback(
@@ -571,6 +589,10 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
               : c,
           ),
         );
+        if (userScope) {
+          try { await addCloudMessage(params.conversationId, { role: 'assistant', content: assistantMessage.content }); }
+          catch { /* Keep the in-memory reply; a later refresh will show server-confirmed history only. */ }
+        }
         notifications.saved('Conversation');
       } catch (err) {
         const isAbort =
@@ -613,13 +635,13 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
         setChatGenerating(false);
       }
     },
-    [aiProvider],
+    [aiProvider, userScope],
   );
 
   const sendChatMessage = useCallback(
-    (overridePrompt?: string, attachments: AIAttachment[] = []) => {
+    async (overridePrompt?: string, attachments: AIAttachment[] = []) => {
       const prompt = (overridePrompt ?? chatDraft).trim();
-      if ((!prompt && attachments.length === 0) || chatGenerating) {
+      if ((!prompt && attachments.length === 0) || chatGenerating || (userScope && !cloudReadyRef.current)) {
         return;
       }
 
@@ -641,20 +663,39 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
 
       let targetId = activeConversationId;
       let priorMessages: ChatMessage[] = [];
+      const isNewConversation = !targetId || !conversations.some((c) => c.id === targetId);
 
-      if (!targetId || !conversations.some((c) => c.id === targetId)) {
-        const newConv: Conversation = {
-          id: createLocalId('conv'),
+      if (isNewConversation) {
+        let newConv: Conversation;
+        if (userScope) {
+          try {
+            const stored = await createCloudConversation(deriveConversationTitle(displayContent));
+            targetId = stored.id;
+          } catch {
+            return;
+          }
+        } else {
+          targetId = createLocalId('conv');
+        }
+        newConv = {
+          id: targetId!,
           title: deriveConversationTitle(displayContent),
           updatedAt: now,
           domain: chatDomain,
           mode: chatMode,
           messages: [userMessage],
         };
-        targetId = newConv.id;
+        if (userScope) {
+          try { await addCloudMessage(targetId!, userMessage); }
+          catch { await deleteCloudConversation(targetId!).catch(() => undefined); return; }
+        }
         setConversations((prev) => [newConv, ...prev]);
         setActiveConversationId(newConv.id);
       } else {
+        if (userScope) {
+          try { await addCloudMessage(targetId!, userMessage); }
+          catch { return; }
+        }
         const existing = conversations.find((c) => c.id === targetId);
         priorMessages = existing?.messages ?? [];
         setConversations((prev) =>
@@ -686,7 +727,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
         attachments,
       });
     },
-    [activeConversationId, chatDomain, chatDraft, chatGenerating, chatMode, conversations, executeChatRequest],
+    [activeConversationId, chatDomain, chatDraft, chatGenerating, chatMode, conversations, executeChatRequest, userScope],
   );
 
   const regenerateChatMessage = useCallback(
