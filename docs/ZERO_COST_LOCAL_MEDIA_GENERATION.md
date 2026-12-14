@@ -152,7 +152,8 @@ No upstream repository should be copied wholesale into this codebase. Integrate 
 - Generated images are persisted to the authenticated user's Library, previewed inline in the chat, and can be downloaded from the preview.
 - Image previews are scoped to the active conversation and released when the conversation changes or the chat view unmounts.
 - The UI reports provider/setup failures and does not fall back to another provider.
-- This implementation requires `GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID`, `GHOST_IMAGE_CLOUDFLARE_API_TOKEN`, and the persistent Library database to be configured server-side. It is not yet confirmed by a successful CI run or production smoke test.
+- This implementation requires `GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID`, `GHOST_IMAGE_CLOUDFLARE_API_TOKEN`, and the persistent Library database to be configured server-side.
+- CI run #1329 passed TypeScript validation, unit/API tests, and the production build for the image UI code commit. The separate PostgreSQL integration job was still running at the time of this update; a production smoke test with real Cloudflare credentials remains outstanding.
 
 ### Colab image pilot — successful manual run
 
