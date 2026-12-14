@@ -153,15 +153,17 @@ export function ChatView({
   const renderGeneratedImages = () => generatedImages.length > 0 ? (
     <section className="space-y-4" aria-label="Generated images">
       {generatedImages.map((image) => (
-        <article key={image.id} className="flex items-start gap-3 sm:gap-4 min-w-0">
+        <div key={image.id} className="space-y-3">
+          <div className="flex justify-end"><div className="max-w-[88%] sm:max-w-[78%] rounded-3xl bg-slate-100 dark:bg-[#232834] px-4 sm:px-5 py-3 text-[15px] leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words">{image.prompt}</div></div>
+          <article className="flex items-start gap-3 sm:gap-4 min-w-0">
           <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center"><GhostMark className="w-4 h-4" /></div>
           <div className="flex-1 min-w-0 space-y-2">
             <p className="text-xs text-slate-500 dark:text-slate-400">GHOST AI · Image generated · Saved to Library</p>
             <img src={image.url} alt={'Generated image for: ' + image.prompt} className="max-w-full h-auto rounded-2xl border border-slate-200 dark:border-slate-800" />
-            <p className="text-xs text-slate-500 dark:text-slate-400 break-words">{image.prompt}</p>
             <a href={image.url} download={image.filename} className="inline-flex min-h-9 items-center rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Download image</a>
           </div>
         </article>
+        </div>
       ))}
     </section>
   ) : null;
@@ -186,7 +188,7 @@ export function ChatView({
     prevMsgCountRef.current = messages.length;
   }, [convId, isEmpty, messages.length, isGenerating]);
 
-  if (isEmpty && !isGenerating) {
+  if (isEmpty && !isGenerating && !imageGenerating && generatedImages.length === 0 && !imageError) {
     return (
       <div className="ghost-chat-empty flex-1 min-h-0 flex flex-col justify-between overflow-y-auto bg-white dark:bg-[#111111]">
         <div className="flex-1 flex flex-col justify-end sm:justify-center px-5 sm:px-8 pb-8 sm:pb-12">
@@ -209,6 +211,7 @@ export function ChatView({
         </div>
 
         <div className="shrink-0 pt-2">
+          {!imageConfigured && <p className="mx-5 mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Image creation is unavailable until the server has Cloudflare Workers AI credentials and Library storage configured.</p>}
           <ChatComposer
             value={draft}
             onChange={onDraftChange}
@@ -328,6 +331,7 @@ export function ChatView({
       </div>
 
       <div className="shrink-0 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-[#13151A] dark:via-[#13151A]/95 pt-3">
+        {!imageConfigured && <p className="mx-5 mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Image creation is unavailable until the server has Cloudflare Workers AI credentials and Library storage configured.</p>}
         <ChatComposer
           value={draft}
           onChange={onDraftChange}
