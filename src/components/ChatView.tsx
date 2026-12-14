@@ -97,6 +97,8 @@ export function ChatView({
   const [imageError, setImageError] = useState('');
   const [generatedImages, setGeneratedImages] = useState<Array<{ id: string; prompt: string; url: string; filename: string }>>([]);
   const generatedImageUrlsRef = useRef<string[]>([]);
+  const currentConversationIdRef = useRef<string | null>(convId);
+  currentConversationIdRef.current = convId;
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +115,12 @@ export function ChatView({
     })();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    generatedImageUrlsRef.current.splice(0).forEach((url) => URL.revokeObjectURL(url));
+    setGeneratedImages([]);
+    setImageError('');
+  }, [convId]);
 
   useEffect(() => () => {
     generatedImageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -141,6 +149,10 @@ export function ChatView({
       const imageResponse = await fetch('/api/library/' + payload.file.id + '/content', { headers: { 'x-ghost-session': token } });
       if (!imageResponse.ok) throw new Error('The image was generated and saved, but its preview could not be loaded. Open Library to access it.');
       const url = URL.createObjectURL(await imageResponse.blob());
+      if (currentConversationIdRef.current !== convId) {
+        URL.revokeObjectURL(url);
+        return;
+      }
       generatedImageUrlsRef.current.push(url);
       setGeneratedImages((current) => [...current, { id: payload.file!.id, prompt: prompt.trim(), url, filename: payload.file!.filename }]);
     } catch (error) {
