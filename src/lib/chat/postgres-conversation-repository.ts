@@ -92,7 +92,7 @@ export class PostgresConversationRepository implements ConversationRepository {
         [conversationId, role, content, domain, mode],
       );
       if (!result.rowCount) return null;
-      await client.query('UPDATE public.ghost_conversations SET updated_at=now() WHERE id=$1', [conversationId]);
+      await client.query('UPDATE public.ghost_conversations SET updated_at=now(), domain=$2, mode=$3 WHERE id=$1', [conversationId, domain, mode]);
       return result.rows[0] as StoredMessage;
     });
   }
