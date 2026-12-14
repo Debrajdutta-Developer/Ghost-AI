@@ -27,6 +27,23 @@ Official guide: https://www.kaggle.com/docs/efficient-gpu-usage
 
 Official FAQ: https://research.google.com/colaboratory/faq.html
 
+## Hosted image generation — Cloudflare Workers AI Free allocation
+
+GHOST AI already contains a server-side Cloudflare Workers AI adapter for `@cf/black-forest-labs/flux-1-schnell`. This is a separate path from the Colab notebook pilot and is the preferred path for an in-chat image-generation experience when the account's free allocation is available.
+
+- Cloudflare's current Workers AI pricing documentation lists a **10,000 Neurons/day free allocation** on the Workers Free plan. The allocation resets at 00:00 UTC.
+- The FLUX.1 Schnell model is available in Workers AI. Its pricing is measured in Neurons; usage depends on output tiles and inference steps.
+- On the Free plan, requests beyond the daily free allocation fail rather than silently becoming paid usage. Do not upgrade the account to a paid plan or enable paid overage for this project without explicit owner approval.
+- The server requires `GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID` and `GHOST_IMAGE_CLOUDFLARE_API_TOKEN`. Keep both in the hosting provider's server-side secret store; never expose them to browser code, logs, Git history, or client-visible settings.
+- The current image API also requires the persistent Library repository to be configured. Generated images are saved to the authenticated user's Library.
+- Show a clear unavailable/quota-exhausted state. Never silently fall back to a paid provider.
+
+Official references:
+- Workers AI pricing and free allocation: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- FLUX.1 Schnell model and request parameters: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
+
+This is a free-tier quota, not unlimited free inference. Availability, model limits, and provider terms can change. Colab remains a manual experiment path; it is not used as a production web endpoint.
+
 ## Google Colab — manual image pilot
 
 The active trial is now a separate Colab notebook:
