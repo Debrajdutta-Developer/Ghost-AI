@@ -88,11 +88,11 @@ export class PostgresScheduledTaskRepository implements ScheduledTaskRepository 
       await client.query("SELECT set_config('app.ghost_scheduler', 'true', true)");
       await client.query("UPDATE public.ghost_scheduled_tasks SET status='scheduled', lease_until=NULL, updated_at=now() WHERE status='running' AND lease_until < now()");
       const r = await client.query(
-        "WITH due AS (SELECT id FROM public.ghost_scheduled_tasks WHERE status='scheduled' AND next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED LIMIT $1) UPDATE public.ghost_scheduled_tasks t SET status='running', lease_until=now()+interval '4 minutes', attempts=attempts+1, updated_at=now() FROM due WHERE t.id=due.id RETURNING t.id,t.owner_id AS "ownerId",t.prompt,t.interval_seconds AS "intervalSeconds",t.attempts",
+        "WITH due AS (SELECT id FROM public.ghost_scheduled_tasks WHERE status='scheduled' AND next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED LIMIT $1) UPDATE public.ghost_scheduled_tasks t SET status='running', lease_until=now()+interval '4 minutes', attempts=attempts+1, updated_at=now() FROM due WHERE t.id=due.id RETURNING t.id,t.owner_id,t.prompt,t.interval_seconds,t.attempts",
         [Math.max(1,Math.min(limit,10))],
       );
       await client.query('COMMIT');
-      return r.rows as ClaimedScheduledTask[];
+      return (r.rows as Array<{id:string;owner_id:string;prompt:string;interval_seconds:number|null;attempts:number}>).map((row) => ({ id: row.id, ownerId: row.owner_id, prompt: row.prompt, intervalSeconds: row.interval_seconds ?? 0, attempts: row.attempts }));
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
