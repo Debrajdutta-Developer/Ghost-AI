@@ -618,3 +618,63 @@ test('provider semantic evidence assessment rejects malformed structured output'
     source: { id: 's', title: 't', content: 'c', sha256: 'c'.repeat(64) },
   }));
 });
+
+test('Express streaming endpoint emits real deltas for supported conversation intents', async () => {
+  const cfg = loadServerConfig({
+    GHOST_AI_PROVIDER: 'freemodel',
+    GHOST_AI_MODEL: 'gpt-6-luna',
+    FREEMODEL_DEFAULT_API_KEY: 'fm-sse-test-key',
+  });
+  const streamedResponse = {
+    provider: 'freemodel',
+    model: 'gpt-6-luna',
+    epistemicLabel: 'HYPOTHESIS_PROPOSAL' as const,
+    summary: 'I am GHOST AI, a research assistant.',
+    proposedStatements: [],
+    falsificationCriteria: '',
+    identifiedLimitations: [],
+    generatedAt: new Date().toISOString(),
+    responseKind: 'conversation' as const,
+    intent: 'GENERAL_CONVERSATION' as const,
+  };
+  const provider: AIProvider = {
+    providerName: 'freemodel',
+    async getStatus() {
+      return { provider: 'freemodel', model: cfg.aiModel, configured: true, sandboxMode: cfg.sandboxMode };
+    },
+    async analyzeResearch() {
+      throw new Error('Standard analysis should not be called for supported streaming chat.');
+    },
+    async streamResearch(_request, onDelta) {
+      onDelta('{"summary":"I am GHOST ');
+      onDelta('AI, a research assistant."}');
+      return streamedResponse;
+    },
+  };
+  const app = createApiApp(cfg, provider);
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+  });
+  try {
+    const { port } = server.address() as AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${port}/api/ai/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskQuestion: 'Who are you?',
+        domain: 'computer_science_algorithms',
+        mode: 'propose_hypothesis',
+        contextSummary: '',
+      }),
+    });
+    const body = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
+    assert.match(body, /event: delta/);
+    assert.match(body, /I am GHOST/);
+    assert.match(body, /event: completed/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
