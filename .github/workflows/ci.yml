@@ -194,12 +194,12 @@ jobs:
 
       - name: Apply conversation storage schema in the isolated CI database
         env:
-          GHOST_SOURCE_SNAPSHOT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
+          GHOST_MEDIA_MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
         run: npm run db:migrate:conversations
 
       - name: Apply media job and worker schemas in the isolated CI database
         env:
-          GHOST_SOURCE_SNAPSHOT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
+          GHOST_MEDIA_MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghost_approval_test
         run: npm run db:migrate:media-jobs
 
       - name: Test media worker dispatcher against PostgreSQL
