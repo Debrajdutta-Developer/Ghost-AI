@@ -15,6 +15,7 @@ import { ToastViewport } from '../components/Toast';
 import { VerificationPanel } from '../components/VerificationPanel';
 import { applyTheme, resolveInitialTheme, type ThemeMode } from '../lib/theme/theme';
 import { useResearchWorkspace, type WorkspaceSection } from './useResearchWorkspace';
+import { AuthenticationGate } from '../components/AuthenticationGate';
 
 const SECTION_TITLES: Record<WorkspaceSection, string> = {
   chat: '',
@@ -27,7 +28,7 @@ const SECTION_TITLES: Record<WorkspaceSection, string> = {
   settings: 'Settings',
 };
 
-export default function App() {
+function GhostWorkspace() {
   const workspace = useResearchWorkspace();
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -270,4 +271,8 @@ export default function App() {
       <ToastViewport />
     </div>
   );
+}
+
+export default function App() {
+  return <AuthenticationGate><GhostWorkspace /></AuthenticationGate>;
 }
