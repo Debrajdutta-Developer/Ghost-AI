@@ -54,6 +54,19 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
   const [libraryFiles, setLibraryFiles] = useState<Array<{ id: string; filename: string; mimeType: string; sizeBytes: number; createdAt: string }>>([]);
   const [libraryError, setLibraryError] = useState('');
   const [libraryBusy, setLibraryBusy] = useState(false);
+  const [imagePrompt, setImagePrompt] = useState('');
+  const [imageConfigured, setImageConfigured] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+
+  const loadImageStatus = async () => {
+    const token = await getNeonBearerToken();
+    const response = await fetch('/api/images/status', { headers: { 'x-ghost-session': token } });
+    if (!response.ok) throw new Error('Unable to check image provider status.');
+    const payload = await response.json() as { configured?: boolean };
+    setImageConfigured(Boolean(payload.configured));
+  };
 
   const loadPluginDrafts = async () => {
     const token = await getNeonBearerToken();
@@ -69,6 +82,9 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
     }
     if (section === 'library') {
       void loadLibraryFiles().catch((error: unknown) => setLibraryError(error instanceof Error ? error.message : 'Unable to load Library files.'));
+    }
+    if (section === 'images') {
+      void loadImageStatus().catch((error: unknown) => setImageError(error instanceof Error ? error.message : 'Unable to check image provider.'));
     }
   }, [section]);
 
@@ -107,6 +123,31 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
       setLibraryError(error instanceof Error ? error.message : 'Unable to save this file.');
     } finally {
       setLibraryBusy(false);
+    }
+  };
+
+  const generateImage = async () => {
+    if (!imagePrompt.trim() || imageBusy) return;
+    setImageBusy(true);
+    setImageError('');
+    try {
+      const token = await getNeonBearerToken();
+      const response = await fetch('/api/images/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-ghost-session': token },
+        body: JSON.stringify({ prompt: imagePrompt.trim(), steps: 4 }),
+      });
+      const payload = await response.json() as { error?: string; file?: { id: string; filename: string } };
+      if (!response.ok || !payload.file) throw new Error(payload.error === 'image_generation_not_configured' ? 'Image generation is not configured on the server yet.' : 'Image generation failed. Check provider configuration and quota.');
+      const imageResponse = await fetch('/api/library/' + payload.file.id + '/content', { headers: { 'x-ghost-session': token } });
+      if (!imageResponse.ok) throw new Error('The generated image was saved, but preview loading failed. Open Library to download it.');
+      const blob = await imageResponse.blob();
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+      setImagePreviewUrl(URL.createObjectURL(blob));
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Image generation failed.');
+    } finally {
+      setImageBusy(false);
     }
   };
 
@@ -203,10 +244,20 @@ export function WorkspaceHub({ section, onStartPrompt, onOpenSettings, theme, on
       )}
 
       {section === 'images' && (
-        <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
-          <Image size={22}/><p className="text-sm text-slate-600 dark:text-slate-400">Image analysis through chat attachments is available. Image generation and a dedicated image library are not connected to a provider yet.</p>
-          <button onClick={() => onStartPrompt('I want to work with an image. I will attach it in the next message.')} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm">Open image chat</button>
-        </section>
+        <div className="max-w-3xl space-y-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-5 space-y-3">
+            <h2 className="font-medium text-sm">Generate an image</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Uses Cloudflare Workers AI FLUX.1 Schnell. Generated images are automatically saved to your persistent Library.</p>
+            <textarea value={imagePrompt} onChange={(event) => setImagePrompt(event.target.value)} rows={4} maxLength={2048} placeholder="Describe the image you want to create…" className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-sm"/>
+            <div className="flex flex-wrap items-center gap-3">
+              <button onClick={() => void generateImage()} disabled={!imageConfigured || imageBusy || !imagePrompt.trim()} className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-black text-sm disabled:opacity-50">{imageBusy ? 'Generating…' : 'Generate image'}</button>
+              <span className="text-xs text-slate-500 dark:text-slate-400">{imageConfigured ? 'Provider connected' : 'Provider not configured'}</span>
+            </div>
+            {imageError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{imageError}</p>}
+          </section>
+          {imagePreviewUrl && <section className="rounded-2xl border border-slate-200 dark:border-[#333] p-3"><img src={imagePreviewUrl} alt="Generated image" className="w-full h-auto rounded-xl"/><p className="text-xs text-slate-500 mt-2">Saved in Library.</p></section>}
+          {!imageConfigured && <p className="text-xs text-slate-500 dark:text-slate-400">To enable generation, configure GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID and GHOST_IMAGE_CLOUDFLARE_API_TOKEN in the server environment, then deploy.</p>}
+        </div>
       )}
 
       {section === 'library' && (
