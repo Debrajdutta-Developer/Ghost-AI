@@ -53,7 +53,8 @@ export function createMediaRouter(options: { repository?: MediaJobRepository; st
     try {
       const job = await options.repository!.get(ownerId(res)!, req.params.jobId);
       if (!job) { res.status(404).json({ error: 'media_job_not_found' }); return; }
-      const downloadUrl = job.status === 'succeeded' && job.outputObjectKey && options.storage
+      const temporaryOutputExpired = job.expiresAt ? Date.parse(job.expiresAt) <= Date.now() : false;
+      const downloadUrl = job.status === 'succeeded' && job.outputObjectKey && options.storage && !temporaryOutputExpired
         ? options.storage.createDownloadUrl(job.outputObjectKey)
         : undefined;
       res.json({ job, ...(downloadUrl ? { downloadUrl } : {}) });
