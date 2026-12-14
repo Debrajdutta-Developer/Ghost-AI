@@ -12,6 +12,7 @@ export interface MediaJobRepository {
 }
 
 interface MediaJobRow extends QueryResultRow {
+  options_match?: boolean;
   id: string;
   owner_id: string;
   media_type: MediaJobRecord['mediaType'];
@@ -113,7 +114,7 @@ export class PostgresMediaJobRepository implements MediaJobRepository {
         row.prompt === request.prompt &&
         row.model_id === request.modelId &&
         row.retention === request.retention &&
-        (existing.rows[0] as MediaJobRow & { options_match?: boolean }).options_match === true;
+        row.options_match === true;
       if (!sameRequest) throw new Error('idempotency_key_conflict');
       return { job: mapRow(row), created: false };
     });
