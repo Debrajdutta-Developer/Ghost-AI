@@ -30,7 +30,7 @@ try {
     await client.query('BEGIN');
     for (const sql of migrations) await client.query(sql);
     await client.query('COMMIT');
-    process.stdout.write('Media jobs migrations 013 and 014 applied successfully.\\n');
+    process.stdout.write('Media jobs migrations 013 and 014 applied successfully.\n');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
