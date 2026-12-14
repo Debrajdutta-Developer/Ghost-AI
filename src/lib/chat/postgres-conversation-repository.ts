@@ -2,18 +2,20 @@ import { Pool, type PoolClient } from 'pg';
 
 export type StoredConversation = {
   id: string; title: string; createdAt: string; updatedAt: string;
+  domain: string; mode: string;
 };
 export type StoredMessage = {
   id: string; conversationId: string; role: 'user' | 'assistant'; content: string; createdAt: string;
+  domain: string; mode: string;
 };
 
 export interface ConversationRepository {
   list(userId: string): Promise<StoredConversation[]>;
-  create(userId: string, title: string): Promise<StoredConversation>;
+  create(userId: string, title: string, domain?: string, mode?: string): Promise<StoredConversation>;
   rename(userId: string, id: string, title: string): Promise<StoredConversation | null>;
   remove(userId: string, id: string): Promise<boolean>;
   listMessages(userId: string, conversationId: string): Promise<StoredMessage[] | null>;
-  addMessage(userId: string, conversationId: string, role: 'user' | 'assistant', content: string): Promise<StoredMessage | null>;
+  addMessage(userId: string, conversationId: string, role: 'user' | 'assistant', content: string, domain?: string, mode?: string): Promise<StoredMessage | null>;
 }
 
 export class PostgresConversationRepository implements ConversationRepository {
@@ -38,17 +40,17 @@ export class PostgresConversationRepository implements ConversationRepository {
   list(userId: string) {
     return this.scoped(userId, async client => {
       const result = await client.query(
-        'SELECT id, title, created_at AS "createdAt", updated_at AS "updatedAt" FROM public.ghost_conversations ORDER BY updated_at DESC LIMIT 200',
+        'SELECT id, title, domain, mode, created_at AS "createdAt", updated_at AS "updatedAt" FROM public.ghost_conversations ORDER BY updated_at DESC LIMIT 200',
       );
       return result.rows as StoredConversation[];
     });
   }
 
-  create(userId: string, title: string) {
+  create(userId: string, title: string, domain = 'computer_science_algorithms', mode = 'propose_hypothesis') {
     return this.scoped(userId, async client => {
       const result = await client.query(
-        'INSERT INTO public.ghost_conversations(owner_id, title) VALUES ($1, $2) RETURNING id, title, created_at AS "createdAt", updated_at AS "updatedAt"',
-        [userId, title],
+        'INSERT INTO public.ghost_conversations(owner_id, title, domain, mode) VALUES ($1, $2, $3, $4) RETURNING id, title, domain, mode, created_at AS "createdAt", updated_at AS "updatedAt"',
+        [userId, title, domain, mode],
       );
       return result.rows[0] as StoredConversation;
     });
@@ -83,11 +85,11 @@ export class PostgresConversationRepository implements ConversationRepository {
     });
   }
 
-  addMessage(userId: string, conversationId: string, role: 'user' | 'assistant', content: string) {
+  addMessage(userId: string, conversationId: string, role: 'user' | 'assistant', content: string, domain = 'computer_science_algorithms', mode = 'propose_hypothesis') {
     return this.scoped(userId, async client => {
       const result = await client.query(
-        'INSERT INTO public.ghost_messages(conversation_id, owner_id, role, content) SELECT c.id, c.owner_id, $2, $3 FROM public.ghost_conversations c WHERE c.id=$1 RETURNING id, conversation_id AS "conversationId", role, content, created_at AS "createdAt"',
-        [conversationId, role, content],
+        'INSERT INTO public.ghost_messages(conversation_id, owner_id, role, content, domain, mode) SELECT c.id, c.owner_id, $2, $3, $4, $5 FROM public.ghost_conversations c WHERE c.id=$1 RETURNING id, conversation_id AS "conversationId", role, content, domain, mode, created_at AS "createdAt"',
+        [conversationId, role, content, domain, mode],
       );
       if (!result.rowCount) return null;
       await client.query('UPDATE public.ghost_conversations SET updated_at=now() WHERE id=$1', [conversationId]);
