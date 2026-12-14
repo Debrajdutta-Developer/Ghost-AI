@@ -11,9 +11,10 @@ if (!connectionString) {
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const migrationPath = path.resolve(currentDir, '../src/cloud-mesh/db/migrations/010_conversation_storage.sql');
 const sql = await fs.readFile(migrationPath, 'utf8');
+const databaseHost = new URL(connectionString).hostname;
 const pool = new Pool({
   connectionString,
-  ssl: { rejectUnauthorized: true },
+  ssl: databaseHost === 'localhost' || databaseHost === '127.0.0.1' ? false : { rejectUnauthorized: true },
   max: 1,
   connectionTimeoutMillis: 5000,
   application_name: 'ghost-ai-conversation-migration',
