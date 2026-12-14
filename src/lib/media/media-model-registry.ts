@@ -10,6 +10,7 @@ export class MediaModelRegistry {
           typeof model.provider !== 'string' || !model.provider.trim() ||
           typeof model.revision !== 'string' || !model.revision.trim() ||
           typeof model.licenseId !== 'string' || !model.licenseId.trim() ||
+          typeof model.commercialUseAllowed !== 'boolean' || typeof model.enabled !== 'boolean' ||
           !/^https:\/\//i.test(model.licenseEvidenceUrl) ||
           this.models.has(model.id)) {
         throw new Error('invalid_media_model_registry');
