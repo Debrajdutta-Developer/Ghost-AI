@@ -35,6 +35,11 @@ export interface GeminiClientLike {
       contents: string | Array<{ role?: 'user' | 'model'; parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> }>;
       config: Record<string, unknown>;
     }): Promise<{ text?: string }>;
+    generateContentStream?(params: {
+      model: string;
+      contents: string | Array<{ role?: 'user' | 'model'; parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> }>;
+      config: Record<string, unknown>;
+    }): Promise<AsyncIterable<{ text?: string }>>;
   };
 }
 
@@ -150,6 +155,116 @@ export class GeminiProvider implements AIProvider {
       return parseEvidenceAssessment(response.text ?? '');
     } catch (error) {
       throw mapGeminiError(error);
+    }
+  }
+
+  public async streamResearch(
+    request: AIResearchRequest,
+    onDelta: (delta: string) => void,
+    options: AIRequestOptions = {},
+  ): Promise<AIResearchResponse> {
+    assertDefensiveResearchIntent({
+      domain: request.domain,
+      text: `${request.taskQuestion}\n${request.contextSummary}`,
+      cybersecurityAuthorizationRef:
+        request.domain === 'cybersecurity_defense' ? 'SERVER-VERIFIED-SCOPE' : undefined,
+    });
+    if (!this.config.geminiApiKey || !this.config.aiModel) {
+      throw new AIProviderError('CONFIG_ERROR', 503, 'Gemini streaming is not configured.');
+    }
+    if (!this.clientFactory(this.config.geminiApiKey).models.generateContentStream) {
+      throw new AIProviderError('UPSTREAM_ERROR', 501, 'The configured Gemini SDK does not expose streaming.');
+    }
+    if (request.modelTier === 'advanced') {
+      throw new AIProviderError('UPSTREAM_ERROR', 501, 'Advanced generation requires an independent review pass and is not streamed yet.');
+    }
+
+    const ai = this.clientFactory(this.config.geminiApiKey);
+    const controller = new AbortController();
+    const abortFromCaller = () => controller.abort();
+    options.signal?.addEventListener('abort', abortFromCaller, { once: true });
+    const timer = setTimeout(() => controller.abort(), this.config.aiTimeoutMs);
+    let rawText = '';
+    try {
+      const prompt = buildResearchPrompt(request);
+      const contents = request.attachments?.length
+        ? [{
+            role: 'user' as const,
+            parts: [
+              ...request.attachments.map((attachment: AIAttachment) => ({
+                inlineData: { mimeType: attachment.mimeType, data: attachment.data },
+              })),
+              { text: prompt },
+            ],
+          }]
+        : prompt;
+      const stream = await ai.models.generateContentStream!({
+        model: this.config.aiModel,
+        contents,
+        config: {
+          systemInstruction: SCIENTIFIC_SYSTEM_INSTRUCTION,
+          responseMimeType: 'application/json',
+          abortSignal: controller.signal,
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING, description: 'Concise neutral scientific summary.' },
+              proposedStatements: { type: Type.ARRAY, items: { type: Type.STRING } },
+              falsificationCriteria: { type: Type.STRING },
+              identifiedLimitations: { type: Type.ARRAY, items: { type: Type.STRING } },
+              researchPlan: { type: Type.ARRAY, items: { type: Type.STRING } },
+              evidenceGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              counterarguments: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: [
+              'summary',
+              'proposedStatements',
+              'falsificationCriteria',
+              'identifiedLimitations',
+              'researchPlan',
+              'evidenceGaps',
+              'counterarguments',
+            ],
+          },
+        },
+      });
+      for await (const chunk of stream) {
+        if (controller.signal.aborted) {
+          throw new AIProviderError('TIMEOUT', 504, 'Gemini streaming request was cancelled or timed out.');
+        }
+        const delta = typeof chunk.text === 'string' ? chunk.text : '';
+        if (delta) {
+          rawText += delta;
+          onDelta(delta);
+        }
+      }
+      if (!rawText.trim()) {
+        throw new AIProviderError('UPSTREAM_ERROR', 502, 'Gemini returned an empty streaming response.');
+      }
+      const parsed = parseStructuredAnalysis(rawText);
+      return {
+        provider: this.providerName,
+        model: this.config.aiModel,
+        epistemicLabel: EPISTEMIC_LABEL_BY_MODE[request.mode],
+        summary: parsed.summary,
+        proposedStatements: parsed.proposedStatements,
+        falsificationCriteria: parsed.falsificationCriteria,
+        identifiedLimitations: parsed.identifiedLimitations,
+        researchPlan: parsed.researchPlan,
+        evidenceGaps: parsed.evidenceGaps,
+        counterarguments: parsed.counterarguments,
+        generatedAt: new Date().toISOString(),
+        responseKind: request.intent === 'GENERAL_CONVERSATION' || request.intent === 'QUESTION' || request.intent === 'CODING' ? 'conversation' : 'research',
+        intent: request.intent,
+      };
+    } catch (error) {
+      if (controller.signal.aborted && !(error instanceof AIProviderError)) {
+        throw new AIProviderError('TIMEOUT', 504, 'Gemini streaming request was cancelled or timed out.');
+      }
+      throw mapGeminiError(error);
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', abortFromCaller);
     }
   }
 

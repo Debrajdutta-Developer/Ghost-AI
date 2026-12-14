@@ -174,6 +174,36 @@ test('FreeModelProvider streaming rejects advanced tier rather than skipping ind
   );
 });
 
+test('GeminiProvider streams real SDK chunks and validates the final structured response', async () => {
+  const cfg = loadServerConfig({
+    GHOST_AI_PROVIDER: 'gemini',
+    GEMINI_API_KEY: 'gemini-stream-test-key',
+  });
+  const deltas: string[] = [];
+  let streamConfig: Record<string, unknown> | undefined;
+  async function* chunks() {
+    yield { text: VALID_MOCK_JSON.slice(0, 41) };
+    yield { text: VALID_MOCK_JSON.slice(41) };
+  }
+  const provider = new GeminiProvider(cfg, () => ({
+    models: {
+      async generateContent() {
+        return { text: VALID_MOCK_JSON };
+      },
+      async generateContentStream(params) {
+        streamConfig = params.config;
+        return chunks();
+      },
+    },
+  }));
+  const result = await provider.streamResearch(SAMPLE_REQUEST, (delta) => deltas.push(delta));
+  assert.equal(deltas.join(''), VALID_MOCK_JSON);
+  assert.ok(streamConfig?.abortSignal instanceof AbortSignal);
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.summary, 'Proposed hypothesis separating unverified predictions from measured cache baselines.');
+  assert.equal(result.proposedStatements.length, 2);
+});
+
 test('FreeModelProvider rejects model ID not present in provider model list', async () => {
   const cfg = loadServerConfig({
     GHOST_AI_PROVIDER: 'freemodel',
