@@ -1,4 +1,0 @@
-pydantic<3.0,>=2.9
-
-[dev]
-pytest<9.0,>=8.3
