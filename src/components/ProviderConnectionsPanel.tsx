@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { neonAuthClient, getNeonAuthConfigurationError, getNeonBearerToken } from '../cloud-mesh/client/neon-auth-client';
+import { neonAuthClient, getNeonAuthConfigurationError, getNeonBearerToken, resendNeonEmailOtp, verifyNeonEmailOtp } from '../cloud-mesh/client/neon-auth-client';
 
 type ProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon';
 type ApiTokenProviderId = 'cloudflare' | 'neon';
@@ -36,6 +36,8 @@ async function workerRequest(path: string, init: RequestInit = {}) {
 export function ProviderConnectionsPanel() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [verificationPending, setVerificationPending] = useState(false);
   const [name, setName] = useState('');
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
@@ -87,24 +89,72 @@ export function ProviderConnectionsPanel() {
     if (!neonAuthClient) return;
     setBusy(true); setError(null); setNotice(null);
     try {
-      const result = mode === 'sign-in'
-        ? await neonAuthClient.signIn.email({ email, password })
-        : await neonAuthClient.signUp.email({ email, password, name });
-      if (result.error) throw new Error(result.error.message);
-      setPassword('');
+      if (mode === 'sign-up') {
+        const result = await neonAuthClient.signUp.email({ email, password, name });
+        if (result.error) throw new Error(result.error.message);
+        setVerificationPending(true);
+        setOtp('');
+        setNotice('A 6-digit verification code has been sent to your email. Enter it below.');
+        return;
+      }
+      const result = await neonAuthClient.signIn.email({ email, password });
+      if (result.error) {
+        if (!/email.*(not|isn.t)\\s*verified/i.test(result.error.message || '')) throw new Error(result.error.message);
+        await resendNeonEmailOtp(email);
+        setVerificationPending(true);
+        setOtp('');
+        setNotice('Your email is not verified. A new 6-digit code has been sent.');
+        return;
+      }
       const sessionResult = await neonAuthClient.getSession();
       if (sessionResult.error) throw new Error(sessionResult.error.message);
       const authenticatedEmail = sessionResult.data?.user?.email;
-      if (!authenticatedEmail) {
-        setSignedInEmail(null);
-        setNotice('Account created. Complete email verification, then sign in to connect providers.');
-        return;
-      }
+      if (!authenticatedEmail) throw new Error('Sign-in did not create an authenticated session.');
       setSignedInEmail(authenticatedEmail);
+      setPassword('');
       await refreshProviders();
-      setNotice(mode === 'sign-up' ? 'Account created and signed in.' : 'Signed in.');
+      setNotice('Signed in.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Authentication failed.');
+    } finally { setBusy(false); }
+  }
+
+  async function verifyEmailCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!neonAuthClient) return;
+    if (!/^\\d{6}$/.test(otp)) { setError('Enter the complete 6-digit code.'); return; }
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await verifyNeonEmailOtp(email, otp);
+      let sessionResult = await neonAuthClient.getSession();
+      if (sessionResult.error) throw new Error(sessionResult.error.message);
+      if (!sessionResult.data?.user?.email && password) {
+        const signInResult = await neonAuthClient.signIn.email({ email, password });
+        if (signInResult.error) throw new Error(signInResult.error.message);
+        sessionResult = await neonAuthClient.getSession();
+        if (sessionResult.error) throw new Error(sessionResult.error.message);
+      }
+      const authenticatedEmail = sessionResult.data?.user?.email;
+      if (!authenticatedEmail) throw new Error('Email verified. Please sign in to continue.');
+      setSignedInEmail(authenticatedEmail);
+      setPassword('');
+      setOtp('');
+      setVerificationPending(false);
+      await refreshProviders();
+      setNotice('Email verified and signed in.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Email verification failed.');
+    } finally { setBusy(false); }
+  }
+
+  async function resendEmailCode() {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await resendNeonEmailOtp(email);
+      setOtp('');
+      setNotice('A new verification code has been sent.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to resend verification code.');
     } finally { setBusy(false); }
   }
 
@@ -224,7 +274,17 @@ export function ProviderConnectionsPanel() {
       {error ? <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</div> : null}
       {notice ? <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">{notice}</div> : null}
 
-      {!signedInEmail ? (
+      {!signedInEmail ? (verificationPending ? (
+        <form onSubmit={verifyEmailCode} className="max-w-md space-y-3">
+          <p className="text-sm text-slate-500">Enter the 6-digit code sent to <strong>{email}</strong>.</p>
+          <label className="block text-sm">Email verification code
+            <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))} className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 text-center text-xl tracking-[0.4em] dark:border-slate-700" />
+          </label>
+          <button disabled={busy || otp.length !== 6} className="min-h-11 w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">{busy ? 'Verifying…' : 'Verify email'}</button>
+          <button type="button" disabled={busy} onClick={() => void resendEmailCode()} className="w-full text-sm underline disabled:opacity-50">Resend code</button>
+          <button type="button" disabled={busy} onClick={() => { setVerificationPending(false); setOtp(''); setPassword(''); setError(null); setNotice(null); }} className="w-full text-sm text-slate-500 underline">Back to sign in</button>
+        </form>
+      ) : (
         <form onSubmit={handleAuth} className="max-w-md space-y-3">
           <div className="flex gap-2 text-sm">
             <button type="button" onClick={() => setMode('sign-in')} className={mode === 'sign-in' ? 'font-semibold underline' : 'text-slate-500'}>Sign in</button>
@@ -235,7 +295,7 @@ export function ProviderConnectionsPanel() {
           <label className="block text-sm">Password<input required type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
           <button disabled={busy || Boolean(configError)} className="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">{busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in' : 'Create account'}</button>
         </form>
-      ) : (
+      )) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">Signed in as <strong>{signedInEmail}</strong></p>
         </div>
