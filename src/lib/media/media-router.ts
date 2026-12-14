@@ -1,17 +1,18 @@
 import { Router, type Response } from 'express';
 import type { MediaJobRepository } from './postgres-media-job-repository.ts';
 import { validateMediaGenerationRequest } from './media-contract.ts';
+import type { MediaObjectStorage } from './s3-compatible-media-object-storage.ts';
 
 function ownerId(res: Response): string | null {
   const value = res.locals.ghostUserId;
   return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : null;
 }
 
-export function createMediaRouter(repository?: MediaJobRepository) {
+export function createMediaRouter(options: { repository?: MediaJobRepository; storage?: MediaObjectStorage }) {
   const router = Router();
   router.use((_req, res, next) => {
     if (!ownerId(res)) { res.status(401).json({ error: 'unauthorized' }); return; }
-    if (!repository) { res.status(503).json({ error: 'media_jobs_unavailable' }); return; }
+    if (!options.repository) { res.status(503).json({ error: 'media_jobs_unavailable' }); return; }
     next();
   });
 
@@ -19,7 +20,7 @@ export function createMediaRouter(repository?: MediaJobRepository) {
     const parsed = validateMediaGenerationRequest(req.body);
     if (!parsed.valid) { res.status(400).json({ error: parsed.reason }); return; }
     try {
-      const result = await repository!.submit(ownerId(res)!, parsed.value);
+      const result = await options.repository!.submit(ownerId(res)!, parsed.value);
       res.status(result.created ? 202 : 200).json({ job: result.job, created: result.created });
     } catch (error) {
       if (error instanceof Error && error.message === 'idempotency_key_conflict') {
@@ -33,9 +34,12 @@ export function createMediaRouter(repository?: MediaJobRepository) {
   router.get('/jobs/:jobId', async (req, res) => {
     if (!/^[0-9a-f-]{36}$/i.test(req.params.jobId)) { res.status(400).json({ error: 'invalid_job_id' }); return; }
     try {
-      const job = await repository!.get(ownerId(res)!, req.params.jobId);
+      const job = await options.repository!.get(ownerId(res)!, req.params.jobId);
       if (!job) { res.status(404).json({ error: 'media_job_not_found' }); return; }
-      res.json({ job });
+      const downloadUrl = job.status === 'succeeded' && job.outputObjectKey && options.storage
+        ? options.storage.createDownloadUrl(job.outputObjectKey)
+        : undefined;
+      res.json({ job, ...(downloadUrl ? { downloadUrl } : {}) });
     } catch {
       res.status(503).json({ error: 'media_job_lookup_failed' });
     }
@@ -44,7 +48,7 @@ export function createMediaRouter(repository?: MediaJobRepository) {
   router.delete('/jobs/:jobId', async (req, res) => {
     if (!/^[0-9a-f-]{36}$/i.test(req.params.jobId)) { res.status(400).json({ error: 'invalid_job_id' }); return; }
     try {
-      const cancelled = await repository!.cancel(ownerId(res)!, req.params.jobId);
+      const cancelled = await options.repository!.cancel(ownerId(res)!, req.params.jobId);
       if (!cancelled) {
         const job = await repository!.get(ownerId(res)!, req.params.jobId);
         res.status(job ? 409 : 404).json({ error: job ? 'job_not_cancellable' : 'media_job_not_found' });
