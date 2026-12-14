@@ -53,6 +53,8 @@ import { createPluginRouter } from './src/lib/plugins/plugin-router.ts';
 import { PostgresPluginDraftRepository, type PluginDraftRepository } from './src/lib/plugins/plugin-draft-repository.ts';
 import { createLibraryRouter } from './src/lib/library/library-router.ts';
 import { PostgresLibraryRepository, type LibraryRepository } from './src/lib/library/postgres-library-repository.ts';
+import { createImageRouter } from './src/lib/images/image-router.ts';
+import { createCloudflareImageGenerator, type ImageGenerator } from './src/lib/images/cloudflare-image-generator.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -83,6 +85,7 @@ export interface ApiDependencies {
   conversationRepository?: ConversationRepository;
   pluginDraftRepository?: PluginDraftRepository;
   libraryRepository?: LibraryRepository;
+  imageGenerator?: ImageGenerator;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
   liveDataFetch?: typeof fetch;
@@ -143,6 +146,7 @@ export function createApiApp(
     legacyHeaders: false,
     message: { error: 'search_rate_limit_exceeded' },
   });
+  const imageLimiter = rateLimit({ windowMs: 60 * 1000, limit: 2, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'image_generation_rate_limit_exceeded' } });
   const liveLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 30,
@@ -162,6 +166,7 @@ export function createApiApp(
   app.use('/api/ai/analyze', analyzeLimiter);
   app.use('/api/search', searchLimiter);
   app.use('/api/live', liveLimiter);
+  app.use('/api/images', imageLimiter);
   app.use('/api/approvals', approvalLimiter);
 
   const neonAuth = createNeonAuthMiddleware({
@@ -175,6 +180,7 @@ export function createApiApp(
   app.use('/api/conversations', neonAuth);
   app.use('/api/plugins', neonAuth);
   app.use('/api/library', neonAuth);
+  app.use('/api/images', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.
@@ -184,6 +190,7 @@ export function createApiApp(
   app.use('/api/conversations', createConversationRouter(dependencies.conversationRepository));
   app.use('/api/plugins', createPluginRouter(dependencies.pluginDraftRepository));
   app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
+  app.use('/api/images', createImageRouter({ generator: dependencies.imageGenerator, library: dependencies.libraryRepository }));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
@@ -784,11 +791,15 @@ export async function startServer(): Promise<void> {
   const libraryRepository = sourceSnapshotPool
     ? new PostgresLibraryRepository(sourceSnapshotPool)
     : undefined;
+  const imageGenerator = createCloudflareImageGenerator({
+    accountId: process.env.GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID,
+    apiToken: process.env.GHOST_IMAGE_CLOUDFLARE_API_TOKEN,
+  });
   const semanticEvidenceVerifier = config.semanticEvidenceEnabled && aiProvider.assessEvidence
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
