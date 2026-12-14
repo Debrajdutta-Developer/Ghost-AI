@@ -85,7 +85,7 @@ export class S3CompatibleMediaObjectStorage implements MediaObjectStorage {
       ['X-Amz-SignedHeaders', signedHeaders],
     ];
     const canonicalQuery = params.map(([k,v]) => [encode(k), encode(v)] as const)
-      .sort((a,b) => a[0].localeCompare(b[0]))
+      .sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
       .map(([k,v]) => k + '=' + v).join('&');
     const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n');
     const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope,
