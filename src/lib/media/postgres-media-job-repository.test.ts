@@ -96,3 +96,22 @@ test('cancels only jobs that are still queued', async () => {
   });
   assert.equal(await new PostgresMediaJobRepository(pool).cancelQueued('user-1', row.id), true);
 });
+
+test('cancels queued, claimed or running jobs and revokes the active lease', async () => {
+  const pool = {
+    connect: async () => ({
+      query: async (sql: string) => {
+        if (sql.startsWith('UPDATE public.ghost_media_jobs')) {
+          assert.match(sql, /worker_id = NULL/);
+          assert.match(sql, /lease_expires_at = NULL/);
+          assert.match(sql, /'queued','claimed','running'/);
+          return { rowCount: 1, rows: [] };
+        }
+        return { rowCount: null, rows: [] };
+      },
+      release: () => undefined,
+    }),
+  };
+  const repository = new PostgresMediaJobRepository(pool as never);
+  assert.equal(await repository.cancel('owner-1', 'job-1'), true);
+});
