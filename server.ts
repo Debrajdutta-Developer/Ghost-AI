@@ -207,7 +207,7 @@ export function createApiApp(
   app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
   app.use('/api/images', createImageRouter({ generator: dependencies.imageGenerator, library: dependencies.libraryRepository }));
   app.use('/api/media', createMediaRouter({ repository: dependencies.mediaJobRepository, storage: dependencies.mediaObjectStorage }));
-  app.use('/internal/media/workers', express.json({ limit: '16kb' }), createMediaWorkerRouter({
+  app.use('/internal/media/workers', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }), express.json({ limit: '16kb' }), createMediaWorkerRouter({
     repository: dependencies.mediaWorkerRepository,
     workers: dependencies.mediaWorkers ?? [],
     storage: dependencies.mediaObjectStorage,
