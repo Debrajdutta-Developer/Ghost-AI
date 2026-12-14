@@ -65,7 +65,7 @@ test('returns an existing identical idempotent job without creating a duplicate'
     if (sql === 'BEGIN' || sql === 'COMMIT') return { rows: [], rowCount: 0 };
     if (sql.includes("set_config('app.ghost_user_id'")) return { rows: [], rowCount: 1 };
     if (sql.includes('INSERT INTO public.ghost_media_jobs')) return { rows: [], rowCount: 0 };
-    if (sql.includes('SELECT') && sql.includes('idempotency_key')) return { rows: [row], rowCount: 1 };
+    if (sql.includes('SELECT') && sql.includes('idempotency_key')) return { rows: [{ ...row, options_match: true }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   });
   const result = await new PostgresMediaJobRepository(pool).submit('user-1', request);
