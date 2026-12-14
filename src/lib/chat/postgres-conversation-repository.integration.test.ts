@@ -9,7 +9,12 @@ const connectionString = process.env.GHOST_CHAT_TEST_DATABASE_URL;
 test('Postgres conversations isolate owners across list, messages, rename, and delete', {
   skip: !connectionString,
 }, async () => {
-  const pool = new Pool({ connectionString, ssl: { rejectUnauthorized: true }, max: 2 });
+  const databaseHost = new URL(connectionString!).hostname;
+  const pool = new Pool({
+    connectionString,
+    ssl: databaseHost === 'localhost' || databaseHost === '127.0.0.1' ? false : { rejectUnauthorized: true },
+    max: 2,
+  });
   const repository = new PostgresConversationRepository(pool);
   const ownerA = `chat-a-${randomUUID()}`;
   const ownerB = `chat-b-${randomUUID()}`;
