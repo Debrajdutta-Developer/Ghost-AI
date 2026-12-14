@@ -153,9 +153,24 @@ BEGIN
   WHERE id = p_job_id AND worker_id = p_worker_id
     AND status = 'running' AND lease_expires_at > now()
     AND p_object_key LIKE ('media/' || retention || '/' || media_type || '/' || id::text || '/%');
-  RETURN FOUND;
+
+  IF FOUND THEN
+    INSERT INTO public.ghost_media_library_items
+      (owner_id, job_id, media_type, filename, mime_type, size_bytes, object_key)
+    SELECT owner_id, id, media_type,
+      'ghost-ai-' || id::text || '.' || CASE output_mime_type
+        WHEN 'image/png' THEN 'png' WHEN 'image/jpeg' THEN 'jpg' WHEN 'image/webp' THEN 'webp'
+        WHEN 'video/mp4' THEN 'mp4' WHEN 'video/webm' THEN 'webm'
+        WHEN 'audio/mpeg' THEN 'mp3' WHEN 'audio/wav' THEN 'wav' ELSE 'ogg' END,
+      output_mime_type, output_size_bytes, output_object_key
+    FROM public.ghost_media_jobs
+    WHERE id = p_job_id AND retention = 'library'
+    ON CONFLICT (job_id) DO NOTHING;
+    RETURN true;
+  END IF;
+  RETURN false;
 END;
-$$;
+$;
 
 CREATE OR REPLACE FUNCTION public.ghost_media_fail_job(
   p_job_id uuid, p_worker_id text, p_error_code text, p_retryable boolean
