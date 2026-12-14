@@ -23,7 +23,7 @@ function fixture(uploadOk = true) {
   const fetcher = async () => { calls.push('upload'); return { ok: uploadOk }; };
   const worker = new CloudflareImageQueueWorker({
     workerId: 'cloudflare-image-1', modelId: 'cloudflare.flux-1-schnell',
-    repository: repository as never, generator, storage, fetcher: fetcher as typeof fetch,
+    repository: repository as never, generator, storage, fetcher: fetcher as unknown as typeof fetch,
   });
   return { worker, calls };
 }
