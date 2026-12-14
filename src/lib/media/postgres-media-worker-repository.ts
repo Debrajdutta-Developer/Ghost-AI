@@ -6,6 +6,7 @@ export interface MediaWorkerClaim {
   mediaTypes: readonly MediaType[];
   modelIds: readonly string[];
   leaseSeconds?: number;
+  maxConcurrentJobs?: number;
 }
 
 export interface MediaWorkerRepository {
@@ -58,8 +59,8 @@ export class PostgresMediaWorkerRepository implements MediaWorkerRepository {
     }
     await this.requeueExpiredLeases();
     const result = await this.pool.query<WorkerJobRow>(
-      'SELECT * FROM public.ghost_media_claim_next($1,$2::text[],$3::text[],$4)',
-      [input.workerId, [...input.mediaTypes], [...input.modelIds], input.leaseSeconds ?? 180],
+      'SELECT * FROM public.ghost_media_claim_next($1,$2::text[],$3::text[],$4,$5)',
+      [input.workerId, [...input.mediaTypes], [...input.modelIds], input.leaseSeconds ?? 180, input.maxConcurrentJobs ?? 1],
     );
     return result.rows[0] ? mapJob(result.rows[0]) : null;
   }
