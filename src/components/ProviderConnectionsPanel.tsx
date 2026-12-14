@@ -99,7 +99,7 @@ export function ProviderConnectionsPanel() {
       }
       const result = await neonAuthClient.signIn.email({ email, password });
       if (result.error) {
-        if (!/email.*(not|isn.t)\\s*verified/i.test(result.error.message || '')) throw new Error(result.error.message);
+        if (!/email.*(not|isn.t)\s*verified/i.test(result.error.message || '')) throw new Error(result.error.message);
         await resendNeonEmailOtp(email);
         setVerificationPending(true);
         setOtp('');
@@ -122,7 +122,7 @@ export function ProviderConnectionsPanel() {
   async function verifyEmailCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!neonAuthClient) return;
-    if (!/^\\d{6}$/.test(otp)) { setError('Enter the complete 6-digit code.'); return; }
+    if (!/^\d{6}$/.test(otp)) { setError('Enter the complete 6-digit code.'); return; }
     setBusy(true); setError(null); setNotice(null);
     try {
       await verifyNeonEmailOtp(email, otp);
@@ -136,6 +136,7 @@ export function ProviderConnectionsPanel() {
       }
       const authenticatedEmail = sessionResult.data?.user?.email;
       if (!authenticatedEmail) throw new Error('Email verified. Please sign in to continue.');
+      await getNeonBearerToken();
       setSignedInEmail(authenticatedEmail);
       setPassword('');
       setOtp('');
@@ -278,7 +279,7 @@ export function ProviderConnectionsPanel() {
         <form onSubmit={verifyEmailCode} className="max-w-md space-y-3">
           <p className="text-sm text-slate-500">Enter the 6-digit code sent to <strong>{email}</strong>.</p>
           <label className="block text-sm">Email verification code
-            <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))} className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 text-center text-xl tracking-[0.4em] dark:border-slate-700" />
+            <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 text-center text-xl tracking-[0.4em] dark:border-slate-700" />
           </label>
           <button disabled={busy || otp.length !== 6} className="min-h-11 w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">{busy ? 'Verifying…' : 'Verify email'}</button>
           <button type="button" disabled={busy} onClick={() => void resendEmailCode()} className="w-full text-sm underline disabled:opacity-50">Resend code</button>
