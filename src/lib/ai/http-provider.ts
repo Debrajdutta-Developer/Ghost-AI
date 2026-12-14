@@ -13,6 +13,7 @@ import type {
   AIResearchResponse,
 } from './provider.ts';
 import { detectLiveDataRequest } from './live-intelligence.ts';
+import { getNeonAuthConfigurationError, getNeonBearerToken } from '../../cloud-mesh/client/neon-auth-client.ts';
 
 export class HttpAIProvider implements AIProvider {
   public readonly providerName = 'server-proxy';
@@ -23,7 +24,7 @@ export class HttpAIProvider implements AIProvider {
   }
 
   public async getStatus(): Promise<AIProviderStatus> {
-    const res = await fetch(`${this.apiBaseUrl}/ai/status`);
+    const res = await fetch(`${this.apiBaseUrl}/ai/status`, { headers: await this.sessionHeaders() });
     if (!res.ok) {
       throw new Error(`Unable to read AI provider status (HTTP ${res.status}).`);
     }
@@ -42,7 +43,7 @@ export class HttpAIProvider implements AIProvider {
     }
     const res = await fetch(`${this.apiBaseUrl}/ai/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', ...await this.sessionHeaders() },
       body: JSON.stringify(request),
       signal: options?.signal,
     });
@@ -119,7 +120,7 @@ export class HttpAIProvider implements AIProvider {
           : `q=${encodeURIComponent(liveRequest.query)}`;
         const liveResponse = await fetch(`${this.apiBaseUrl}/live/${liveRequest.kind}?${query}`, {
           method: 'GET',
-          headers: { Accept: 'application/json' },
+          headers: { Accept: 'application/json', ...await this.sessionHeaders() },
           signal: options?.signal,
         });
         if (!liveResponse.ok) throw new Error('Live provider unavailable');
@@ -180,7 +181,7 @@ export class HttpAIProvider implements AIProvider {
 
     const res = await fetch(`${this.apiBaseUrl}/ai/analyze`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...await this.sessionHeaders() },
       body: JSON.stringify(enrichedRequest),
       signal: options?.signal,
     });
