@@ -2,6 +2,7 @@ import { Router, type Response } from 'express';
 import type { PluginDraftRepository } from './plugin-draft-repository.ts';
 import { PLUGIN_CATALOG } from './catalog.ts';
 import { validatePluginManifest } from './plugin-manifest.ts';
+import { buildPluginScaffold } from './plugin-scaffold.ts';
 
 function userId(res: Response): string | null {
   const value = res.locals.ghostUserId;
@@ -34,11 +35,20 @@ export function createPluginRouter(repository?: PluginDraftRepository) {
     const validation = validatePluginManifest(req.body?.manifest);
     if (!validation.ok) { res.status(400).json({ error: validation.error }); return; }
     try {
-      const draft = await repository!.create(userId(res)!, validation.manifest);
+      const scaffold = buildPluginScaffold(validation.manifest);
+      const draft = await repository!.create(userId(res)!, validation.manifest, scaffold);
       res.status(201).json({ draft, executable: false, message: 'Draft saved. Review, test in isolation, and approve before installation.' });
     } catch { res.status(503).json({ error: 'plugin_storage_unavailable' }); }
   });
 
+  router.get('/drafts/:id/scaffold', async (req, res) => {
+    if (!validId(req.params.id)) { res.status(400).json({ error: 'invalid_plugin_draft_id' }); return; }
+    try {
+      const draft = await repository!.get(userId(res)!, req.params.id);
+      if (!draft) { res.status(404).json({ error: 'plugin_draft_not_found' }); return; }
+      res.json({ name: draft.name, scaffold: draft.scaffold, executable: false });
+    } catch { res.status(503).json({ error: 'plugin_storage_unavailable' }); }
+  });
   router.delete('/drafts/:id', async (req, res) => {
     if (!validId(req.params.id)) { res.status(400).json({ error: 'invalid_plugin_draft_id' }); return; }
     try {
