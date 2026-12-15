@@ -22,11 +22,9 @@ This document tracks the implementation state of the ChatGPT-style workspace bra
 - Authenticated API: GET/POST /api/scheduled, GET /api/scheduled/:id/history, DELETE /api/scheduled/:id.
 - Supports one-time, hourly, daily, and weekly schedules.
 - PostgreSQL stores schedules, run history, attempts, leases, and status. Claiming uses row locks with SKIP LOCKED; failed one-time jobs retry with backoff and stop after five attempts.
-- Internal dispatch endpoint: POST /internal/scheduler/dispatch. It requires a server-only bearer secret and claims at most five due tasks per call.
-- The GitHub Actions workflow `.github/workflows/scheduler-dispatch.yml` calls the Render endpoint every five minutes. Scheduled GitHub workflows run from the default branch only, so this starts after the PR is merged.
-- Required secret: set the same random value (at least 32 URL-safe characters) as:
-  - Render environment variable: GHOST_SCHEDULER_DISPATCH_SECRET
-  - GitHub repository Actions secret: GHOST_SCHEDULER_DISPATCH_SECRET
+- Internal dispatch endpoint: POST /internal/scheduler/dispatch. It accepts a short-lived GitHub Actions OIDC token restricted to this repository, the default-branch workflow, and schedule/manual-dispatch events. A legacy server-only bearer secret remains an optional fallback. Each call claims at most five due tasks.
+- The GitHub Actions workflow `.github/workflows/scheduler-dispatch.yml` requests a short-lived OIDC token with audience `ghost-ai-scheduler` and calls the Render endpoint every five minutes. The server verifies the token signature against GitHub's published JWKS and checks the exact repository, default-branch workflow and allowed event. No shared long-lived scheduler secret is required.
+- Optional legacy fallback: `GHOST_SCHEDULER_DISPATCH_SECRET` may be set server-side, but the workflow does not need or transmit it.
 - The free Render service may cold-start; runs can be delayed. The trigger cadence is five minutes, not exact-to-the-second scheduling.
 - Scheduled runs call the configured AI provider. Automatic source retrieval and semantic evidence verification are not yet included in scheduled runs.
 
@@ -54,4 +52,4 @@ Do not use a browser-exposed database credential. The migrations were tested tog
 
 ## Release state
 - Changes are on feature/chatgpt-style-workspace and included in PR #49.
-- Do not consider production updated until the PR is merged, migrations are applied, Cloudflare image credentials and scheduler secrets are configured, and Render deploy/health checks pass.
+- Do not consider production updated until the PR is merged, migrations are applied, optional Cloudflare image credentials are configured if image generation is enabled, and Render deploy/health checks pass.
