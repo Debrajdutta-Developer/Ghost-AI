@@ -127,7 +127,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 ## Latest verification (2026-12-15)
 
 - Render service inventory was re-read: 21 services are present. Four services from the previous 25-service inventory are no longer listed: `gcp-bridge-api`, `cloud-gaming-backend`, `workshop-frontend`, and `workshop-backend`. Two Cloud-Mesh staging UI static sites remain; no separate media API or background worker exists. The prior 25-service capacity blocker appears cleared, with four apparent slots available.
-- Earlier CI run #1459 (`49454757730`) passed on the pre-correction media branch. The current head `2c8cd07188314aa5a69c31bae55de530c50e1381` has no workflow run visible yet; the migration-sequence correction is therefore awaiting CI.
+- Earlier CI run #1459 (`49454757730`) passed before the final migration-sequence documentation updates. Check the live PR #50 head and its GitHub Actions checks for current validation; do not treat earlier runs as validation of later commits.
 - No production service, production database, R2 billing setting, or model enablement was changed during this verification.
 - Enable R2 in the Cloudflare Dashboard only after reviewing the account's current billing/usage terms. Then create the private staging bucket, generate bucket-scoped S3 credentials, and configure the 24-hour temporary-prefix lifecycle rule.
 
