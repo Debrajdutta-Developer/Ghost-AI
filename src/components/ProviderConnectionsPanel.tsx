@@ -275,7 +275,7 @@ export function ProviderConnectionsPanel() {
       <div>
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Cloud-Mesh provider connections</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Provider credentials are sent directly over HTTPS to the staging control plane and encrypted server-side. They are never saved in browser storage.
+          Provider credentials are sent over HTTPS to the configured control plane and encrypted server-side. They are never saved in browser storage.
         </p>
       </div>
 
