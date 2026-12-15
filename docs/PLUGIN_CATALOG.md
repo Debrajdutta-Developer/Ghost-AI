@@ -17,6 +17,7 @@ This is a curated shortlist for the Plugins workspace. Catalog presence does **n
 | Project | Purpose | License | Proposed use |
 |---|---|---|---|
 | [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | MCP server/client foundation | Apache-2.0 / MIT mixed; check individual files | Plugin creation and protocol bridge |
+| [Google ARTEMIS](https://github.com/google/artemis) | Natural-language Android automation with a local MCP server | Apache-2.0; review third-party components separately | Candidate device-side test runner; requires an authenticated bridge and an authorized Android device/emulator |
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | Image generation and workflow engine | GPL-3.0 | Server-side image provider adapter; review GPL and model licenses |
 | [Graphile Worker](https://github.com/graphile/worker) | PostgreSQL jobs and recurring schedules | MIT | Scheduled-task execution against Neon |
 | [SeaweedFS](https://github.com/seaweedfs/seaweedfs) | S3-compatible object storage | Apache-2.0 | Optional durable file/image storage service |
