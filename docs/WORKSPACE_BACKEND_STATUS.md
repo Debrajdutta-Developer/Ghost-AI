@@ -51,5 +51,11 @@ npm run db:migrate:workspace
 Do not use a browser-exposed database credential. The migrations were tested together on a temporary Neon branch; production was not changed by that test.
 
 ## Release state
-- Changes are on feature/chatgpt-style-workspace and included in PR #49.
-- Do not consider production updated until the PR is merged, migrations are applied, optional Cloudflare image credentials are configured if image generation is enabled, and Render deploy/health checks pass.
+
+- Workspace changes were merged into `main` on 2026-12-15 (commit `a94471a606a63e727c5e5ad75e678f7bd2c3c796`).
+- Render production deployment `dep-dcggj6lbedkc73ffa8pg` is live. The production health endpoint reports `status: ok` and Neon source-snapshot storage connected.
+- Production Neon `main` has migrations 011–014 applied. The four workspace tables were verified with RLS enabled, forced RLS, and their owner policies present.
+- Scheduled dispatch uses a short-lived GitHub Actions OIDC token restricted to the repository's default-branch workflow. No shared scheduler secret is required.
+- Cloudflare image generation remains disabled until the operator configures account credentials and accepts any applicable usage charges.
+- The Media Platform foundation is in the codebase, but production migrations 015/016, restricted media runtime logins, object storage, model registry, and a running worker are not configured. Media generation should remain unavailable until that deployment is completed.
+- Google ARTEMIS remains a documented local integration candidate; no device runtime or bridge is configured.
