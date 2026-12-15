@@ -31,7 +31,7 @@ function projectSummary(value: unknown): VercelProjectSummary | null {
     framework: optionalText(value.framework),
     createdAt: typeof value.createdAt === 'number' && Number.isFinite(value.createdAt) ? value.createdAt : null,
     updatedAt: typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) ? value.updatedAt : null,
-    productionUrl: productionUrl && !productionUrl.includes('/') ? productionUrl : productionUrl,
+    productionUrl,
   };
 }
 
