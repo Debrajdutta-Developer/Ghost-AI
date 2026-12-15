@@ -3,7 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 const GITHUB_ACTIONS_ISSUER = 'https://token.actions.githubusercontent.com';
 const GITHUB_ACTIONS_AUDIENCE = 'ghost-ai-scheduler';
 const GHOST_AI_REPOSITORY = 'Debrajdutta-Developer/Ghost-AI';
-const GHOST_AI_WORKFLOW_REF = '.github/workflows/scheduler-dispatch.yml@refs/heads/main';
+const GHOST_AI_WORKFLOW_REF = 'Debrajdutta-Developer/Ghost-AI/.github/workflows/scheduler-dispatch.yml@refs/heads/main';
 const GITHUB_ACTIONS_JWKS = createRemoteJWKSet(
   new URL('https://token.actions.githubusercontent.com/.well-known/jwks'),
 );
