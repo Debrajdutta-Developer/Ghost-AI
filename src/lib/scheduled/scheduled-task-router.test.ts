@@ -66,3 +66,31 @@ test('internal dispatch rejects missing secret and executes claimed tasks with t
     assert.equal(executions,1);
   });
 });
+
+
+test('internal dispatch accepts only a verified GitHub Actions OIDC identity', async () => {
+  const repository = mockRepository();
+  let executions = 0;
+  const app = express();
+  app.use(createSchedulerDispatchRouter({
+    repository,
+    verifyOidc: async (token) => token === 'verified-github-oidc-token',
+    execute: async () => { executions++; return { ok: true }; },
+  }));
+  await withServer(app, async (baseUrl) => {
+    const denied = await fetch(baseUrl + '/dispatch', {
+      method: 'POST',
+      headers: { authorization: 'Bearer untrusted-token' },
+    });
+    assert.equal(denied.status, 401);
+
+    const accepted = await fetch(baseUrl + '/dispatch', {
+      method: 'POST',
+      headers: { authorization: 'Bearer verified-github-oidc-token' },
+    });
+    assert.equal(accepted.status, 200);
+    const payload = await accepted.json() as { claimed: number };
+    assert.equal(payload.claimed, 1);
+    assert.equal(executions, 1);
+  });
+});
