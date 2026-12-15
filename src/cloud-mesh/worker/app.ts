@@ -24,6 +24,8 @@ import { PostgresIdempotencyLedger } from '../db/postgres-idempotency-ledger';
 import { PostgresProviderExecutionAudit } from '../db/postgres-provider-execution-audit';
 import { CloudflarePagesReadAdapter } from '../providers/cloudflare-pages-read';
 import { NeonManagementReadAdapter } from '../providers/neon-management-read';
+import { RenderServicesReadAdapter } from '../providers/render-services-read';
+import { VercelProjectsReadAdapter } from '../providers/vercel-projects-read';
 import { GitHubUserReadAdapter } from '../providers/github-user-read';
 import { GoogleDriveReadAdapter } from '../providers/google-drive-read';
 import { ProviderCredentialConnectionService } from '../providers/provider-credential-connection';
@@ -53,6 +55,8 @@ const PROVIDERS = new Set<CloudMeshProviderId>([
   'cloudflare',
   'google-drive',
   'neon',
+  'render',
+  'vercel',
 ]);
 
 const securityHeaders: Record<string, string> = {
@@ -121,6 +125,32 @@ READ_CAPABILITIES.register({
     (value as Record<string, unknown>).action === 'branches.list' &&
     typeof (value as Record<string, unknown>).projectId === 'string' &&
     /^[a-z0-9-]{3,64}$/.test((value as Record<string, string>).projectId)),
+});
+
+READ_CAPABILITIES.register({
+  id: 'render.services.list', version: 1, providerId: 'render',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Render service metadata without environment variables.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'services.list' &&
+    ((value as Record<string, unknown>).limit === undefined ||
+      (Number.isInteger((value as Record<string, unknown>).limit) &&
+       Number((value as Record<string, unknown>).limit) >= 1 &&
+       Number((value as Record<string, unknown>).limit) <= 10))),
+});
+READ_CAPABILITIES.register({
+  id: 'vercel.projects.list', version: 1, providerId: 'vercel',
+  operation: 'read', risk: 'low', requiredScopes: [], requiresApproval: false,
+  description: 'List sanitized Vercel project metadata without environment variables.',
+  validateInput: (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (value as Record<string, unknown>).action === 'projects.list' &&
+    ((value as Record<string, unknown>).limit === undefined ||
+      (Number.isInteger((value as Record<string, unknown>).limit) &&
+       Number((value as Record<string, unknown>).limit) >= 1 &&
+       Number((value as Record<string, unknown>).limit) <= 20)) &&
+    ((value as Record<string, unknown>).teamId === undefined ||
+      (typeof (value as Record<string, unknown>).teamId === 'string' &&
+       /^[A-Za-z0-9_-]{3,128}$/.test((value as Record<string, string>).teamId)))),
 });
 
 function providerCallbackRedirect(env: ControlPlaneBindings, provider: 'github' | 'google-drive'): string | null {
@@ -256,7 +286,7 @@ export function createControlPlaneApp(options: {
     if (!connectionString) return context.json({ error: 'provider_listing_unavailable' }, 503);
     const userId = context.get('authenticatedUserId');
     const grants = new PostgresProviderGrantRepository(connectionString);
-    const providerIds: CloudMeshProviderId[] = ['github', 'cloudflare', 'google-drive', 'neon'];
+    const providerIds: CloudMeshProviderId[] = ['github', 'cloudflare', 'google-drive', 'neon', 'render', 'vercel'];
     try {
       const entries = await Promise.all(providerIds.map(async (providerId) => {
         const grant = await grants.findActiveByProvider(userId, providerId);
@@ -332,6 +362,56 @@ export function createControlPlaneApp(options: {
     }
   });
 
+  app.post('/api/v1/providers/render/connect', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_connection_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (typeof body.value.apiKey !== 'string' || body.value.apiKey.length > 4096) {
+      return context.json({ error: 'invalid_render_connection_request' }, 400);
+    }
+    try {
+      const service = new ProviderCredentialConnectionService(
+        new PostgresProviderGrantRepository(connectionString),
+        new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env)),
+      );
+      const result = await service.connectRender({
+        userId: context.get('authenticatedUserId'),
+        apiKey: body.value.apiKey,
+      });
+      return context.json({ connected: true, provider: result.providerId,
+        grantId: result.grantId, resourceAccess: result.resourceAccess }, 201);
+    } catch {
+      return context.json({ error: 'render_connection_failed' }, 502);
+    }
+  });
+
+  app.post('/api/v1/providers/vercel/connect', async (context) => {
+    const connectionString = context.env?.HYPERDRIVE?.connectionString;
+    if (!connectionString) return context.json({ error: 'provider_connection_unavailable' }, 503);
+    const body = await readJsonBody(context);
+    if (!body.ok) return body.response;
+    if (typeof body.value.accessToken !== 'string' || body.value.accessToken.length > 4096 ||
+        (body.value.teamId !== undefined && typeof body.value.teamId !== 'string')) {
+      return context.json({ error: 'invalid_vercel_connection_request' }, 400);
+    }
+    try {
+      const service = new ProviderCredentialConnectionService(
+        new PostgresProviderGrantRepository(connectionString),
+        new EncryptedCredentialVault(new CloudflareSecretKeyring(context.env)),
+      );
+      const result = await service.connectVercel({
+        userId: context.get('authenticatedUserId'),
+        accessToken: body.value.accessToken,
+        teamId: typeof body.value.teamId === 'string' ? body.value.teamId : undefined,
+      });
+      return context.json({ connected: true, provider: result.providerId,
+        grantId: result.grantId, resourceAccess: result.resourceAccess }, 201);
+    } catch {
+      return context.json({ error: 'vercel_connection_failed' }, 502);
+    }
+  });
+
   app.post('/api/v1/providers/execute', async (context) => {
     const connectionString = context.env?.HYPERDRIVE?.connectionString;
     if (!connectionString) return context.json({ error: 'provider_execution_unavailable' }, 503);
@@ -367,6 +447,8 @@ export function createControlPlaneApp(options: {
       cloudflare: new CloudflarePagesReadAdapter(credentials),
       'google-drive': new GoogleDriveReadAdapter(credentials),
       neon: new NeonManagementReadAdapter(credentials),
+      render: new RenderServicesReadAdapter(credentials),
+      vercel: new VercelProjectsReadAdapter(credentials),
     } as const;
     const adapter = adapters[capability.providerId];
     if (!adapter) return context.json({ error: 'provider_not_supported_for_execution' }, 400);
@@ -1074,7 +1156,7 @@ export function createControlPlaneApp(options: {
   // in its provider dashboard as well; the provider key itself is not remotely revoked here.
   app.post('/api/v1/providers/:providerId/:grantId/disconnect', async (context) => {
     const providerId = context.req.param('providerId');
-    if (providerId !== 'cloudflare' && providerId !== 'neon') {
+    if (providerId !== 'cloudflare' && providerId !== 'neon' && providerId !== 'render' && providerId !== 'vercel') {
       return context.json({ error: 'unsupported_provider_disconnect' }, 404);
     }
     const connectionString = context.env?.HYPERDRIVE?.connectionString;
