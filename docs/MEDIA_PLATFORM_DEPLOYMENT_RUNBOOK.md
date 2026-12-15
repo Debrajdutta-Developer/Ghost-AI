@@ -8,7 +8,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Repository: `Debrajdutta-Developer/Ghost-AI`
 - Feature branch: `feature/local-free-media-engines`
 - Draft PR: #50
-- Latest reviewed feature head: `4483ccdde0c2bbfb29e45a2bf495557ebc800c46`
+- Latest reviewed feature head before the migration-sequence correction: `4483ccdde0c2bbfb29e45a2bf495557ebc800c46`
 - GitHub Actions run #1458 (`49332082129`) completed successfully on the latest reviewed documentation commit. Earlier run #1455 also passed the PostgreSQL integration, media worker dispatcher, media API/RLS, TypeScript validation, unit/API tests and production build.
 
 ### Render
@@ -137,3 +137,4 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 - The workspace branch already uses `013_scheduled_tasks.sql` and `014_plugin_scaffolds.sql`. Media migrations were therefore renumbered to `015_media_jobs.sql` and `016_media_worker_dispatcher.sql` to keep migration identifiers unique.
 - `scripts/migrate-media-jobs.ts` now applies 015/016. The previously applied SQL on `media-platform-staging` is structurally the same and idempotent; re-run `npm run db:migrate:media-jobs` against the staging database before deploying the staging API.
 - No production database or service was changed.
+- Latest branch commit after the migration-sequence correction: `3d663bd076fddba807c0882a4714b3aae8783388`. No CI run or status check was visible for this exact commit at the time this note was written; do not infer that the new commit has passed CI.
