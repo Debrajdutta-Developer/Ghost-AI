@@ -1,4 +1,4 @@
-export type CloudMeshProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon';
+export type CloudMeshProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon' | 'render' | 'vercel';
 
 export type CloudMeshRiskTier = 'low' | 'medium' | 'high' | 'critical';
 export type CloudMeshOperation = 'read' | 'write';
