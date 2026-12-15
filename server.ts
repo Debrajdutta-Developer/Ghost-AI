@@ -119,7 +119,9 @@ export function createApiApp(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        // WebLLM is loaded from its documented ESM CDN and compiles WebAssembly locally.
+        scriptSrc: ["'self'", 'https://esm.run', 'https://cdn.jsdelivr.net', "'wasm-unsafe-eval'"],
+        workerSrc: ["'self'", 'blob:'],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         fontSrc: ["'self'", 'data:', 'https:'],
