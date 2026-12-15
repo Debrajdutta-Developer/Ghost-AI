@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: ghost-ai-scheduler-dispatch
@@ -17,15 +18,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Dispatch due tasks
-        env:
-          GHOST_SCHEDULER_DISPATCH_SECRET: ${{ secrets.GHOST_SCHEDULER_DISPATCH_SECRET }}
+      - name: Request short-lived GitHub OIDC token
+        id: oidc
+        shell: bash
         run: |
-          if [ -z "$GHOST_SCHEDULER_DISPATCH_SECRET" ]; then
-            echo "Missing GHOST_SCHEDULER_DISPATCH_SECRET repository secret."
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=ghost-ai-scheduler")"
+          token="$(jq -r '.value // empty' <<< "$response")"
+          if [ -z "$token" ]; then
+            echo "GitHub OIDC token request returned no token."
             exit 1
           fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch due tasks
+        env:
+          SCHEDULER_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
+        run: |
           curl --fail --silent --show-error --max-time 150 \
             -X POST "https://ghost-ai-omkf.onrender.com/internal/scheduler/dispatch" \
-            -H "Authorization: Bearer $GHOST_SCHEDULER_DISPATCH_SECRET" \
+            -H "Authorization: Bearer $SCHEDULER_OIDC_TOKEN" \
             -H "Accept: application/json"
