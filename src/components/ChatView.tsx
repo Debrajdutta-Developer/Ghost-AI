@@ -12,6 +12,7 @@ interface ChatViewProps {
   draft: string;
   onDraftChange: (value: string) => void;
   isGenerating: boolean;
+  localModelProgress: string;
   onSendMessage: (overridePrompt?: string, attachments?: AIAttachment[]) => void;
   onStopGeneration: () => void;
   onRegenerateMessage: (assistantMessageId: string) => void;
@@ -81,6 +82,7 @@ export function ChatView({
   draft,
   onDraftChange,
   isGenerating,
+  localModelProgress,
   onSendMessage,
   onStopGeneration,
   onRegenerateMessage,
@@ -287,6 +289,7 @@ export function ChatView({
         </div>
 
         <div className="shrink-0 pt-2">
+          <p className="mx-5 mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Local model: Qwen2.5-Coder 1.5B · first use downloads model weights to this browser.</p>
           {!imageConfigured && <p className="mx-5 mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Image creation is unavailable until the server has Cloudflare Workers AI credentials and Library storage configured.</p>}
           <ChatComposer
             value={draft}
@@ -383,7 +386,7 @@ export function ChatView({
               <div className="flex-1 min-w-0 space-y-2.5 pt-1">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Analyzing through server AI provider...
+                    {localModelProgress.toLowerCase().includes('load') || localModelProgress.toLowerCase().includes('prepar') ? localModelProgress : 'Generating on this device…'}
                   </span>
                   <button
                     type="button"
