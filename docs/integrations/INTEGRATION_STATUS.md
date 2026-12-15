@@ -1,6 +1,6 @@
 # GHOST AI — Integrations status
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-15
 
 This document distinguishes shipped connection code from owner-authorized live connections. A directory card is not proof that a provider is connected.
 
@@ -18,6 +18,7 @@ This document distinguishes shipped connection code from owner-authorized live c
 - Gmail: no GHOST AI OAuth flow or mailbox API routes yet.
 - Google Calendar: no GHOST AI OAuth flow or calendar API routes yet.
 - Render: no GHOST AI provider adapter; the Render dashboard remains an external management surface.
+- Google ARTEMIS: listed as an integration candidate only. No ARTEMIS runtime is installed, no MCP connection is configured, and no device-control action is exposed in GHOST AI. ARTEMIS runs on a local device host and requires an authorized Android device or emulator; a secure, owner-approved bridge is a prerequisite.
 - General MCP/plugin marketplace: capability registry and provider execution foundations exist, but a user-facing marketplace, per-tool consent UX and complete plugin lifecycle are not finished.
 
 ## Workspace feature status
