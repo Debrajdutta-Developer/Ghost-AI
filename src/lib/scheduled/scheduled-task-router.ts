@@ -1,3 +1,4 @@
+import { verifyGitHubSchedulerOidc } from './github-actions-oidc.ts';
 import { Router, type Response } from 'express';
 import type { ScheduleInterval, ScheduledTaskRepository } from './scheduled-task-repository.ts';
 import { dispatchSecretMatches } from './scheduled-task-repository.ts';
@@ -54,10 +55,14 @@ export function createSchedulerDispatchRouter(options: {
   repository?: ScheduledTaskRepository;
   secret?: string;
   execute?: (prompt: string, ownerId: string) => Promise<unknown>;
+  verifyOidc?: (token: string) => Promise<boolean>;
 }) {
   const router = Router();
   router.post('/dispatch', async (req,res) => {
-    if (!dispatchSecretMatches(options.secret, req.header('authorization')?.replace(/^Bearer\s+/i,''))) {
+    const bearer = req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
+    const secretAuthorized = dispatchSecretMatches(options.secret, bearer);
+    const oidcAuthorized = !secretAuthorized && await (options.verifyOidc ?? verifyGitHubSchedulerOidc)(bearer);
+    if (!secretAuthorized && !oidcAuthorized) {
       res.status(401).json({error:'unauthorized'});
       return;
     }
