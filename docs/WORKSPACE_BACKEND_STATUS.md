@@ -44,18 +44,15 @@ The additive migrations are:
 - 013_scheduled_tasks.sql
 - 014_plugin_scaffolds.sql
 
-After the PR is merged and before the updated app is deployed, apply them against production Neon using the server-side GHOST_SOURCE_SNAPSHOT_DATABASE_URL:
-```bash
-npm run db:migrate:workspace
-```
-Do not use a browser-exposed database credential. The migrations were tested together on a temporary Neon branch; production was not changed by that test.
+These migrations (011–014) have been applied to production Neon `main` and verified. The four workspace tables have RLS enabled, forced RLS, and owner policies. The earlier temporary-branch test was isolated and did not modify production. Do not rerun migrations manually unless the migration ledger and current schema have first been checked. Never use a browser-exposed database credential.
 
 ## Release state
 
 - Workspace changes were merged into `main` on 2026-12-15 (commit `a94471a606a63e727c5e5ad75e678f7bd2c3c796`).
-- Render production deployment `dep-dcggj6lbedkc73ffa8pg` is live. The production health endpoint reports `status: ok` and Neon source-snapshot storage connected.
+- Render production deployment `dep-dcggk6fb9u1s73escgc0` is live on commit `0d7f88931d87d16e3846c5e856db652333b26447`. The production health endpoint reports `status: ok` and Neon source-snapshot storage connected.
+- Production Neon Auth is enabled on `main`; email/password sign-up and OTP verification are enabled, and the Render production origin is a trusted origin.
 - Production Neon `main` has migrations 011–014 applied. The four workspace tables were verified with RLS enabled, forced RLS, and their owner policies present.
-- Scheduled dispatch uses a short-lived GitHub Actions OIDC token restricted to the repository's default-branch workflow. No shared scheduler secret is required.
+- Scheduled dispatch uses a short-lived GitHub Actions OIDC token restricted to the repository's default-branch workflow. No shared scheduler secret is required. The workflow is configured for five-minute dispatch, but a successful end-to-end dispatch has not yet been observed.
 - Cloudflare image generation remains disabled until the operator configures account credentials and accepts any applicable usage charges.
 - The Media Platform foundation is in the codebase, but production migrations 015/016, restricted media runtime logins, object storage, model registry, and a running worker are not configured. Media generation should remain unavailable until that deployment is completed.
 - Google ARTEMIS remains a documented local integration candidate; no device runtime or bridge is configured.
