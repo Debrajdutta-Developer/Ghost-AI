@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarDays, Cloud, Database, FileText, Github, Mail, Server } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Cloud, Database, FileText, Github, Mail, Server, Smartphone } from 'lucide-react';
 
 type IntegrationStatus = 'available' | 'owner-setup' | 'planned' | 'external';
 
@@ -17,6 +17,7 @@ const INTEGRATIONS: IntegrationEntry[] = [
   { id: 'google-drive', name: 'Google Drive', description: 'Connect Drive for app-created backup inventory and the existing backup workflow.', status: 'owner-setup', detail: 'Drive OAuth flow is implemented with the drive.file scope. Complete owner consent and a staging round-trip.', icon: FileText },
   { id: 'cloudflare', name: 'Cloudflare', description: 'Connect a least-privilege token for read-only Pages project inspection.', status: 'owner-setup', detail: 'The read-only connection path exists. Supply and verify an owner-issued token in the secure connection panel.', icon: Cloud },
   { id: 'neon', name: 'Neon', description: 'Connect Neon for read-only project and branch inspection.', status: 'owner-setup', detail: 'The read-only connection path exists. Supply and verify an owner-issued API key in the secure connection panel.', icon: Database },
+  { id: 'artemis', name: 'Google ARTEMIS', description: 'Android app UI automation and test execution through Google’s local ARTEMIS MCP server.', status: 'planned', detail: 'ARTEMIS is a separate local runtime, not a hosted AI model. It needs an Android device with ADB debugging or an emulator. GHOST AI cannot reach a private phone from its cloud backend without a separately secured device bridge; in-app execution is not enabled yet.', icon: Smartphone, href: 'https://github.com/google/artemis' },
   { id: 'gmail', name: 'Gmail', description: 'Email search, reading, labels and draft workflows inside GHOST AI.', status: 'planned', detail: 'Gmail OAuth, scopes and server-side mailbox routes are not implemented in this application yet.', icon: Mail },
   { id: 'calendar', name: 'Google Calendar', description: 'View calendars, search events and manage scheduling from the workspace.', status: 'planned', detail: 'Calendar OAuth and event routes are not implemented in this application yet.', icon: CalendarDays },
   { id: 'render', name: 'Render', description: 'Inspect GHOST AI services, deploys, logs and environment configuration.', status: 'external', detail: 'In-app Render management is not implemented. Open the Render dashboard directly for now.', icon: Server, href: 'https://dashboard.render.com/' },
