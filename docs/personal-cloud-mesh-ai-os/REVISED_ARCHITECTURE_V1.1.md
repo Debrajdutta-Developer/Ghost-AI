@@ -12,6 +12,8 @@ Bengali/Banglish goal → research and plan → explicit approval → GitHub bra
 
 This is not a promise of unlimited free compute or storage. Provider quotas, cold starts, suspension, rate limits, and terms remain applicable.
 
+Render/Vercel inventory connections do not provide AI inference compute. Model hosting requires a separately provisioned runtime that fits the provider's resource and plan limits; unknown quota remains unknown.
+
 ## 2. Target architecture
 
 Mobile/browser Liquid UI
@@ -36,7 +38,9 @@ Cloudflare Workers + Hono control plane
 User-owned GitHub                User-owned cloud services
 - Repository branch              - Cloudflare Pages
 - Commit                         - Google Drive
-- GitHub Actions                 - Future provider adapters
+- GitHub Actions                 - Render service inventory (read-only)
+                                  - Vercel project inventory (read-only)
+                                  - Future provider adapters
 - Build, tests, scanners
         |                              |
         +---------------+--------------+
