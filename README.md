@@ -81,21 +81,12 @@ Not every stage is currently automated end-to-end.
 
 ---
 
-## API-free local chat and coding model
+## Chat inference and device storage
 
-The chat workspace uses a browser-local inference path powered by **WebLLM** and the prebuilt **Qwen2.5-Coder-1.5B-Instruct** model:
+The main chat path uses GHOST AI's server-side `AIProvider` boundary and streaming API. Browser code does not download or cache model weights. Model inference runs through the server-configured provider (FreeModel or Gemini); provider credentials remain server-side.
 
-- Model ID: `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`
-- Runtime: WebLLM / WebGPU in the user's browser.
-- Inference: runs on the visitor's device; no AI inference API key or remote model server is used.
-- Model weights and runtime are downloaded on first use and cached by the browser where supported.
-- The normal Ghost AI server remains responsible for authentication, conversation persistence, research workflows and other backend features.
+Connecting a user's Render or Vercel account does **not** automatically provide AI inference compute. Those integrations manage the user's hosting projects and services. A model runtime still needs a separately provisioned, compatible host and sufficient CPU/GPU memory. Free hosting tiers can sleep, impose strict limits, or be unsuitable for model weights. GHOST AI must not claim that Render/Vercel free tiers provide unlimited or always-on model inference.
 
-**Hardware requirements and limits:** a WebGPU-compatible browser and enough available GPU/system memory are required. The first model download is large (about 1.6 GB estimated model memory; actual download/storage varies). Mobile devices may fail to load it, run slowly, or close the tab under memory pressure. This is a small coding-focused model: it can chat, explain code and draft basic HTML/CSS/JS/React UI, but it is not comparable to a large hosted coding model. It cannot independently edit the GitHub repository, run a build, browse the live web, or deploy a website. Those capabilities require separate tools and permissions.
-
-The local model is not trained by this repository. GHOST AI uses an existing pretrained, instruction-tuned checkpoint. The model's license and upstream model details are published by Qwen. WebLLM's own WebGPU and model support requirements apply. If WebGPU is unavailable, local chat will show an error rather than silently sending prompts to a paid or external AI API.
-
-Sources: [Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) · [WebLLM](https://github.com/mlc-ai/web-llm) · [WebLLM model catalogue](https://webllm.mlc.ai/models/).
 
 ## AI providers and model configuration
 
