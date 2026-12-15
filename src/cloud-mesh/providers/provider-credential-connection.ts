@@ -4,7 +4,7 @@ import type { PostgresProviderGrantRepository } from '../db/postgres-provider-gr
 type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface ProviderCredentialConnectionResult {
-  providerId: 'cloudflare' | 'neon';
+  providerId: 'cloudflare' | 'neon' | 'render' | 'vercel';
   grantId: string;
   resourceAccess: 'read-only';
 }
@@ -106,6 +106,63 @@ export class ProviderCredentialConnectionService {
     } catch {
       await this.grants.revoke(input.userId, grant.id).catch(() => false);
       throw new Error('cloudflare_credential_storage_failed');
+    }
+  }
+
+
+  async connectRender(input: {
+    userId: string; apiKey: string;
+  }): Promise<ProviderCredentialConnectionResult> {
+    const apiKey = requiredSecret(input.apiKey);
+    const url = new URL('https://api.render.com/v1/services');
+    url.searchParams.set('limit', '1');
+    const payload = await fetchProviderJson(this.fetcher, url, apiKey);
+    if (!Array.isArray(payload)) throw new Error('render_service_read_permission_required');
+
+    const grant = await this.grants.createPending(input.userId, 'render', ['services:read']);
+    try {
+      const encrypted = await this.vault.encrypt({
+        userId: input.userId, providerId: 'render', grantId: grant.id,
+      }, apiKey);
+      await this.grants.activateReplacingProviderGrants({
+        userId: input.userId, providerId: 'render', grantId: grant.id, expiresAt: null,
+        accessToken: encrypted,
+      });
+      return { providerId: 'render', grantId: grant.id, resourceAccess: 'read-only' };
+    } catch {
+      await this.grants.revoke(input.userId, grant.id).catch(() => false);
+      throw new Error('render_credential_storage_failed');
+    }
+  }
+
+  async connectVercel(input: {
+    userId: string; accessToken: string; teamId?: string;
+  }): Promise<ProviderCredentialConnectionResult> {
+    const accessToken = requiredSecret(input.accessToken);
+    const url = new URL('https://api.vercel.com/v10/projects');
+    url.searchParams.set('limit', '1');
+    let teamId: string | undefined;
+    if (input.teamId !== undefined) {
+      teamId = requiredSecret(input.teamId, 128);
+      if (!/^[A-Za-z0-9_-]{3,128}$/.test(teamId)) throw new Error('invalid_vercel_team_id');
+      url.searchParams.set('teamId', teamId);
+    }
+    const payload = await fetchProviderJson(this.fetcher, url, accessToken);
+    if (!Array.isArray(payload.projects)) throw new Error('vercel_project_read_permission_required');
+
+    const grant = await this.grants.createPending(input.userId, 'vercel', ['projects:read']);
+    try {
+      const encrypted = await this.vault.encrypt({
+        userId: input.userId, providerId: 'vercel', grantId: grant.id,
+      }, accessToken);
+      await this.grants.activateReplacingProviderGrants({
+        userId: input.userId, providerId: 'vercel', grantId: grant.id, expiresAt: null,
+        accessToken: encrypted, externalAccountId: teamId,
+      });
+      return { providerId: 'vercel', grantId: grant.id, resourceAccess: 'read-only' };
+    } catch {
+      await this.grants.revoke(input.userId, grant.id).catch(() => false);
+      throw new Error('vercel_credential_storage_failed');
     }
   }
 
