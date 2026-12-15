@@ -119,9 +119,9 @@ export function createApiApp(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        // WebLLM is loaded from its documented ESM CDN and compiles WebAssembly locally.
-        scriptSrc: ["'self'", 'https://esm.run', 'https://cdn.jsdelivr.net', "'wasm-unsafe-eval'"],
-        workerSrc: ["'self'", 'blob:'],
+        // AI inference is server-side; no browser model runtime or remote model CDN is needed.
+        scriptSrc: ["'self'"],
+        workerSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         fontSrc: ["'self'", 'data:', 'https:'],

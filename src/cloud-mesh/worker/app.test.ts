@@ -264,3 +264,36 @@ test('readiness reports only a generic Hyperdrive availability failure', async (
     },
   });
 });
+
+
+test('Render provider connection requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/render/connect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiKey: 'never-send-a-real-key' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Vercel provider connection requires an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  const response = await app.request('/api/v1/providers/vercel/connect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accessToken: 'never-send-a-real-token', teamId: 'team_123456' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'unauthorized');
+});
+
+test('Render and Vercel provider disconnect routes require an authenticated session', async () => {
+  const app = createControlPlaneApp();
+  for (const provider of ['render', 'vercel']) {
+    const response = await app.request('/api/v1/providers/' + provider + '/grant-123/disconnect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true }),
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error, 'unauthorized');
+  }
+});

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { neonAuthClient, getNeonAuthConfigurationError, getNeonBearerToken, resendNeonEmailOtp, verifyNeonEmailOtp } from '../cloud-mesh/client/neon-auth-client';
 
-type ProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon';
-type ApiTokenProviderId = 'cloudflare' | 'neon';
+type ProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon' | 'render' | 'vercel';
+type ApiTokenProviderId = 'cloudflare' | 'neon' | 'render' | 'vercel';
 type ProviderEntry = {
-  providerId: 'github' | 'cloudflare' | 'google-drive' | 'neon';
+  providerId: ProviderId;
   connected: boolean;
   grant: null | { id: string; scopes: string[]; expiresAt: string | null; account: string | null; connectedAt: string };
 };
@@ -48,6 +48,7 @@ export function ProviderConnectionsPanel() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [cloudflareAccountId, setCloudflareAccountId] = useState('');
   const [neonOrgId, setNeonOrgId] = useState('');
+  const [vercelTeamId, setVercelTeamId] = useState('');
   const [executingProvider, setExecutingProvider] = useState<ProviderId | null>(null);
   const [executionOutput, setExecutionOutput] = useState<string | null>(null);
 
@@ -166,13 +167,18 @@ export function ProviderConnectionsPanel() {
       const values = new FormData(form);
       const body = provider === 'cloudflare'
         ? { accountId: cloudflareAccountId.trim(), apiToken: String(values.get('apiToken') ?? '') }
-        : { orgId: neonOrgId.trim() || undefined, apiKey: String(values.get('apiKey') ?? '') };
+        : provider === 'neon'
+          ? { orgId: neonOrgId.trim() || undefined, apiKey: String(values.get('apiKey') ?? '') }
+          : provider === 'render'
+            ? { apiKey: String(values.get('apiKey') ?? '') }
+            : { accessToken: String(values.get('accessToken') ?? ''), teamId: vercelTeamId.trim() || undefined };
       form.reset();
       await workerRequest(`/api/v1/providers/${provider}/connect`, {
         method: 'POST', body: JSON.stringify(body),
       });
       await refreshProviders();
-      setNotice(`${provider === 'cloudflare' ? 'Cloudflare' : 'Neon'} connected with read-only application capability.`);
+      const displayName = provider === 'cloudflare' ? 'Cloudflare' : provider === 'neon' ? 'Neon' : provider === 'render' ? 'Render' : 'Vercel';
+      setNotice(`${displayName} connected. GHOST AI currently has read-only inventory capability.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Provider connection failed.');
     } finally {
@@ -212,10 +218,17 @@ export function ProviderConnectionsPanel() {
             ? { capabilityId: 'cloudflare.pages.projects.list', payload: {
                 action: 'pages.projects.list', accountId: entry.grant?.account ?? cloudflareAccountId.trim(), limit: 10,
               } }
-            : { capabilityId: 'neon.projects.list', payload: {
-                action: 'projects.list', ...(entry.grant?.account ? { orgId: entry.grant.account } : {}),
-                limit: 10,
-              } };
+            : provider === 'neon'
+              ? { capabilityId: 'neon.projects.list', payload: {
+                  action: 'projects.list', ...(entry.grant?.account ? { orgId: entry.grant.account } : {}),
+                  limit: 10,
+                } }
+              : provider === 'render'
+                ? { capabilityId: 'render.services.list', payload: { action: 'services.list', limit: 10 } }
+                : { capabilityId: 'vercel.projects.list', payload: {
+                    action: 'projects.list', ...(entry.grant?.account ? { teamId: entry.grant.account } : {}),
+                    limit: 10,
+                  } };
       const result = await workerRequest('/api/v1/providers/execute', {
         method: 'POST',
         headers: { 'Idempotency-Key': 'ghost-ui-' + crypto.randomUUID() },
@@ -262,7 +275,10 @@ export function ProviderConnectionsPanel() {
       <div>
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Cloud-Mesh provider connections</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Provider credentials are sent directly over HTTPS to the staging control plane and encrypted server-side. They are never saved in browser storage.
+          Provider credentials are sent over HTTPS to the configured control plane and encrypted server-side. They are never saved in browser storage.
+        </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Connect only accounts you are authorized to manage. Follow each provider's age and account rules; if an adult account holder is required, a parent or guardian must manage that connection.
         </p>
       </div>
 
@@ -309,7 +325,7 @@ export function ProviderConnectionsPanel() {
             <button type="button" onClick={() => void refreshProviders().catch(cause => setError(cause instanceof Error ? cause.message : 'Refresh failed.'))} disabled={busy} className="text-xs underline">Refresh</button>
           </div>
           <div className="space-y-2">
-            {(['github', 'cloudflare', 'google-drive', 'neon'] as const).map(id => {
+            {(['github', 'cloudflare', 'google-drive', 'neon', 'render', 'vercel'] as const).map(id => {
               const entry = providers.find(item => item.providerId === id);
               return <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-[#13151A]">
                 <span className="font-medium">{id}</span>
@@ -345,6 +361,21 @@ export function ProviderConnectionsPanel() {
             <p className="text-xs text-slate-500">Use a project-scoped key where available. The application exposes only approved read operations; Neon API key permissions themselves may be broader.</p>
             <button disabled={busy || !apiBaseUrl} className="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">Connect Neon</button>
           </form>
+          <form onSubmit={event => void connect('render', event)} className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <h3 className="text-sm font-semibold">Connect Render (read-only)</h3>
+            <label className="block text-sm">Render API key<input required type="password" name="apiKey" autoComplete="new-password" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
+            <p className="text-xs text-slate-500">Create a dedicated key with Services: Read permission only. GHOST AI lists service metadata and never reads environment-variable values.</p>
+            <button disabled={busy || !apiBaseUrl} className="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">Connect Render</button>
+          </form>
+
+          <form onSubmit={event => void connect('vercel', event)} className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <h3 className="text-sm font-semibold">Connect Vercel (read-only operations)</h3>
+            <label className="block text-sm">Team ID (optional)<input value={vercelTeamId} onChange={e => setVercelTeamId(e.target.value)} autoComplete="off" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
+            <label className="block text-sm">Vercel access token<input required type="password" name="accessToken" autoComplete="new-password" className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent p-3 dark:border-slate-700" /></label>
+            <p className="text-xs text-slate-500">Use a dedicated token scoped to the intended account/team where available. GHOST AI only calls the project-list API; the token's own permissions may be broader.</p>
+            <button disabled={busy || !apiBaseUrl} className="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">Connect Vercel</button>
+          </form>
+
         </div>
       ) : null}
     </section>

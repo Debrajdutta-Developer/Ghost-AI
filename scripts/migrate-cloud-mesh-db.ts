@@ -24,6 +24,7 @@ const migrations = [
   '007_execution_audit_events.sql',
   '008_restrict_security_definer_execution.sql',
   '009_runtime_role_privileges.sql',
+  '017_render_vercel_provider_ids.sql',
 ];
 const client = new Client({
   connectionString,

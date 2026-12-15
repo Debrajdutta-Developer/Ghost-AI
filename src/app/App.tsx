@@ -89,7 +89,6 @@ function GhostWorkspace() {
               draft={workspace.chatDraft}
               onDraftChange={workspace.setChatDraft}
               isGenerating={workspace.chatGenerating}
-              localModelProgress={workspace.localModelProgress}
               onSendMessage={workspace.sendChatMessage}
               onStopGeneration={workspace.stopChatGeneration}
               onRegenerateMessage={workspace.regenerateChatMessage}

@@ -6,6 +6,8 @@ GHOST AI is a modular research workspace built with React, TypeScript, Vite, and
 
 **Production:** https://ghost-ai-omkf.onrender.com  
 **Repository:** https://github.com/Debrajdutta-Developer/Ghost-AI  
+**Android:** APK packaging is not included in this release yet. Until a signed APK is published, Android users can open the production URL in Chrome and use **Add to Home screen** where supported.  
+**License:** MIT — see [LICENSE](LICENSE). You may use, modify and redistribute this project under the license terms.
 **Status reviewed:** 15 December 2026
 
 ---
@@ -81,21 +83,12 @@ Not every stage is currently automated end-to-end.
 
 ---
 
-## API-free local chat and coding model
+## Chat inference and device storage
 
-The chat workspace uses a browser-local inference path powered by **WebLLM** and the prebuilt **Qwen2.5-Coder-1.5B-Instruct** model:
+The main chat path uses GHOST AI's server-side `AIProvider` boundary and streaming API. Browser code does not download or cache model weights. Model inference runs through the server-configured provider (FreeModel or Gemini); provider credentials remain server-side.
 
-- Model ID: `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`
-- Runtime: WebLLM / WebGPU in the user's browser.
-- Inference: runs on the visitor's device; no AI inference API key or remote model server is used.
-- Model weights and runtime are downloaded on first use and cached by the browser where supported.
-- The normal Ghost AI server remains responsible for authentication, conversation persistence, research workflows and other backend features.
+Connecting a user's Render or Vercel account does **not** automatically provide AI inference compute. Those integrations manage the user's hosting projects and services. A model runtime still needs a separately provisioned, compatible host and sufficient CPU/GPU memory. Free hosting tiers can sleep, impose strict limits, or be unsuitable for model weights. GHOST AI must not claim that Render/Vercel free tiers provide unlimited or always-on model inference.
 
-**Hardware requirements and limits:** a WebGPU-compatible browser and enough available GPU/system memory are required. The first model download is large (about 1.6 GB estimated model memory; actual download/storage varies). Mobile devices may fail to load it, run slowly, or close the tab under memory pressure. This is a small coding-focused model: it can chat, explain code and draft basic HTML/CSS/JS/React UI, but it is not comparable to a large hosted coding model. It cannot independently edit the GitHub repository, run a build, browse the live web, or deploy a website. Those capabilities require separate tools and permissions.
-
-The local model is not trained by this repository. GHOST AI uses an existing pretrained, instruction-tuned checkpoint. The model's license and upstream model details are published by Qwen. WebLLM's own WebGPU and model support requirements apply. If WebGPU is unavailable, local chat will show an error rather than silently sending prompts to a paid or external AI API.
-
-Sources: [Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) · [WebLLM](https://github.com/mlc-ai/web-llm) · [WebLLM model catalogue](https://webllm.mlc.ai/models/).
 
 ## AI providers and model configuration
 
@@ -205,6 +198,30 @@ A reliable media service needs more than an API URL. It needs secret management,
 **No paid provider, billing plan, bucket, or usage-based service is activated automatically by this repository.** An account owner must supply credentials and approve any cost-bearing setup. Never commit provider keys to GitHub.
 
 ---
+
+## User-owned cloud resources (BYOC)
+
+GHOST AI's Cloud-Mesh control plane is designed around **Cloud Conductor, not Cloud Landlord**: users authorize their own infrastructure, and GHOST AI operates only within registered capabilities and grants.
+
+The current BYOC connector implementation adds these **read-only inventory** integrations:
+
+| Provider | What GHOST AI can inspect | Credential model |
+|---|---|---|
+| GitHub | Connected profile and authorized repository workflows | OAuth / GitHub App |
+| Google Drive | GHOST AI backup files | OAuth |
+| Cloudflare | Pages project metadata | User-supplied API token |
+| Neon | Project and branch metadata | User-supplied API key |
+| Render | Service metadata (not environment-variable values) | User-supplied API key with service Read permission |
+| Vercel | Project metadata (not environment-variable values) | User-supplied access token with project Read permission |
+
+Render and Vercel credentials are sent only to the authenticated server endpoint, verified with bounded read-only API requests, and persisted through the existing envelope-encrypted owner vault. They are never returned to the browser, passed to model prompts, or logged. Disconnect removes the local encrypted credential; users must also revoke the original API key/token in the provider dashboard.
+
+**Important boundaries:**
+- Render and Vercel adapters currently list services/projects only. They do not create, modify, deploy, restart, or delete resources and do not read environment-variable values.
+- Provider quota/compute availability is reported as unknown unless a provider exposes an authoritative metric. API rate-limit headers are not the same as free-tier compute allowance.
+- Connecting Render or Vercel does not make those platforms an AI inference engine. A model runtime must be separately deployed and fit the host's memory, CPU/GPU, duration, storage, and plan limits. Free tiers can sleep or be unsuitable for model weights.
+- Chat inference remains server-side through the configured FreeModel/Gemini provider boundary. The browser no longer downloads model weights. Using each user's own AI inference quota is a separate integration and is not implied by connecting a hosting account.
+- The Cloud-Mesh Worker, its Hyperdrive binding, production vault secrets, and production provider onboarding remain separate deployment gates. Code in this feature branch is not proof of a live production connector.
 
 ## Workspace backend
 
