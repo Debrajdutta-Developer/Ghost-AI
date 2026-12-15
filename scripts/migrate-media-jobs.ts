@@ -12,7 +12,7 @@ const migrationsDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../src/cloud-mesh/db/migrations',
 );
-const migrationFiles = ['013_media_jobs.sql', '014_media_worker_dispatcher.sql'];
+const migrationFiles = ['015_media_jobs.sql', '016_media_worker_dispatcher.sql'];
 const migrations = await Promise.all(
   migrationFiles.map((file) => fs.readFile(path.join(migrationsDirectory, file), 'utf8')),
 );
@@ -30,7 +30,7 @@ try {
     await client.query('BEGIN');
     for (const sql of migrations) await client.query(sql);
     await client.query('COMMIT');
-    process.stdout.write('Media jobs migrations 013 and 014 applied successfully.\n');
+    process.stdout.write('Media jobs migrations 015 and 016 applied successfully.\n');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
