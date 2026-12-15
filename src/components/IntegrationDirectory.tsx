@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarDays, Cloud, Database, FileText, Github, Mail, Server } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Cloud, Database, FileText, Github, Mail, Server, Smartphone } from 'lucide-react';
 
 type IntegrationStatus = 'available' | 'owner-setup' | 'planned' | 'external';
 
@@ -10,6 +10,7 @@ interface IntegrationEntry {
   detail: string;
   icon: typeof Github;
   href?: string;
+  linkLabel?: string;
 }
 
 const INTEGRATIONS: IntegrationEntry[] = [
@@ -17,6 +18,7 @@ const INTEGRATIONS: IntegrationEntry[] = [
   { id: 'google-drive', name: 'Google Drive', description: 'Connect Drive for app-created backup inventory and the existing backup workflow.', status: 'owner-setup', detail: 'Drive OAuth flow is implemented with the drive.file scope. Complete owner consent and a staging round-trip.', icon: FileText },
   { id: 'cloudflare', name: 'Cloudflare', description: 'Connect a least-privilege token for read-only Pages project inspection.', status: 'owner-setup', detail: 'The read-only connection path exists. Supply and verify an owner-issued token in the secure connection panel.', icon: Cloud },
   { id: 'neon', name: 'Neon', description: 'Connect Neon for read-only project and branch inspection.', status: 'owner-setup', detail: 'The read-only connection path exists. Supply and verify an owner-issued API key in the secure connection panel.', icon: Database },
+  { id: 'artemis', name: 'Google ARTEMIS', description: 'Android app UI automation and test execution through Google’s local ARTEMIS MCP server.', status: 'planned', detail: 'ARTEMIS is a separate local runtime, not a hosted AI model. It needs an Android device with ADB debugging or an emulator. GHOST AI cannot reach a private phone from its cloud backend without a separately secured device bridge; in-app execution is not enabled yet.', icon: Smartphone, href: 'https://github.com/google/artemis', linkLabel: 'View official repository' },
   { id: 'gmail', name: 'Gmail', description: 'Email search, reading, labels and draft workflows inside GHOST AI.', status: 'planned', detail: 'Gmail OAuth, scopes and server-side mailbox routes are not implemented in this application yet.', icon: Mail },
   { id: 'calendar', name: 'Google Calendar', description: 'View calendars, search events and manage scheduling from the workspace.', status: 'planned', detail: 'Calendar OAuth and event routes are not implemented in this application yet.', icon: CalendarDays },
   { id: 'render', name: 'Render', description: 'Inspect GHOST AI services, deploys, logs and environment configuration.', status: 'external', detail: 'In-app Render management is not implemented. Open the Render dashboard directly for now.', icon: Server, href: 'https://dashboard.render.com/' },
@@ -61,11 +63,11 @@ export function IntegrationDirectory() {
                 <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">{integration.description}</p>
               </div>
               <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">{integration.detail}</p>
-              {integration.href && <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300">Open dashboard <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /></span>}
+              {integration.href && <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300">{integration.linkLabel ?? 'Open dashboard'} <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /></span>}
             </div>
           );
           return integration.href ? (
-            <a key={integration.id} href={integration.href} target="_blank" rel="noopener noreferrer" className="block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={`Open ${integration.name} dashboard in a new tab`}>{card}</a>
+            <a key={integration.id} href={integration.href} target="_blank" rel="noopener noreferrer" className="block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={`Open ${integration.name} resource in a new tab`}>{card}</a>
           ) : <div key={integration.id}>{card}</div>;
         })}
       </div>
