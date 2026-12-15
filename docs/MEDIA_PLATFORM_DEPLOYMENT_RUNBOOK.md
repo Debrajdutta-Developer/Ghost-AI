@@ -2,14 +2,14 @@
 
 Status: deployment is NOT yet performed. This runbook records the verified account state and the safe rollout sequence for PR #50.
 
-## Verified account state (2026-12-14)
+## Verified account state (2026-12-15)
 
 ### GitHub
 - Repository: `Debrajdutta-Developer/Ghost-AI`
 - Feature branch: `feature/local-free-media-engines`
 - Draft PR: #50
-- Latest reviewed feature head before the migration-sequence correction: `4483ccdde0c2bbfb29e45a2bf495557ebc800c46`
-- GitHub Actions run #1458 (`49332082129`) completed successfully on the latest reviewed documentation commit. Earlier run #1455 also passed the PostgreSQL integration, media worker dispatcher, media API/RLS, TypeScript validation, unit/API tests and production build.
+- Current feature head: `2c8cd07188314aa5a69c31bae55de530c50e1381`.
+- Earlier CI run #1459 (`49454757730`) passed before the migration-sequence correction. No workflow run is visible for the current feature head yet; do not treat the current head as CI-verified.
 
 ### Render
 - Existing app service: `ghost-ai`
@@ -30,7 +30,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Primary branch: `main` (`br-misty-silence-biu741t3`)
 - Existing `cloud-mesh-staging` branch: `br-raspy-unit-biih5dl5`
 - The existing `cloud-mesh-staging` branch remains separate from the dedicated `media-platform-staging` branch.
-- The original media SQL was first applied as files 013/014 only to `media-platform-staging`; the canonical filenames are now 015/016 to avoid colliding with the workspace's scheduled-task/plugin migration sequence. Re-run the idempotent media migration script on staging before deploying the API. Production Neon `main` remains untouched.
+- The original media SQL was initially applied as 013/014 only to `media-platform-staging`. Canonical migrations 015/016 were re-applied successfully on 2026-12-15 in one transaction. Both media tables, forced RLS policies, API/worker table grants, and worker claim-function execution were verified on staging. Production Neon `main` remains untouched.
 
 ## Deployment topology
 
@@ -97,7 +97,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 
 - Created Neon branch `media-platform-staging` from `main`: `br-lively-sky-biv4ne6w`.
 - Confirmed its database is `ghost_ai` (not the default `neondb`).
-- Applied migrations 013 and 014 successfully to this staging branch in one transaction.
+- Initial SQL was applied as migrations 013 and 014 to this staging branch. On 2026-12-15, canonical migrations 015 and 016 were re-applied successfully in one transaction.
 - Verified `ghost_media_jobs` and `ghost_media_library_items` exist.
 - Provisioned non-login, non-superuser, non-BYPASSRLS group roles:
   - `ghost_media_api_runtime`
@@ -127,7 +127,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 ## Latest verification (2026-12-15)
 
 - Render service inventory was re-read: 21 services are present. Four services from the previous 25-service inventory are no longer listed: `gcp-bridge-api`, `cloud-gaming-backend`, `workshop-frontend`, and `workshop-backend`. Two Cloud-Mesh staging UI static sites remain; no separate media API or background worker exists. The prior 25-service capacity blocker appears cleared, with four apparent slots available.
-- GitHub Actions push run #1458 (`49332082129`) for commit `768a6ba4c741549505f947f342e3fcfb81e9d5ff` completed successfully. The latest push run #1459 (`49454757730`) also completed successfully; PostgreSQL media worker/API integration, TypeScript validation, unit/API tests and production build all passed.
+- Earlier CI run #1459 (`49454757730`) passed on the pre-correction media branch. The current head `2c8cd07188314aa5a69c31bae55de530c50e1381` has no workflow run visible yet; the migration-sequence correction is therefore awaiting CI.
 - No production service, production database, R2 billing setting, or model enablement was changed during this verification.
 - Enable R2 in the Cloudflare Dashboard only after reviewing the account's current billing/usage terms. Then create the private staging bucket, generate bucket-scoped S3 credentials, and configure the 24-hour temporary-prefix lifecycle rule.
 
@@ -135,6 +135,9 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 ### Migration sequence correction (2026-12-15)
 
 - The workspace branch already uses `013_scheduled_tasks.sql` and `014_plugin_scaffolds.sql`. Media migrations were therefore renumbered to `015_media_jobs.sql` and `016_media_worker_dispatcher.sql` to keep migration identifiers unique.
-- `scripts/migrate-media-jobs.ts` now applies 015/016. The previously applied SQL on `media-platform-staging` is structurally the same and idempotent; re-run `npm run db:migrate:media-jobs` against the staging database before deploying the staging API.
+- `scripts/migrate-media-jobs.ts` now applies 015/016. Both canonical files were re-applied to `media-platform-staging` on 2026-12-15 as 31 statements in one transaction; the migration completed successfully.
 - No production database or service was changed.
-- Latest branch commit after the migration-sequence correction: `3d663bd076fddba807c0882a4714b3aae8783388`. No CI run or status check was visible for this exact commit at the time this note was written; do not infer that the new commit has passed CI.
+- Latest branch commit after the migration-sequence correction: `2c8cd07188314aa5a69c31bae55de530c50e1381`. No CI run or status check is visible for this exact commit; do not infer that the new commit has passed CI.
+- Post-migration verification confirmed `ghost_media_jobs` and `ghost_media_library_items` both have RLS enabled and forced, and owner policies are present.
+- Verified the API login can access the jobs table, the worker login can access the jobs table, and the worker login can execute `ghost_media_claim_next`. The API/worker runtime roles remain NOLOGIN, NOSUPERUSER and NOBYPASSRLS.
+- No Render service was deployed, no R2 bucket was created, and no production configuration was changed.
