@@ -36,6 +36,7 @@ import {
 } from '../features/chat/chat-service';
 import { loadClientConfig } from '../lib/config/client-config';
 import { HttpAIProvider } from '../lib/ai/http-provider';
+import { generateLocalBrowserReply, LOCAL_MODEL_ID } from '../lib/ai/local-browser-model';
 import { notifications } from '../lib/notifications/notification-manager';
 import { addCloudMessage, createCloudConversation, deleteCloudConversation, listCloudConversations } from '../features/chat/cloud-conversation-service';
 import type {
@@ -188,6 +189,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
   const [chatMode, setChatMode] = useState<ResearchAnalysisMode>('propose_hypothesis');
   const [chatDomain, setChatDomain] = useState<ResearchDomain>('computer_science_algorithms');
   const [chatGenerating, setChatGenerating] = useState<boolean>(false);
+  const [localModelProgress, setLocalModelProgress] = useState<string>('Local model not loaded');
   const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -541,17 +543,6 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
       abortControllerRef.current = controller;
       setChatGenerating(true);
 
-      const recentContext = params.priorMessages
-        .slice(-4)
-        .map((m) => `${m.role === 'user' ? 'Researcher' : 'GHOST AI'}: ${m.content.slice(0, 320)}`)
-        .join('\n');
-
-      // Chat context is scoped to this conversation only. Do not inject the
-      // currently selected research task into an unrelated new chat.
-      const contextSummary = recentContext
-        ? `Recent thread:\n${recentContext}`.slice(0, 3800)
-        : '';
-
       const assistantMessageId = createLocalId('msg');
       const placeholderMessage: ChatMessage = {
         id: assistantMessageId,
@@ -564,57 +555,48 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
       setConversations((prev) => prev.map((c) => c.id === params.conversationId
         ? { ...c, messages: [...c.messages, placeholderMessage] }
         : c));
-      let streamedJson = '';
-
       try {
-        const request = {
-          taskQuestion: params.prompt,
-          domain: params.domain,
-          mode: params.mode,
-          contextSummary,
-          attachments: params.attachments,
-        };
-        const res = aiProvider.streamResearch
-          ? await aiProvider.streamResearch(request, (delta) => {
-              streamedJson += delta;
-              const partialSummary = extractPartialJsonStringField(streamedJson, 'summary');
-              if (partialSummary) {
-                setConversations((prev) => prev.map((c) => c.id === params.conversationId
-                  ? {
-                      ...c,
-                      messages: c.messages.map((message) => message.id === assistantMessageId
-                        ? { ...message, content: partialSummary }
-                        : message),
-                    }
-                  : c));
-              }
-            }, { signal: controller.signal })
-          : await aiProvider.analyzeResearch(request, { signal: controller.signal });
+        if (params.attachments?.length) {
+          throw new Error('Local model mode currently supports text chat only. Attachments still require the server-side analysis provider.');
+        }
+        const reply = await generateLocalBrowserReply({
+          prompt: params.prompt,
+          history: params.priorMessages
+            .filter((message) => !message.error && !message.aborted)
+            .map((message) => ({ role: message.role, content: message.content })),
+          signal: controller.signal,
+          onProgress: setLocalModelProgress,
+          onToken: (token) => {
+            setConversations((prev) => prev.map((c) => c.id === params.conversationId
+              ? {
+                  ...c,
+                  messages: c.messages.map((message) => message.id === assistantMessageId
+                    ? { ...message, content: message.content + token, provider: 'browser-local', model: LOCAL_MODEL_ID }
+                    : message),
+                }
+              : c));
+          },
+        });
 
         const assistantMessage: ChatMessage = {
           ...placeholderMessage,
-          content: formatAIResponseAsMarkdown(res),
-          createdAt: res.generatedAt || new Date().toISOString(),
-          provider: res.provider,
-          model: res.model,
-          epistemicLabel: res.responseKind === 'conversation' ? undefined : res.epistemicLabel,
+          content: reply,
+          createdAt: new Date().toISOString(),
+          provider: 'browser-local',
+          model: LOCAL_MODEL_ID,
         };
-
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === params.conversationId
-              ? {
-                  ...c,
-                  updatedAt: assistantMessage.createdAt,
-                  messages: c.messages.map((message) => message.id === assistantMessageId ? assistantMessage : message),
-                }
-              : c,
-          ),
-        );
+        setConversations((prev) => prev.map((c) => c.id === params.conversationId
+          ? {
+              ...c,
+              updatedAt: assistantMessage.createdAt,
+              messages: c.messages.map((message) => message.id === assistantMessageId ? assistantMessage : message),
+            }
+          : c));
         if (userScope) {
           try { await addCloudMessage(params.conversationId, { role: 'assistant', content: assistantMessage.content, domain: params.domain, mode: params.mode }); }
-          catch { /* Keep the in-memory reply; a later refresh will show server-confirmed history only. */ }
+          catch { /* Keep the local reply in memory; cloud history may sync on a later turn. */ }
         }
+        setLocalModelProgress('Local model ready');
         notifications.saved('Conversation');
       } catch (err) {
         const isAbort =
@@ -840,6 +822,7 @@ export function useResearchWorkspace(providerOverride?: AIProvider, userScope?: 
     chatDomain,
     setChatDomain,
     chatGenerating,
+    localModelProgress,
     startNewChat,
     selectConversation,
     deleteConversation,
