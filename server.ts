@@ -57,6 +57,12 @@ import { createImageRouter } from './src/lib/images/image-router.ts';
 import { createCloudflareImageGenerator, type ImageGenerator } from './src/lib/images/cloudflare-image-generator.ts';
 import { createScheduledTaskRouter, createSchedulerDispatchRouter } from './src/lib/scheduled/scheduled-task-router.ts';
 import { PostgresScheduledTaskRepository, type ScheduledTaskRepository } from './src/lib/scheduled/scheduled-task-repository.ts';
+import { createMediaRouter } from './src/lib/media/media-router.ts';
+import { createMediaWorkerRouter, parseMediaWorkerRegistry, type RegisteredMediaWorker } from './src/lib/media/media-worker-router.ts';
+import { PostgresMediaJobRepository, type MediaJobRepository } from './src/lib/media/postgres-media-job-repository.ts';
+import { PostgresMediaWorkerRepository, type MediaWorkerRepository } from './src/lib/media/postgres-media-worker-repository.ts';
+import { createS3CompatibleMediaObjectStorageFromEnv, type MediaObjectStorage } from './src/lib/media/s3-compatible-media-object-storage.ts';
+import { parseMediaModelRegistry, type MediaModelRegistry } from './src/lib/media/media-model-registry.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -89,6 +95,11 @@ export interface ApiDependencies {
   libraryRepository?: LibraryRepository;
   imageGenerator?: ImageGenerator;
   scheduledTaskRepository?: ScheduledTaskRepository;
+  mediaJobRepository?: MediaJobRepository;
+  mediaWorkerRepository?: MediaWorkerRepository;
+  mediaWorkers?: readonly RegisteredMediaWorker[];
+  mediaObjectStorage?: MediaObjectStorage;
+  mediaModelRegistry?: MediaModelRegistry;
   schedulerDispatchSecret?: string;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
@@ -186,6 +197,7 @@ export function createApiApp(
   app.use('/api/library', neonAuth);
   app.use('/api/images', neonAuth);
   app.use('/api/scheduled', neonAuth);
+  app.use('/api/media', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.
@@ -196,6 +208,12 @@ export function createApiApp(
   app.use('/api/plugins', createPluginRouter(dependencies.pluginDraftRepository));
   app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
   app.use('/api/images', createImageRouter({ generator: dependencies.imageGenerator, library: dependencies.libraryRepository }));
+  app.use('/api/media', createMediaRouter({ repository: dependencies.mediaJobRepository, storage: dependencies.mediaObjectStorage, models: dependencies.mediaModelRegistry }));
+  app.use('/internal/media/workers', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }), express.json({ limit: '16kb' }), createMediaWorkerRouter({
+    repository: dependencies.mediaWorkerRepository,
+    workers: dependencies.mediaWorkers ?? [],
+    storage: dependencies.mediaObjectStorage,
+  }));
   app.use('/api/scheduled', createScheduledTaskRouter({ repository: dependencies.scheduledTaskRepository }));
   app.use('/internal/scheduler', createSchedulerDispatchRouter({
     repository: dependencies.scheduledTaskRepository,
@@ -826,6 +844,23 @@ export async function startServer(): Promise<void> {
   const scheduledTaskRepository = sourceSnapshotPool
     ? new PostgresScheduledTaskRepository(sourceSnapshotPool)
     : undefined;
+  const mediaApiUrl = process.env.GHOST_MEDIA_API_DATABASE_URL?.trim();
+  const mediaApiPool = mediaApiUrl
+    ? new Pool({ connectionString: mediaApiUrl, ssl: { rejectUnauthorized: true }, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, application_name: 'ghost-ai-media-api' })
+    : undefined;
+  const mediaJobRepository = mediaApiPool
+    ? new PostgresMediaJobRepository(mediaApiPool)
+    : undefined;
+  const mediaDispatcherUrl = process.env.GHOST_MEDIA_DISPATCHER_DATABASE_URL?.trim();
+  const mediaDispatcherPool = mediaDispatcherUrl
+    ? new Pool({ connectionString: mediaDispatcherUrl, ssl: { rejectUnauthorized: true }, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, application_name: 'ghost-ai-media-dispatcher' })
+    : undefined;
+  const mediaWorkerRepository = mediaDispatcherPool
+    ? new PostgresMediaWorkerRepository(mediaDispatcherPool)
+    : undefined;
+  const mediaModelRegistry = parseMediaModelRegistry(process.env.GHOST_MEDIA_MODELS_JSON);
+  const mediaWorkers = parseMediaWorkerRegistry(process.env.GHOST_MEDIA_WORKERS_JSON, mediaModelRegistry);
+  const mediaObjectStorage = createS3CompatibleMediaObjectStorageFromEnv();
   const imageGenerator = createCloudflareImageGenerator({
     accountId: process.env.GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID,
     apiToken: process.env.GHOST_IMAGE_CLOUDFLARE_API_TOKEN,
@@ -834,7 +869,7 @@ export async function startServer(): Promise<void> {
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, scheduledTaskRepository, schedulerDispatchSecret: process.env.GHOST_SCHEDULER_DISPATCH_SECRET, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, scheduledTaskRepository, mediaJobRepository, mediaWorkerRepository, mediaWorkers, mediaObjectStorage, mediaModelRegistry, schedulerDispatchSecret: process.env.GHOST_SCHEDULER_DISPATCH_SECRET, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
@@ -872,6 +907,8 @@ export async function startServer(): Promise<void> {
       await Promise.allSettled([
         approvalPool?.end(),
         sourceSnapshotRepository?.close(),
+        mediaDispatcherPool?.end(),
+        mediaApiPool?.end(),
       ]);
       process.exit(0);
     });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, GraduationCap, Image as ImageIcon, Pencil, RotateCcw, Square } from 'lucide-react';
 import type { ChatMessage, Conversation } from '../features/chat/chat-service';
 import type { AIAttachment } from '../lib/ai/provider';
+import { getNeonBearerToken } from '../cloud-mesh/client/neon-auth-client';
 import { ChatComposer } from './ChatComposer';
 import { GhostMark } from './GhostMark';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -91,6 +92,157 @@ export function ChatView({
   const messages = conversation?.messages ?? [];
   const isEmpty = messages.length === 0;
   const convId = conversation?.id ?? null;
+  const [imageConfigured, setImageConfigured] = useState(false);
+  const [mediaImageModelId, setMediaImageModelId] = useState<string | null>(null);
+  const [imageGenerating, setImageGenerating] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const [generatedImages, setGeneratedImages] = useState<Array<{ id: string; prompt: string; url: string; filename: string }>>([]);
+  const generatedImageUrlsRef = useRef<string[]>([]);
+  const currentConversationIdRef = useRef<string | null>(convId);
+  currentConversationIdRef.current = convId;
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await getNeonBearerToken();
+        const headers = { 'x-ghost-session': token };
+        const [imageResponse, mediaResponse] = await Promise.all([
+          fetch('/api/images/status', { headers }),
+          fetch('/api/media/models', { headers }),
+        ]);
+        const imagePayload = imageResponse.ok
+          ? await imageResponse.json() as { configured?: boolean }
+          : {};
+        const mediaPayload = mediaResponse.ok
+          ? await mediaResponse.json() as { models?: Array<{ id: string; mediaType: string }> }
+          : {};
+        const imageModel = mediaPayload.models?.find((model) => model.mediaType === 'image');
+        if (!cancelled) {
+          setMediaImageModelId(imageModel?.id ?? null);
+          setImageConfigured(Boolean(imagePayload.configured || imageModel));
+        }
+      } catch {
+        if (!cancelled) {
+          setMediaImageModelId(null);
+          setImageConfigured(false);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    generatedImageUrlsRef.current.splice(0).forEach((url) => URL.revokeObjectURL(url));
+    setGeneratedImages([]);
+    setImageError('');
+  }, [convId]);
+
+  useEffect(() => () => {
+    generatedImageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  const generateImage = async (prompt: string) => {
+    if (!imageConfigured || imageGenerating || !prompt.trim()) return;
+    setImageGenerating(true);
+    setImageError('');
+    try {
+      const token = await getNeonBearerToken();
+      const headers = { 'Content-Type': 'application/json', 'x-ghost-session': token };
+
+      if (mediaImageModelId) {
+        const queued = await fetch('/api/media/jobs', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            mediaType: 'image',
+            prompt: prompt.trim(),
+            modelId: mediaImageModelId,
+            idempotencyKey: crypto.randomUUID(),
+            retention: 'library',
+            options: { width: 1024, height: 1024 },
+          }),
+        });
+        const queuedPayload = await queued.json() as { error?: string; job?: { id: string } };
+        if (queued.ok && queuedPayload.job) {
+          let completed: { downloadUrl?: string; job?: { status?: string; errorCode?: string } } | null = null;
+          for (let attempt = 0; attempt < 120; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 2000));
+            const statusResponse = await fetch('/api/media/jobs/' + queuedPayload.job.id, {
+              headers: { 'x-ghost-session': token },
+            });
+            if (!statusResponse.ok) throw new Error('The media job was accepted, but its status could not be checked.');
+            const statusPayload = await statusResponse.json() as { downloadUrl?: string; job?: { status?: string; errorCode?: string } };
+            if (statusPayload.job?.status === 'succeeded' && statusPayload.downloadUrl) {
+              completed = statusPayload;
+              break;
+            }
+            if (statusPayload.job?.status === 'failed' || statusPayload.job?.status === 'cancelled' || statusPayload.job?.status === 'expired') {
+              throw new Error('Image generation failed: ' + (statusPayload.job.errorCode || statusPayload.job.status));
+            }
+          }
+          if (!completed?.downloadUrl) throw new Error('The image is still queued or generating. Check the Media Library shortly.');
+          if (currentConversationIdRef.current !== convId) return;
+          setGeneratedImages((current) => [...current, {
+            id: queuedPayload.job!.id,
+            prompt: prompt.trim(),
+            url: completed!.downloadUrl!,
+            filename: 'ghost-ai-' + queuedPayload.job!.id + '.jpg',
+          }]);
+          return;
+        }
+        if (queued.status !== 503 && queued.status !== 404) {
+          throw new Error(queuedPayload.error || 'Media job submission failed.');
+        }
+      }
+
+      const response = await fetch('/api/images/generate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ prompt: prompt.trim(), steps: 4 }),
+      });
+      const payload = await response.json() as { error?: string; file?: { id: string; filename: string } };
+      if (!response.ok || !payload.file) {
+        const reason = payload.error === 'image_generation_not_configured'
+          ? 'Image generation is not configured on the server. Configure a reviewed model, worker and object storage.'
+          : payload.error === 'library_quota_exceeded'
+            ? 'Your Library storage quota is full. Delete an old file before generating another image.'
+            : 'Image generation failed. The provider may be unavailable or its quota may be exhausted.';
+        throw new Error(reason);
+      }
+      const imageResponse = await fetch('/api/library/' + payload.file.id + '/content', { headers: { 'x-ghost-session': token } });
+      if (!imageResponse.ok) throw new Error('The image was generated and saved, but its preview could not be loaded. Open Library to access it.');
+      const url = URL.createObjectURL(await imageResponse.blob());
+      if (currentConversationIdRef.current !== convId) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      generatedImageUrlsRef.current.push(url);
+      setGeneratedImages((current) => [...current, { id: payload.file!.id, prompt: prompt.trim(), url, filename: payload.file!.filename }]);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Image generation failed.');
+    } finally {
+      setImageGenerating(false);
+    }
+  };
+
+  const renderGeneratedImages = () => generatedImages.length > 0 ? (
+    <section className="space-y-4" aria-label="Generated images">
+      {generatedImages.map((image) => (
+        <div key={image.id} className="space-y-3">
+          <div className="flex justify-end"><div className="max-w-[88%] sm:max-w-[78%] rounded-3xl bg-slate-100 dark:bg-[#232834] px-4 sm:px-5 py-3 text-[15px] leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words">{image.prompt}</div></div>
+          <article className="flex items-start gap-3 sm:gap-4 min-w-0">
+          <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center"><GhostMark className="w-4 h-4" /></div>
+          <div className="flex-1 min-w-0 space-y-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400">GHOST AI · Image generated · Saved to Library</p>
+            <img src={image.url} alt={'Generated image for: ' + image.prompt} className="max-w-full h-auto rounded-2xl border border-slate-200 dark:border-slate-800" />
+            <a href={image.url} download={image.filename} className="inline-flex min-h-9 items-center rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Download image</a>
+          </div>
+        </article>
+        </div>
+      ))}
+    </section>
+  ) : null;
 
   useEffect(() => {
     if (isEmpty) {
@@ -112,7 +264,7 @@ export function ChatView({
     prevMsgCountRef.current = messages.length;
   }, [convId, isEmpty, messages.length, isGenerating]);
 
-  if (isEmpty && !isGenerating) {
+  if (isEmpty && !isGenerating && !imageGenerating && generatedImages.length === 0 && !imageError) {
     return (
       <div className="ghost-chat-empty flex-1 min-h-0 flex flex-col justify-between overflow-y-auto bg-white dark:bg-[#111111]">
         <div className="flex-1 flex flex-col justify-end sm:justify-center px-5 sm:px-8 pb-8 sm:pb-12">
@@ -135,12 +287,16 @@ export function ChatView({
         </div>
 
         <div className="shrink-0 pt-2">
+          {!imageConfigured && <p className="mx-5 mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Image creation is unavailable until the server has Cloudflare Workers AI credentials and Library storage configured.</p>}
           <ChatComposer
             value={draft}
             onChange={onDraftChange}
             onSend={(attachments) => onSendMessage(undefined, attachments)}
             onStop={onStopGeneration}
             isGenerating={isGenerating}
+            onGenerateImage={generateImage}
+            isGeneratingImage={imageGenerating}
+            imageConfigured={imageConfigured}
           />
         </div>
       </div>
@@ -209,6 +365,16 @@ export function ChatView({
             ),
           )}
 
+          {renderGeneratedImages()}
+          {imageError && <p role="alert" className="ml-11 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{imageError}</p>}
+
+          {imageGenerating && (
+            <div className="flex items-start gap-3 sm:gap-4" aria-live="polite" aria-busy="true">
+              <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center"><ImageIcon className="w-4 h-4 animate-pulse" /></div>
+              <div className="flex-1 min-w-0 space-y-2 pt-1"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Creating your image with FLUX.1 Schnell…</p><div className="h-2.5 max-w-md w-4/5 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse" /></div>
+            </div>
+          )}
+
           {isGenerating && (
             <div className="flex items-start gap-3 sm:gap-4" aria-live="polite" aria-busy="true">
               <div className="shrink-0 mt-0.5 w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1E222B] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center">
@@ -241,12 +407,16 @@ export function ChatView({
       </div>
 
       <div className="shrink-0 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-[#13151A] dark:via-[#13151A]/95 pt-3">
+        {!imageConfigured && <p className="mx-5 mb-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Image creation is unavailable until the server has Cloudflare Workers AI credentials and Library storage configured.</p>}
         <ChatComposer
           value={draft}
           onChange={onDraftChange}
           onSend={(attachments) => onSendMessage(undefined, attachments)}
           onStop={onStopGeneration}
           isGenerating={isGenerating}
+          onGenerateImage={generateImage}
+          isGeneratingImage={imageGenerating}
+          imageConfigured={imageConfigured}
         />
       </div>
     </div>
