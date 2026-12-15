@@ -197,6 +197,30 @@ A reliable media service needs more than an API URL. It needs secret management,
 
 ---
 
+## User-owned cloud resources (BYOC)
+
+GHOST AI's Cloud-Mesh control plane is designed around **Cloud Conductor, not Cloud Landlord**: users authorize their own infrastructure, and GHOST AI operates only within registered capabilities and grants.
+
+The current BYOC connector implementation adds these **read-only inventory** integrations:
+
+| Provider | What GHOST AI can inspect | Credential model |
+|---|---|---|
+| GitHub | Connected profile and authorized repository workflows | OAuth / GitHub App |
+| Google Drive | GHOST AI backup files | OAuth |
+| Cloudflare | Pages project metadata | User-supplied API token |
+| Neon | Project and branch metadata | User-supplied API key |
+| Render | Service metadata (not environment-variable values) | User-supplied API key with service Read permission |
+| Vercel | Project metadata (not environment-variable values) | User-supplied access token with project Read permission |
+
+Render and Vercel credentials are sent only to the authenticated server endpoint, verified with bounded read-only API requests, and persisted through the existing envelope-encrypted owner vault. They are never returned to the browser, passed to model prompts, or logged. Disconnect removes the local encrypted credential; users must also revoke the original API key/token in the provider dashboard.
+
+**Important boundaries:**
+- Render and Vercel adapters currently list services/projects only. They do not create, modify, deploy, restart, or delete resources and do not read environment-variable values.
+- Provider quota/compute availability is reported as unknown unless a provider exposes an authoritative metric. API rate-limit headers are not the same as free-tier compute allowance.
+- Connecting Render or Vercel does not make those platforms an AI inference engine. A model runtime must be separately deployed and fit the host's memory, CPU/GPU, duration, storage, and plan limits. Free tiers can sleep or be unsuitable for model weights.
+- Chat inference remains server-side through the configured FreeModel/Gemini provider boundary. The browser no longer downloads model weights. Using each user's own AI inference quota is a separate integration and is not implied by connecting a hosting account.
+- The Cloud-Mesh Worker, its Hyperdrive binding, production vault secrets, and production provider onboarding remain separate deployment gates. Code in this feature branch is not proof of a live production connector.
+
 ## Workspace backend
 
 The production workspace backend includes:
