@@ -8,7 +8,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Repository: `Debrajdutta-Developer/Ghost-AI`
 - Feature branch: `feature/local-free-media-engines`
 - Draft PR: #50
-- Current feature head: `2c8cd07188314aa5a69c31bae55de530c50e1381`.
+- The live feature head is tracked by PR #50; this runbook avoids pinning a commit SHA that changes when the runbook itself is updated.
 - Earlier CI run #1459 (`49454757730`) passed before the migration-sequence correction. No workflow run is visible for the current feature head yet; do not treat the current head as CI-verified.
 
 ### Render
@@ -137,7 +137,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 - The workspace branch already uses `013_scheduled_tasks.sql` and `014_plugin_scaffolds.sql`. Media migrations were therefore renumbered to `015_media_jobs.sql` and `016_media_worker_dispatcher.sql` to keep migration identifiers unique.
 - `scripts/migrate-media-jobs.ts` now applies 015/016. Both canonical files were re-applied to `media-platform-staging` on 2026-12-15 as 31 statements in one transaction; the migration completed successfully.
 - No production database or service was changed.
-- Latest branch commit after the migration-sequence correction: `2c8cd07188314aa5a69c31bae55de530c50e1381`. No CI run or status check is visible for this exact commit; do not infer that the new commit has passed CI.
+- The migration-sequence correction and staging verification are documented above. Check the live PR #50 head and its GitHub Actions checks for the current CI status; earlier passing runs do not validate a later commit.
 - Post-migration verification confirmed `ghost_media_jobs` and `ghost_media_library_items` both have RLS enabled and forced, and owner policies are present.
 - Verified the API login can access the jobs table, the worker login can access the jobs table, and the worker login can execute `ghost_media_claim_next`. The API/worker runtime roles remain NOLOGIN, NOSUPERUSER and NOBYPASSRLS.
 - No Render service was deployed, no R2 bucket was created, and no production configuration was changed.
