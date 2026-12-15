@@ -9,7 +9,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Feature branch: `feature/local-free-media-engines`
 - Draft PR: #50
 - Latest reviewed feature head: `4483ccdde0c2bbfb29e45a2bf495557ebc800c46`
-- GitHub Actions run #1455 (`49313335869`) completed successfully. PostgreSQL integration, media worker dispatcher, media API/RLS, TypeScript validation, unit/API tests and production build all passed.
+- GitHub Actions run #1458 (`49332082129`) completed successfully on the latest reviewed documentation commit. Earlier run #1455 also passed the PostgreSQL integration, media worker dispatcher, media API/RLS, TypeScript validation, unit/API tests and production build.
 
 ### Render
 - Existing app service: `ghost-ai`
@@ -19,7 +19,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Current plan: `free`
 - Build: `npm install && npm run build`
 - Start: `npx tsx server.ts`
-- No dedicated media background-worker service was found in the service inventory.
+- Current Render inventory remains at 25/25 services. It includes two Cloud-Mesh staging UI static sites, but no dedicated media staging API or persistent media background-worker service.
 - The current service environment key list does not include the media database, dispatcher, worker registry, model registry or S3/R2 settings.
 - Do not change this production service to the feature branch until staging validation is complete.
 
@@ -29,8 +29,8 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - PostgreSQL: 18
 - Primary branch: `main` (`br-misty-silence-biu741t3`)
 - Existing `cloud-mesh-staging` branch: `br-raspy-unit-biih5dl5`
-- The existing staging branch is currently named for Cloud-Mesh work. Do not apply media migrations to it without confirming that it is intended to host the media staging schema.
-- No media migration has been applied to the production Neon branch by this runbook.
+- The existing `cloud-mesh-staging` branch remains separate from the dedicated `media-platform-staging` branch.
+- Media migrations 013 and 014 have been applied only to `media-platform-staging`; production Neon `main` remains untouched.
 
 ## Deployment topology
 
@@ -79,7 +79,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 
 - No dedicated Render media worker service exists yet.
 - Media-specific environment variables are not configured on the existing `ghost-ai` service.
-- No confirmed media staging Neon branch has been selected.
+- A dedicated `media-platform-staging` Neon branch has been created; see the staging execution record below.
 - No R2 bucket or lifecycle policy has been verified.
 - No commercial-use model has been approved/enabled.
 - Music and Video provider adapters and persistent workers remain incomplete; this rollout only targets the image pilot.
@@ -113,7 +113,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 - Render service creation was attempted for a separate staging API service, but the workspace rejected it: Hobby Tier is limited to 25 services and the workspace is already at that limit.
 - No existing production service was modified to work around this limit.
 - The staging API and persistent worker therefore remain undeployed. Do not repurpose unrelated services.
-- A Render plan/service-capacity change or an explicitly approved cleanup of unused services is required before creating separate staging services.
+- A Render plan/service-capacity change or an explicitly approved cleanup of unused services is required before creating separate staging services. The latest live inventory still shows 25 services, including `ghost-ai-cloud-mesh-ui-staging` and `ghost-ai-cloud-mesh-staging-ui`; neither is the media API or worker.
 - The staging Neon Auth integration is available. Its trusted origins currently include the production origin only; add the new staging origin after the staging API URL exists.
 - No Cloudflare R2 bucket, credentials, or lifecycle rule has been provisioned or verified.
 - The model registry remains disabled; no commercial-use model has been approved.
@@ -123,4 +123,10 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 
 - Cloudflare account identity is connected, but the R2 bucket-list API returned HTTP 403 with Cloudflare error 10042: R2 must first be enabled in the Cloudflare Dashboard.
 - No R2 bucket was created and no subscription/billing change was attempted.
+
+## Latest verification (2026-12-15)
+
+- Render service inventory was re-read: 25 services are present. Two staging UI static sites exist, but no separate media API or background worker exists. The service-capacity blocker therefore remains.
+- GitHub Actions push run #1458 (`49332082129`) for commit `768a6ba4c741549505f947f342e3fcfb81e9d5ff` completed with conclusion `success`.
+- No production service, production database, R2 billing setting, or model enablement was changed during this verification.
 - Enable R2 in the Cloudflare Dashboard only after reviewing the account's current billing/usage terms. Then create the private staging bucket, generate bucket-scoped S3 credentials, and configure the 24-hour temporary-prefix lifecycle rule.
