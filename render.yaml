@@ -19,6 +19,8 @@ services:
         value: gpt-6-luna
       - key: FREEMODEL_API_KEY
         sync: false
+      - key: GHOST_SCHEDULER_DISPATCH_SECRET
+        sync: false
       - key: GHOST_MIN_REPLICATIONS_FOR_DISCOVERY
         value: "2"
       - key: GHOST_SANDBOX_MODE

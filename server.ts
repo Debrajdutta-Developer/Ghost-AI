@@ -49,6 +49,20 @@ import { createNeonAuthMiddleware } from './src/lib/security/neon-auth.ts';
 import { createConversationRouter } from './src/lib/chat/conversation-router.ts';
 import { PostgresConversationRepository } from './src/lib/chat/postgres-conversation-repository.ts';
 import type { ConversationRepository } from './src/lib/chat/postgres-conversation-repository.ts';
+import { createPluginRouter } from './src/lib/plugins/plugin-router.ts';
+import { PostgresPluginDraftRepository, type PluginDraftRepository } from './src/lib/plugins/plugin-draft-repository.ts';
+import { createLibraryRouter } from './src/lib/library/library-router.ts';
+import { PostgresLibraryRepository, type LibraryRepository } from './src/lib/library/postgres-library-repository.ts';
+import { createImageRouter } from './src/lib/images/image-router.ts';
+import { createCloudflareImageGenerator, type ImageGenerator } from './src/lib/images/cloudflare-image-generator.ts';
+import { createScheduledTaskRouter, createSchedulerDispatchRouter } from './src/lib/scheduled/scheduled-task-router.ts';
+import { PostgresScheduledTaskRepository, type ScheduledTaskRepository } from './src/lib/scheduled/scheduled-task-repository.ts';
+import { createMediaRouter } from './src/lib/media/media-router.ts';
+import { createMediaWorkerRouter, parseMediaWorkerRegistry, type RegisteredMediaWorker } from './src/lib/media/media-worker-router.ts';
+import { PostgresMediaJobRepository, type MediaJobRepository } from './src/lib/media/postgres-media-job-repository.ts';
+import { PostgresMediaWorkerRepository, type MediaWorkerRepository } from './src/lib/media/postgres-media-worker-repository.ts';
+import { createS3CompatibleMediaObjectStorageFromEnv, type MediaObjectStorage } from './src/lib/media/s3-compatible-media-object-storage.ts';
+import { parseMediaModelRegistry, type MediaModelRegistry } from './src/lib/media/media-model-registry.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,6 +91,16 @@ export interface ApiDependencies {
   retrievalAdapter?: KnowledgeRetrievalAdapter;
   sourceSnapshotRepository?: SourceSnapshotRepository;
   conversationRepository?: ConversationRepository;
+  pluginDraftRepository?: PluginDraftRepository;
+  libraryRepository?: LibraryRepository;
+  imageGenerator?: ImageGenerator;
+  scheduledTaskRepository?: ScheduledTaskRepository;
+  mediaJobRepository?: MediaJobRepository;
+  mediaWorkerRepository?: MediaWorkerRepository;
+  mediaWorkers?: readonly RegisteredMediaWorker[];
+  mediaObjectStorage?: MediaObjectStorage;
+  mediaModelRegistry?: MediaModelRegistry;
+  schedulerDispatchSecret?: string;
   semanticEvidenceVerifier?: SemanticEvidenceVerifier;
   searchFetch?: typeof fetch;
   liveDataFetch?: typeof fetch;
@@ -137,6 +161,7 @@ export function createApiApp(
     legacyHeaders: false,
     message: { error: 'search_rate_limit_exceeded' },
   });
+  const imageLimiter = rateLimit({ windowMs: 60 * 1000, limit: 2, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'image_generation_rate_limit_exceeded' } });
   const liveLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 30,
@@ -156,6 +181,7 @@ export function createApiApp(
   app.use('/api/ai/analyze', analyzeLimiter);
   app.use('/api/search', searchLimiter);
   app.use('/api/live', liveLimiter);
+  app.use('/api/images', imageLimiter);
   app.use('/api/approvals', approvalLimiter);
 
   const neonAuth = createNeonAuthMiddleware({
@@ -167,12 +193,54 @@ export function createApiApp(
   app.use('/api/search', neonAuth);
   app.use('/api/live', neonAuth);
   app.use('/api/conversations', neonAuth);
+  app.use('/api/plugins', neonAuth);
+  app.use('/api/library', neonAuth);
+  app.use('/api/images', neonAuth);
+  app.use('/api/scheduled', neonAuth);
+  app.use('/api/media', neonAuth);
 
   // The analysis route accepts bounded base64 attachments; every other API
   // endpoint receives a much smaller JSON budget.
   app.use('/api/ai/analyze', express.json({ limit: '22mb' }));
+  app.use('/api/library', express.json({ limit: '7mb' }));
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/conversations', createConversationRouter(dependencies.conversationRepository));
+  app.use('/api/plugins', createPluginRouter(dependencies.pluginDraftRepository));
+  app.use('/api/library', createLibraryRouter(dependencies.libraryRepository));
+  app.use('/api/images', createImageRouter({ generator: dependencies.imageGenerator, library: dependencies.libraryRepository }));
+  app.use('/api/media', createMediaRouter({ repository: dependencies.mediaJobRepository, storage: dependencies.mediaObjectStorage, models: dependencies.mediaModelRegistry }));
+  app.use('/internal/media/workers', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }), express.json({ limit: '16kb' }), createMediaWorkerRouter({
+    repository: dependencies.mediaWorkerRepository,
+    workers: dependencies.mediaWorkers ?? [],
+    storage: dependencies.mediaObjectStorage,
+  }));
+  app.use('/api/scheduled', createScheduledTaskRouter({ repository: dependencies.scheduledTaskRepository }));
+  app.use('/internal/scheduler', createSchedulerDispatchRouter({
+    repository: dependencies.scheduledTaskRepository,
+    secret: dependencies.schedulerDispatchSecret,
+    execute: async (prompt, _ownerId) => {
+      const intent = classifyIntent(prompt);
+      const orchestration = orchestrateTask({ input: prompt, intent });
+      if (!orchestration.allowed) throw new Error('scheduled_capability_restricted');
+      const mode: ResearchAnalysisMode = intent === 'EXPERIMENT'
+        ? 'design_experiment'
+        : intent === 'EVIDENCE_ANALYSIS' || intent === 'VERIFICATION'
+          ? 'critique_evidence'
+          : 'propose_hypothesis';
+      const modelRoute = routeModel(prompt, intent);
+      const result = await aiProvider.analyzeResearch({
+        taskQuestion: prompt,
+        domain: 'ai_ml',
+        mode,
+        contextSummary: 'This is a user-authorized scheduled execution. Run only the requested task and report limitations honestly.',
+        intent,
+        persona: orchestration.persona,
+        modelTier: modelRoute.tier,
+        attachments: [],
+      });
+      return { ...result, scheduledExecution: true, limitations: ['Scheduled execution uses the configured AI provider. Automatic source retrieval and semantic evidence verification are not yet included in scheduled runs.'] };
+    },
+  }));
   app.use('/api/search', createWebSearchRouter({ apiKey: config.braveSearchApiKey, openAlexApiKey: config.openAlexApiKey, fetcher: dependencies.searchFetch }));
   app.use('/api/live', createLiveDataRouter({ fetcher: dependencies.liveDataFetch }));
   app.use('/api/approvals', createApprovalRouter({
@@ -767,11 +835,41 @@ export async function startServer(): Promise<void> {
   const conversationRepository = sourceSnapshotPool
     ? new PostgresConversationRepository(sourceSnapshotPool)
     : undefined;
+  const pluginDraftRepository = sourceSnapshotPool
+    ? new PostgresPluginDraftRepository(sourceSnapshotPool)
+    : undefined;
+  const libraryRepository = sourceSnapshotPool
+    ? new PostgresLibraryRepository(sourceSnapshotPool)
+    : undefined;
+  const scheduledTaskRepository = sourceSnapshotPool
+    ? new PostgresScheduledTaskRepository(sourceSnapshotPool)
+    : undefined;
+  const mediaApiUrl = process.env.GHOST_MEDIA_API_DATABASE_URL?.trim();
+  const mediaApiPool = mediaApiUrl
+    ? new Pool({ connectionString: mediaApiUrl, ssl: { rejectUnauthorized: true }, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, application_name: 'ghost-ai-media-api' })
+    : undefined;
+  const mediaJobRepository = mediaApiPool
+    ? new PostgresMediaJobRepository(mediaApiPool)
+    : undefined;
+  const mediaDispatcherUrl = process.env.GHOST_MEDIA_DISPATCHER_DATABASE_URL?.trim();
+  const mediaDispatcherPool = mediaDispatcherUrl
+    ? new Pool({ connectionString: mediaDispatcherUrl, ssl: { rejectUnauthorized: true }, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, application_name: 'ghost-ai-media-dispatcher' })
+    : undefined;
+  const mediaWorkerRepository = mediaDispatcherPool
+    ? new PostgresMediaWorkerRepository(mediaDispatcherPool)
+    : undefined;
+  const mediaModelRegistry = parseMediaModelRegistry(process.env.GHOST_MEDIA_MODELS_JSON);
+  const mediaWorkers = parseMediaWorkerRegistry(process.env.GHOST_MEDIA_WORKERS_JSON, mediaModelRegistry);
+  const mediaObjectStorage = createS3CompatibleMediaObjectStorageFromEnv();
+  const imageGenerator = createCloudflareImageGenerator({
+    accountId: process.env.GHOST_IMAGE_CLOUDFLARE_ACCOUNT_ID,
+    apiToken: process.env.GHOST_IMAGE_CLOUDFLARE_API_TOKEN,
+  });
   const semanticEvidenceVerifier = config.semanticEvidenceEnabled && aiProvider.assessEvidence
     ? new ProviderSemanticEvidenceVerifier(aiProvider)
     : undefined;
   const app = createApiApp(config, aiProvider, {
-    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, semanticEvidenceVerifier,
+    approvalPool, retrievalAdapter, sourceSnapshotRepository, conversationRepository, pluginDraftRepository, libraryRepository, imageGenerator, scheduledTaskRepository, mediaJobRepository, mediaWorkerRepository, mediaWorkers, mediaObjectStorage, mediaModelRegistry, schedulerDispatchSecret: process.env.GHOST_SCHEDULER_DISPATCH_SECRET, semanticEvidenceVerifier,
     searchFetch: fetch, searchDiscoveryEnabled: true,
   });
 
@@ -809,6 +907,8 @@ export async function startServer(): Promise<void> {
       await Promise.allSettled([
         approvalPool?.end(),
         sourceSnapshotRepository?.close(),
+        mediaDispatcherPool?.end(),
+        mediaApiPool?.end(),
       ]);
       process.exit(0);
     });

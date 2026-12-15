@@ -53,6 +53,14 @@ import type {
 
 export type WorkspaceSection =
   | 'chat'
+  | 'images'
+  | 'library'
+  | 'customize'
+  | 'projects'
+  | 'remote'
+  | 'explore'
+  | 'scheduled'
+  | 'plugins'
   | 'research'
   | 'hypotheses'
   | 'experiments'
