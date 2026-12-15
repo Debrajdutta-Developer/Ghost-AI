@@ -166,3 +166,50 @@ test('provider reconnect atomically activates the new grant and revokes older gr
   assert.deepEqual(statements[deleteIndex].values, ['owner-1', ['old-grant-1', 'old-grant-2']]);
   assert.ok(statements.some(({ sql }) => sql === 'COMMIT'));
 });
+
+
+test('Render connection verifies read-only service access before encrypting the API key', async () => {
+  let requested = '';
+  const { service, calls } = harness(async (input, init) => {
+    requested = String(input);
+    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer render-test-key');
+    return Response.json([]);
+  });
+  const result = await service.connectRender({ userId: 'owner-1', apiKey: 'render-test-key' });
+  assert.match(requested, /api\.render\.com\/v1\/services\?limit=1/);
+  assert.deepEqual(result, { providerId: 'render', grantId: 'grant-123', resourceAccess: 'read-only' });
+  assert.deepEqual(calls.map((item) => item.op), ['createPending', 'encrypt', 'activateReplacingProviderGrants']);
+  assert.equal(calls.find((item) => item.op === 'activateReplacingProviderGrants')?.providerId, 'render');
+});
+
+test('Vercel connection verifies project read access and supports an optional team ID', async () => {
+  let requested = '';
+  const { service, calls } = harness(async (input, init) => {
+    requested = String(input);
+    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer vercel-test-token');
+    return Response.json({ projects: [] });
+  });
+  const result = await service.connectVercel({
+    userId: 'owner-1', accessToken: 'vercel-test-token', teamId: 'team_123456',
+  });
+  assert.match(requested, /api\.vercel\.com\/v10\/projects\?limit=1&teamId=team_123456/);
+  assert.deepEqual(result, { providerId: 'vercel', grantId: 'grant-123', resourceAccess: 'read-only' });
+  assert.deepEqual(calls.map((item) => item.op), ['createPending', 'encrypt', 'activateReplacingProviderGrants']);
+  assert.equal(calls.find((item) => item.op === 'activateReplacingProviderGrants')?.providerId, 'vercel');
+});
+
+test('Render and Vercel credentials are not stored when provider verification fails', async () => {
+  const { service, calls } = harness(async () => Response.json({ denied: true }, { status: 403 }));
+  await assert.rejects(service.connectRender({ userId: 'owner-1', apiKey: 'bad-render-key' }));
+  await assert.rejects(service.connectVercel({ userId: 'owner-1', accessToken: 'bad-vercel-token' }));
+  assert.deepEqual(calls, []);
+});
+
+test('Vercel team identifiers are validated before network access', async () => {
+  let fetchCalls = 0;
+  const { service } = harness(async () => { fetchCalls++; return Response.json({ projects: [] }); });
+  await assert.rejects(service.connectVercel({
+    userId: 'owner-1', accessToken: 'vercel-test-token', teamId: '../bad',
+  }));
+  assert.equal(fetchCalls, 0);
+});
