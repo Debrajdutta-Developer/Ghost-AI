@@ -65,6 +65,39 @@ async function fetchProviderJson(
   }
 }
 
+async function fetchProviderArray(
+  fetcher: FetchLike,
+  url: URL,
+  token: string,
+): Promise<unknown[]> {
+  try {
+    const response = await fetcher(url, {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error('provider_credential_verification_failed');
+    }
+    const declaredLength = Number(response.headers.get('content-length') ?? 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 512_000) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error('provider_credential_verification_failed');
+    }
+    const raw = await response.text();
+    if (new TextEncoder().encode(raw).byteLength > 512_000) {
+      throw new Error('provider_credential_verification_failed');
+    }
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) throw new Error('provider_credential_verification_failed');
+    return value;
+  } catch {
+    throw new Error('provider_credential_verification_failed');
+  }
+}
+
 /**
  * Validates user-supplied provider API tokens using bounded read-only inventory calls,
  * then stores them only as envelope-encrypted credentials in the owner vault.
@@ -116,7 +149,7 @@ export class ProviderCredentialConnectionService {
     const apiKey = requiredSecret(input.apiKey);
     const url = new URL('https://api.render.com/v1/services');
     url.searchParams.set('limit', '1');
-    const payload = await fetchProviderJson(this.fetcher, url, apiKey);
+    const payload = await fetchProviderArray(this.fetcher, url, apiKey);
     if (!Array.isArray(payload)) throw new Error('render_service_read_permission_required');
 
     const grant = await this.grants.createPending(input.userId, 'render', ['services:read']);
