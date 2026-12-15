@@ -19,7 +19,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Current plan: `free`
 - Build: `npm install && npm run build`
 - Start: `npx tsx server.ts`
-- Current Render inventory remains at 25/25 services. It includes two Cloud-Mesh staging UI static sites, but no dedicated media staging API or persistent media background-worker service.
+- Latest Render inventory contains 21 services, down from 25 in the previous audit. Four previously listed services are no longer present; their deletion status is not independently confirmed. This leaves four apparent slots under the previously observed 25-service workspace cap. It includes two Cloud-Mesh staging UI static sites, but no dedicated media staging API or persistent media background-worker service.
 - The current service environment key list does not include the media database, dispatcher, worker registry, model registry or S3/R2 settings.
 - Do not change this production service to the feature branch until staging validation is complete.
 
@@ -30,7 +30,7 @@ Status: deployment is NOT yet performed. This runbook records the verified accou
 - Primary branch: `main` (`br-misty-silence-biu741t3`)
 - Existing `cloud-mesh-staging` branch: `br-raspy-unit-biih5dl5`
 - The existing `cloud-mesh-staging` branch remains separate from the dedicated `media-platform-staging` branch.
-- Media migrations 013 and 014 have been applied only to `media-platform-staging`; production Neon `main` remains untouched.
+- The original media SQL was first applied as files 013/014 only to `media-platform-staging`; the canonical filenames are now 015/016 to avoid colliding with the workspace's scheduled-task/plugin migration sequence. Re-run the idempotent media migration script on staging before deploying the API. Production Neon `main` remains untouched.
 
 ## Deployment topology
 
@@ -67,7 +67,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
    - `ghost_media_api_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS`
    - `ghost_media_worker_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS`
 3. Create separate least-privilege login roles as members of the matching group roles. Keep migration, API and dispatcher identities separate.
-4. Apply migrations 013 and 014 to staging only, using the migration-only identity.
+4. Apply media migrations 015 and 016 to staging only, using the migration-only identity.
 5. Create a private R2 bucket and configure lifecycle deletion for the `media/temporary/` prefix after 24 hours.
 6. Deploy the API feature branch to a separate staging web service; do not repoint the existing production `ghost-ai` service.
 7. Deploy `npm run worker:media:image` as a separate persistent background worker. Do not start it inside the web process.
@@ -77,7 +77,7 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 
 ## Current blockers
 
-- No dedicated Render media worker service exists yet.
+- No dedicated Render media worker service exists yet. The latest 21-service inventory leaves apparent room for separate staging services, subject to Render confirming capacity.
 - Media-specific environment variables are not configured on the existing `ghost-ai` service.
 - A dedicated `media-platform-staging` Neon branch has been created; see the staging execution record below.
 - No R2 bucket or lifecycle policy has been verified.
@@ -126,7 +126,14 @@ Never place database URLs, R2 credentials, worker bearer tokens, provider tokens
 
 ## Latest verification (2026-12-15)
 
-- Render service inventory was re-read: 25 services are present. Two staging UI static sites exist, but no separate media API or background worker exists. The service-capacity blocker therefore remains.
-- GitHub Actions push run #1458 (`49332082129`) for commit `768a6ba4c741549505f947f342e3fcfb81e9d5ff` completed with conclusion `success`.
+- Render service inventory was re-read: 21 services are present. Four services from the previous 25-service inventory are no longer listed: `gcp-bridge-api`, `cloud-gaming-backend`, `workshop-frontend`, and `workshop-backend`. Two Cloud-Mesh staging UI static sites remain; no separate media API or background worker exists. The prior 25-service capacity blocker appears cleared, with four apparent slots available.
+- GitHub Actions push run #1458 (`49332082129`) for commit `768a6ba4c741549505f947f342e3fcfb81e9d5ff` completed successfully. The latest push run #1459 (`49454757730`) also completed successfully; PostgreSQL media worker/API integration, TypeScript validation, unit/API tests and production build all passed.
 - No production service, production database, R2 billing setting, or model enablement was changed during this verification.
 - Enable R2 in the Cloudflare Dashboard only after reviewing the account's current billing/usage terms. Then create the private staging bucket, generate bucket-scoped S3 credentials, and configure the 24-hour temporary-prefix lifecycle rule.
+
+
+### Migration sequence correction (2026-12-15)
+
+- The workspace branch already uses `013_scheduled_tasks.sql` and `014_plugin_scaffolds.sql`. Media migrations were therefore renumbered to `015_media_jobs.sql` and `016_media_worker_dispatcher.sql` to keep migration identifiers unique.
+- `scripts/migrate-media-jobs.ts` now applies 015/016. The previously applied SQL on `media-platform-staging` is structurally the same and idempotent; re-run `npm run db:migrate:media-jobs` against the staging database before deploying the staging API.
+- No production database or service was changed.
