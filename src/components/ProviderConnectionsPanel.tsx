@@ -277,6 +277,9 @@ export function ProviderConnectionsPanel() {
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
           Provider credentials are sent over HTTPS to the configured control plane and encrypted server-side. They are never saved in browser storage.
         </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Connect only accounts you are authorized to manage. Follow each provider's age and account rules; if an adult account holder is required, a parent or guardian must manage that connection.
+        </p>
       </div>
 
       {configError || !apiBaseUrl ? (
