@@ -1,7 +1,7 @@
 import { Client } from 'pg';
 import type { EncryptedCredential } from '../security/credential-vault';
 
-export type ProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon';
+export type ProviderId = 'github' | 'cloudflare' | 'google-drive' | 'neon' | 'render' | 'vercel';
 export type ProviderGrantStatus = 'pending' | 'active' | 'expired' | 'revoked' | 'error';
 export type CredentialKind = 'access_token' | 'refresh_token';
 
@@ -37,7 +37,7 @@ interface PgClientLike {
 }
 type ClientFactory = (connectionString: string) => PgClientLike;
 
-const PROVIDERS = new Set<ProviderId>(['github', 'cloudflare', 'google-drive', 'neon']);
+const PROVIDERS = new Set<ProviderId>(['github', 'cloudflare', 'google-drive', 'neon', 'render', 'vercel']);
 const iso = (value: Date | string) => {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) throw new Error('Database returned an invalid timestamp.');
